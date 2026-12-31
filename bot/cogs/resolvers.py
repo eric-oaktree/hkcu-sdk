@@ -12,6 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.game import game
+from bot.game.orders import signed
 from bot.checks import require_admin
 from bot.services.namegen import generate_name
 
@@ -46,11 +47,6 @@ _create_jail_thread = _jail.open_thread
 
 
 # ---------------------------------------------------------------------------
-# Minimum turns a war must last before Defender's Honour can be awarded.
-# Prevents rapid war→peace cycling to farm reputation.
-_MIN_WAR_TURNS_FOR_PEACE_BONUS = 4
-_MIN_WAR_COMBATS_FOR_PEACE_BONUS = 2
-
 # Mission resolution order
 # ---------------------------------------------------------------------------
 
@@ -137,6 +133,34 @@ def _reputation_tier(score: int) -> str:
     return game().reputation_tier(score)
 
 
+def _shogun_clan(gs: dict | None) -> str:
+    """The Shogunate's clan, or "" if none or the game has no such title."""
+    return (gs.get("shogun_clan") or "").strip() if gs and game().has("supreme") else ""
+
+
+def _war_rep_penalty(target_score: int) -> int:
+    """Cost of each battle or capture on the turn war is declared on this clan."""
+    tier = _reputation_tier(target_score)
+    if tier in ("honorable", "respected"):
+        return game().rep(f"war_on_{tier}")
+    return 0
+
+
+def vision_text() -> str:
+    reach = game().combat["vision_range"]
+    return f"within {reach} province{'' if reach == 1 else 's'}"
+
+
+def opportunity_deadline() -> str:
+    """When a war opportunity lapses, for messages."""
+    turns = game().diplomacy["war_opportunity_turns"]
+    return "before next turn resolves" if turns == 1 else f"within {turns} turns"
+
+
+def no_rep_cost() -> str:
+    return " at **no reputation cost**" if game().has("reputation") else ""
+
+
 async def _update_rep_notify(
     cog: "ResolversCog",
     faction: str,
@@ -153,7 +177,7 @@ async def _update_rep_notify(
     """
     from bot.services.queries import clans as clan_queries
 
-    if delta == 0:
+    if delta == 0 or not game().has("reputation"):
         return
 
     await clan_queries.update_clan_reputation(cog.bot.db, faction, delta=delta)
@@ -233,6 +257,12 @@ async def _apply_reputation_passives(
     clan_rep_delta: dict[str, int] = {}
     clan_rep_reasons: dict[str, list[tuple[str, int]]] = {}
 
+    def change(clan: str, key: str, reason: str) -> None:
+        amount = game().rep(key)
+        if clan and amount:
+            clan_rep_delta[clan] = clan_rep_delta.get(clan, 0) + amount
+            clan_rep_reasons.setdefault(clan, []).append((reason, amount))
+
     # Build alliance lookup: clan -> set of allied clans (mirror both directions)
     allies_of: dict[str, set[str]] = {}
     for row in all_alliances:
@@ -252,18 +282,16 @@ async def _apply_reputation_passives(
                 continue
             ally_tier = _reputation_tier(int(ally_row.get("reputation_score") or 0))
             if ally_tier == "pariah":
-                clan_rep_delta[clan_name] = clan_rep_delta.get(clan_name, 0) - 2
-                clan_rep_reasons.setdefault(clan_name, []).append(
-                    (f"Allied with pariah clan ({ally})", -2)
-                )
+                change(clan_name, "ally_pariah", f"Allied with pariah clan ({ally})")
             elif ally_tier == "dishonorable":
-                clan_rep_delta[clan_name] = clan_rep_delta.get(clan_name, 0) - 1
-                clan_rep_reasons.setdefault(clan_name, []).append(
-                    (f"Allied with dishonorable clan ({ally})", -1)
+                change(
+                    clan_name,
+                    "ally_dishonorable",
+                    f"Allied with dishonorable clan ({ally})",
                 )
 
-    # Long-standing alliance bonus: +1/turn after a year allied with a bordering clan
-    # Alliance milestone: +5 one-time bonus when bordering alliance first reaches a year
+    # Long-standing alliance: every turn after a year allied with a bordering clan.
+    # Milestone: once, when such an alliance first reaches a year.
     long_standing = game().turns_per_year
     for row in all_alliances:
         clan_a = row.get("clan", "")
@@ -277,33 +305,20 @@ async def _apply_reputation_passives(
                 clan_a, clan_b, state.provinces, state.province_connections
             ):
                 continue
-            if clan_a:
-                clan_rep_delta[clan_a] = clan_rep_delta.get(clan_a, 0) + 1
-                clan_rep_reasons.setdefault(clan_a, []).append(
-                    (f"Long-standing alliance with {clan_b}", 1)
-                )
-            if clan_b:
-                clan_rep_delta[clan_b] = clan_rep_delta.get(clan_b, 0) + 1
-                clan_rep_reasons.setdefault(clan_b, []).append(
-                    (f"Long-standing alliance with {clan_a}", 1)
-                )
+            pairs = ((clan_a, clan_b), (clan_b, clan_a))
+            for clan, ally in pairs:
+                change(clan, "long_alliance", f"Long-standing alliance with {ally}")
             if not row.get("alliance_milestone_awarded"):
-                if clan_a:
-                    clan_rep_delta[clan_a] = clan_rep_delta.get(clan_a, 0) + 5
-                    clan_rep_reasons.setdefault(clan_a, []).append(
-                        (f"Alliance milestone with {clan_b}", 5)
-                    )
-                if clan_b:
-                    clan_rep_delta[clan_b] = clan_rep_delta.get(clan_b, 0) + 5
-                    clan_rep_reasons.setdefault(clan_b, []).append(
-                        (f"Alliance milestone with {clan_a}", 5)
+                for clan, ally in pairs:
+                    change(
+                        clan, "alliance_milestone", f"Alliance milestone with {ally}"
                     )
                 await diplo_queries.mark_alliance_milestone(cog.bot.db, clan_a, clan_b)
                 row["alliance_milestone_awarded"] = True
 
-    # Years-at-peace bonus: +1/turn while at war with nobody.
+    # Peace bonus: every turn at war with nobody.
     # Streak tracking: increment consecutive_peace_turns each peace turn; reset on war.
-    # Peace streak milestone: +3 bonus for every full year of consecutive peace.
+    # Peace streak milestone: for every full year of consecutive peace.
     # Use pre-diplo relations so clans that declared war this turn still get credit.
     relations_for_war = (
         pre_diplo_relations if pre_diplo_relations is not None else state.clan_relations
@@ -322,12 +337,12 @@ async def _apply_reputation_passives(
             new_streak = old_streak + 1
             clan_row["consecutive_peace_turns"] = new_streak
             streak_updates.append((clan_name, new_streak))
-            clan_rep_delta[clan_name] = clan_rep_delta.get(clan_name, 0) + 1
-            clan_rep_reasons.setdefault(clan_name, []).append(("Peace bonus", 1))
+            change(clan_name, "peace", "Peace bonus")
             if new_streak % long_standing == 0:
-                clan_rep_delta[clan_name] = clan_rep_delta.get(clan_name, 0) + 3
-                clan_rep_reasons.setdefault(clan_name, []).append(
-                    (f"Peace streak milestone ({new_streak} turns)", 3)
+                change(
+                    clan_name,
+                    "peace_streak",
+                    f"Peace streak milestone ({new_streak} turns)",
                 )
         else:
             if int(clan_row.get("consecutive_peace_turns") or 0) != 0:
@@ -339,10 +354,7 @@ async def _apply_reputation_passives(
             cog.bot.db, clan_name, consecutive_peace_turns=new_streak
         )
 
-    # Shogunate passive: +1/turn for the clan holding the Shogunate
-    if state.shogun_clan:
-        clan_rep_delta[state.shogun_clan] = clan_rep_delta.get(state.shogun_clan, 0) + 1
-        clan_rep_reasons.setdefault(state.shogun_clan, []).append(("Shogunate", 1))
+    change(state.shogun_clan, "supreme", "Shogunate")
 
     # Write deltas to DB, update in-memory, and notify orders channels
     for clan_name, delta in clan_rep_delta.items():
@@ -656,7 +668,7 @@ def _format_army_section(state: "GameState") -> tuple[list[str], list[dict]]:
             (p for p in state.provinces if p.get("province_name") == province), None
         )
         terrain = (
-            (prov_row.get("province_terrain") or "Plains") if prov_row else "Plains"
+            (prov_row.get("province_terrain") or "Unknown") if prov_row else "Unknown"
         )
         owner = (prov_row.get("province_owner") or "?") if prov_row else "?"
         controller = (prov_row.get("controlled_by") or "?") if prov_row else "?"
@@ -1018,10 +1030,12 @@ def _province_size_key(province: dict) -> tuple:
         except (TypeError, ValueError):
             return 0
 
-    is_city = 1 if str(province.get("province_type", "")).lower() == "city" else 0
+    # Pack order: the biggest type is listed first.
+    types = list(game().province_types.values())
+    size = -types.index(game().province_type(province.get("province_type")))
     regen = _int("tax_regen_per_turn") + _int("manpower_regen_per_turn")
     caps = _int("tax_stockpile_cap") + _int("manpower_stockpile_cap")
-    return (is_city, regen, caps)
+    return (size, regen, caps)
 
 
 def _is_prisoner_of(character: dict, clan_name: str) -> bool:
@@ -1224,7 +1238,7 @@ async def _renew_escape_guards(cog: "ResolversCog") -> None:
     }
     charged: dict[str, int] = {}
     lowered: dict[str, list[str]] = {}
-    step = _jail.GUARD_MON_PER_STEP
+    step = game().captivity["guard_cost"]
 
     prisoners = sorted(
         (
@@ -1688,6 +1702,20 @@ class ResolversCog(commands.Cog):
 
             await _char_queries.update_characters_bulk(self.bot.db, _dropped_orders)
 
+        # Nor are orders the pack has since removed from the game.
+        _removed = [
+            c for c in state.roster if not game().allows_mission(c.get("mission"))
+        ]
+        if _removed:
+            from bot.services.queries import characters as _char_queries
+
+            cleared = {"location": "", "mission": "", "order_meta": ""}
+            await _char_queries.update_characters_bulk(
+                self.bot.db, [(c.get("discord_id", ""), cleared) for c in _removed]
+            )
+            for character in _removed:
+                character.update(cleared)
+
         # 3.56 Nor do characters who aren't where their order takes place.
         _absent = _drop_absent_orders(
             state.roster, state.armies, state.province_connections
@@ -1904,7 +1932,7 @@ class ResolversCog(commands.Cog):
             diplo_grid=diplo_grid,
             current_turn=gs["current_turn"] if gs else 1,
             current_year=gs["current_year"] if gs else game().start_year,
-            shogun_clan=gs["shogun_clan"] if gs else "",
+            shogun_clan=_shogun_clan(gs),
             clan_relations=clan_relations,
         )
 
@@ -2136,10 +2164,10 @@ class ResolversCog(commands.Cog):
             # Owned province names for proximity check
             owned_province_names = {p.get("province_name", "") for p in owned_provinces}
 
-            # Provinces within 2 hops of owned territory
+            # Provinces within sight of owned territory
             visible_provinces: set[str] = set(owned_province_names)
             frontier = set(owned_province_names)
-            for _ in range(2):
+            for _ in range(game().combat["vision_range"]):
                 next_frontier: set[str] = set()
                 for pname in frontier:
                     for edge in state.province_connections:
@@ -2173,7 +2201,7 @@ class ResolversCog(commands.Cog):
                     army_lines.append(f"  **{aname}** at **{loc}**: {units}")
             if foreign_visible:
                 army_lines.append(
-                    "Spotted foreign armies (within 2 provinces of your territory):"
+                    f"Spotted foreign armies ({vision_text()} of your territory):"
                 )
                 prov_clan_totals: dict[str, dict[str, int]] = {}
                 for army in foreign_visible:
@@ -2249,7 +2277,7 @@ class ResolversCog(commands.Cog):
                     await _update_rep_notify(
                         self,
                         opp_clan,
-                        -20,
+                        game().rep("ignore_bond"),
                         reason=f"Did not honor {bond_label} with {ally_clan} in {enemy_clan}'s war",
                     )
                 await diplo_queries.delete_relation(self.bot.db, opp_clan, ally_clan)
@@ -2369,7 +2397,7 @@ class ResolversCog(commands.Cog):
                                 await _update_rep_notify(
                                     self,
                                     faction,
-                                    -10,
+                                    game().rep("break_alliance"),
                                     reason=f"Broke long-standing alliance with {target} to declare war",
                                 )
                         opportunities_mut = (
@@ -2391,10 +2419,7 @@ class ResolversCog(commands.Cog):
                             target_rep_mut = int(
                                 (target_clan_row_mut or {}).get("reputation_score") or 0
                             )
-                            war_rep_penalty_mut = {
-                                "honorable": -10,
-                                "respected": -5,
-                            }.get(_reputation_tier(target_rep_mut), 0)
+                            war_rep_penalty_mut = _war_rep_penalty(target_rep_mut)
                             if war_rep_penalty_mut:
                                 self._war_declared_pending_rep[(faction, target)] = {
                                     "rate": war_rep_penalty_mut,
@@ -2415,7 +2440,7 @@ class ResolversCog(commands.Cog):
                         )
                     continue
 
-                _gs_shogun_clan = gs.get("shogun_clan", "").strip() if gs else ""
+                _gs_shogun_clan = _shogun_clan(gs)
 
                 # If faction was allied with target, breaking that alliance is on faction.
                 existing_alliance = next(
@@ -2435,7 +2460,7 @@ class ResolversCog(commands.Cog):
                         await _update_rep_notify(
                             self,
                             faction,
-                            -10,
+                            game().rep("break_alliance"),
                             reason=f"Broke long-standing alliance with {target} to declare war",
                         )
                     await self._post_to_channel(
@@ -2465,19 +2490,27 @@ class ResolversCog(commands.Cog):
                         enemy_clan,
                         bond_type,
                         created_turn=current_abs_turn,
-                        expires_turn=current_abs_turn + 1,
+                        expires_turn=current_abs_turn
+                        + game().diplomacy["war_opportunity_turns"],
                     )
                     bond_label = (
                         "alliance" if bond_type == "allied" else "defensive pact"
+                    )
+                    cost = game().rep("ignore_bond")
+                    penalty = (
+                        f", which is **{signed(cost)} Reputation** if it has stood "
+                        "for a year"
+                        if cost
+                        else ""
                     )
                     await self._post_to_channel(
                         self._get_named_channel(f"{clan.lower()}_orders"),
                         f"**{ally_clan}** is now at war with **{enemy_clan}**. "
                         f"Because of your {bond_label} with them, you may declare "
-                        f"war on **{enemy_clan}** before next turn resolves at "
-                        "**no reputation cost**. If you don't, your "
+                        f"war on **{enemy_clan}** {opportunity_deadline()}"
+                        f"{no_rep_cost()}. If you don't, your "
                         f"{bond_label} with **{ally_clan}** will automatically "
-                        "end, at **double** the normal reputation penalty.",
+                        f"end{penalty}.",
                     )
 
                 if opportunity_exercised:
@@ -2490,9 +2523,7 @@ class ResolversCog(commands.Cog):
                     target_rep = int(
                         (target_clan_row or {}).get("reputation_score") or 0
                     )
-                    war_rep_penalty = {"honorable": -10, "respected": -5}.get(
-                        _reputation_tier(target_rep), 0
-                    )
+                    war_rep_penalty = _war_rep_penalty(target_rep)
                     if war_rep_penalty:
                         self._war_declared_pending_rep[(faction, target)] = {
                             "rate": war_rep_penalty,
@@ -2606,7 +2637,7 @@ class ResolversCog(commands.Cog):
                         event="accepted",
                     )
                     # Allying the Shogun clears any pending opportunity against them.
-                    shogun_clan = gs.get("shogun_clan", "").strip() if gs else ""
+                    shogun_clan = _shogun_clan(gs)
                     if shogun_clan:
                         for allied_clan, allied_target in [
                             (faction, target),
@@ -2686,7 +2717,7 @@ class ResolversCog(commands.Cog):
                     ),
                     None,
                 )
-                # Unilateral long-term break: -10 rep
+                # Breaking a long-standing bond alone costs reputation
                 established_turn_val = int(rel_row.get("established_turn") or 0)
                 if (
                     not mirror
@@ -2696,7 +2727,7 @@ class ResolversCog(commands.Cog):
                     await _update_rep_notify(
                         self,
                         faction,
-                        -10,
+                        game().rep("break_alliance"),
                         reason=f"Unilaterally broke long-standing alliance with {target}",
                     )
                 await diplo_queries.delete_relation(self.bot.db, faction, target)
@@ -2755,7 +2786,7 @@ class ResolversCog(commands.Cog):
                     await _update_rep_notify(
                         self,
                         faction,
-                        -5,
+                        game().rep("downgrade_alliance"),
                         reason=f"Unilaterally downgraded long-standing alliance with {target}",
                     )
                 await diplo_queries.set_relation(
@@ -2828,36 +2859,43 @@ class ResolversCog(commands.Cog):
                     war_start = int((war_rel or {}).get("established_turn") or 0)
                     war_duration = current_abs_turn - war_start
                     combats_fought = int((war_rel or {}).get("combats_fought") or 0)
+                    min_turns = game().diplomacy["peace_min_turns"]
+                    min_battles = game().diplomacy["peace_min_battles"]
                     meets_bonus_requirements = (
-                        war_duration >= _MIN_WAR_TURNS_FOR_PEACE_BONUS
-                        and combats_fought >= _MIN_WAR_COMBATS_FOR_PEACE_BONUS
+                        war_duration >= min_turns and combats_fought >= min_battles
                     )
+                    honour = game().rep("peace_of_honour")
+                    defence = game().rep("defenders_honour")
 
                     await self._post_to_channel(
                         world_decs,
                         f"**{faction}** and **{target}** have declared **peace**.",
                     )
 
+                    if not (honour or defence):
+                        continue
                     if not meets_bonus_requirements:
                         await self._post_to_channel(
                             world_decs,
-                            f"The war lasted {war_duration} turn(s) with {combats_fought} combat(s) — no peace bonus is awarded (requires {_MIN_WAR_TURNS_FOR_PEACE_BONUS}+ turns and {_MIN_WAR_COMBATS_FOR_PEACE_BONUS}+ battles).",
+                            f"The war lasted {war_duration} turn(s) with {combats_fought} combat(s) — no peace bonus is awarded (requires {min_turns}+ turns and {min_battles}+ battles).",
                         )
                     else:
-                        # Peace bonus: +5 to both clans for an honourable war
-                        await _update_rep_notify(
-                            self, faction, 5, reason=f"Peace of Honour with {target}"
-                        )
-                        await _update_rep_notify(
-                            self, target, 5, reason=f"Peace of Honour with {faction}"
-                        )
-                        await self._post_to_channel(
-                            world_decs,
-                            f"**{faction}** and **{target}** each receive a **Peace of Honour** bonus (+5 Reputation).",
-                        )
+                        # Peace of Honour: both clans, for an honourable war
+                        for clan, other in ((faction, target), (target, faction)):
+                            await _update_rep_notify(
+                                self,
+                                clan,
+                                honour,
+                                reason=f"Peace of Honour with {other}",
+                            )
+                        if honour:
+                            await self._post_to_channel(
+                                world_decs,
+                                f"**{faction}** and **{target}** each receive a **Peace of Honour** bonus ({signed(honour)} Reputation).",
+                            )
 
-                        # Defender's Honour: +5 additional to the clan that did NOT start the war
-                        if war_rel:
+                        # Defender's Honour: on top, for the clan that did NOT start the war
+                        if war_rel and defence:
                             declared_by = war_rel.get("declared_by")
                             faction_declared = declared_by == faction
                             target_declared = declared_by == target
@@ -2865,23 +2903,23 @@ class ResolversCog(commands.Cog):
                                 await _update_rep_notify(
                                     self,
                                     target,
-                                    5,
+                                    defence,
                                     reason=f"Defender's Honour (defended against {faction})",
                                 )
                                 await self._post_to_channel(
                                     world_decs,
-                                    f"**{target}** receives a **Defender's Honour** bonus (+5 Reputation).",
+                                    f"**{target}** receives a **Defender's Honour** bonus ({signed(defence)} Reputation).",
                                 )
                             elif target_declared and not faction_declared:
                                 await _update_rep_notify(
                                     self,
                                     faction,
-                                    5,
+                                    defence,
                                     reason=f"Defender's Honour (defended against {target})",
                                 )
                                 await self._post_to_channel(
                                     world_decs,
-                                    f"**{faction}** receives a **Defender's Honour** bonus (+5 Reputation).",
+                                    f"**{faction}** receives a **Defender's Honour** bonus ({signed(defence)} Reputation).",
                                 )
                 continue
 
@@ -3175,7 +3213,7 @@ class ResolversCog(commands.Cog):
                     await _update_rep_notify(
                         self,
                         faction,
-                        -10,
+                        game().rep("execution"),
                         reason=f"Executed {target_name} of {target_faction}",
                     )
 
@@ -3239,7 +3277,7 @@ class ResolversCog(commands.Cog):
                     await _update_rep_notify(
                         self,
                         faction,
-                        -10,
+                        game().rep("failed_execution"),
                         reason=f"Failed execution attempt against {target_name}",
                     )
                 if not secret:
@@ -4415,11 +4453,12 @@ class ResolversCog(commands.Cog):
                     loser_pillage_ch,
                     f"Hostile forces have pillaged **{province_name}**, seizing **{tax} Mon** from the tax stockpile.",
                 )
-                loser_rep_delta[loser_clan] = loser_rep_delta.get(loser_clan, 0) + tax
+                cost = tax * game().rep("pillage_per_money")
+                loser_rep_delta[loser_clan] = loser_rep_delta.get(loser_clan, 0) + cost
                 loser_rep_reasons.setdefault(loser_clan, []).append(
                     (
                         f"Province pillaged (−{tax} Mon seized from {province_name})",
-                        -tax,
+                        cost,
                     )
                 )
             logger.info(
@@ -4447,12 +4486,12 @@ class ResolversCog(commands.Cog):
         if clan_updates:
             await clan_queries.update_clans_bulk(self.bot.db, clan_updates)
 
-        # Reputation penalty: −[Mon seized] to the clan whose province was pillaged
-        for clan, mon_lost in loser_rep_delta.items():
+        # Reputation penalty for the clan whose province was pillaged
+        for clan, delta in loser_rep_delta.items():
             await _update_rep_notify(
                 self,
                 clan,
-                -mon_lost,
+                delta,
                 state=state,
                 reasons_breakdown=loser_rep_reasons.get(clan, []),
             )
@@ -4460,7 +4499,7 @@ class ResolversCog(commands.Cog):
     async def _apply_passive_court_mon(self, state: GameState) -> None:
         """Grant passive Mon each turn to clans that own a Court building.
 
-        Income = owned_province_count // 2.  Called once per turn resolution.
+        Income is pack.seat_income(). Called once per turn resolution.
         """
         from bot.services.queries import clans as clan_queries
 
@@ -4489,7 +4528,7 @@ class ResolversCog(commands.Cog):
                 continue
 
             seat = " / ".join(game().buildings_with("seat"))
-            passive_mon = len(owned) // 2
+            passive_mon = game().seat_income(len(owned))
             if passive_mon <= 0:
                 continue
 
@@ -4639,7 +4678,7 @@ class ResolversCog(commands.Cog):
         The winter flag (state.winter) is set earlier in the pipeline so mission
         resolvers can still block winter-restricted actions.
 
-        Elite upkeep: 1 Mon per elite unit. Unpaid elites suffer 100% attrition
+        Elite upkeep: economy.elite_upkeep per elite unit. Unpaid elites suffer 100% attrition
         (Warfare does not reduce it), distributed proportionally across armies and
         garrisons.
 
@@ -4653,7 +4692,8 @@ class ResolversCog(commands.Cog):
 
         state.winter = True
 
-        # --- Elite upkeep (1 Mon per unit) ---
+        # --- Elite upkeep ---
+        upkeep = game().economy["elite_upkeep"]
         # Maps clan_name -> total elite losses to apply proportionally later.
         clan_upkeep_treasury_updates: list[tuple[str, dict]] = []
         clan_unpaid_elites: dict[str, int] = {}
@@ -4685,12 +4725,12 @@ class ResolversCog(commands.Cog):
                 == clan_name
             )
 
-            if total_elites == 0:
+            if total_elites == 0 or not upkeep:
                 continue
 
             treasury = int(clan_row.get("treasury_mon") or 0)
-            mon_deducted = min(total_elites, treasury)
-            elites_covered = mon_deducted
+            elites_covered = min(total_elites, max(0, treasury) // upkeep)
+            mon_deducted = elites_covered * upkeep
             unpaid = max(0, total_elites - elites_covered)
 
             if mon_deducted > 0:
@@ -4718,7 +4758,7 @@ class ResolversCog(commands.Cog):
                     )
                 else:
                     msg = (
-                        f"**Winter upkeep**: treasury empty — all **{total_elites} {elite_word}** "
+                        f"**Winter upkeep**: too little Mon — all **{total_elites} {elite_word}** "
                         f"are unpaid and lost to attrition."
                     )
                 await self._post_to_channel(orders_channel, msg)
@@ -4978,10 +5018,11 @@ class ResolversCog(commands.Cog):
             await prov_queries.update_provinces_bulk(self.bot.db, province_updates)
 
         # ------------------------------------------------------------------
-        # 2. Authority decay: each character loses 1 Authority (min 0)
+        # 2. Authority decay (authority.decay, min 0)
         # ------------------------------------------------------------------
         authority_updates: list[tuple[str, dict]] = []
-        for character in state.roster:
+        decay = game().authority["decay"]
+        for character in state.roster if decay else ():
             discord_id = character.get("discord_id", "")
             if not discord_id:
                 continue
@@ -4990,7 +5031,9 @@ class ResolversCog(commands.Cog):
             current_auth = int(character.get("authority") or 0)
             if current_auth <= 0:
                 continue
-            authority_updates.append((discord_id, {"authority": current_auth - 1}))
+            authority_updates.append(
+                (discord_id, {"authority": max(0, current_auth - decay)})
+            )
 
         if authority_updates:
             await char_queries.update_characters_bulk(self.bot.db, authority_updates)

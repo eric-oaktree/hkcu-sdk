@@ -2754,13 +2754,13 @@ async def test_alliance_milestone_does_not_fire_when_already_awarded():
 
 @pytest.mark.asyncio
 async def test_peace_no_rep_gain_when_war_too_short():
-    """Peace declared after a war < _MIN_WAR_TURNS_FOR_PEACE_BONUS gives no rep."""
+    """Peace declared after a war < peace_min_turns gives no rep."""
 
     mock_db, _ = make_mock_db()
     cog = _resolver_cog(mock_db)
 
     # War established this same turn (current_turn=5 in _queue_patches default),
-    # so war_duration = 5 - 5 = 0, which is < _MIN_WAR_TURNS_FOR_PEACE_BONUS (2).
+    # so war_duration = 5 - 5 = 0, which is < peace_min_turns (2).
     queue = [
         {
             "clan": "Oda",
@@ -2799,7 +2799,7 @@ async def test_peace_no_rep_gain_when_war_too_short():
 
 @pytest.mark.asyncio
 async def test_peace_when_war_meets_minimum_duration_no_blanket_bonus():
-    """Peace after a war >= _MIN_WAR_TURNS_FOR_PEACE_BONUS no longer gives both clans +5.
+    """Peace after a war >= peace_min_turns no longer gives both clans +5.
     Only Defender's Honour applies, and only when combats_fought also meets its
     minimum — here combats_fought=0, so no bonus of any kind fires."""
     mock_db, _ = make_mock_db()
@@ -2845,10 +2845,10 @@ async def test_peace_when_war_meets_minimum_duration_no_blanket_bonus():
 
 
 def test_min_war_turns_for_peace_bonus_is_4():
-    """Constant must be 4 to enforce the new requirement."""
-    from bot.cogs.resolvers import _MIN_WAR_TURNS_FOR_PEACE_BONUS
+    """The default must be 4 to enforce the new requirement."""
+    from bot.game import game
 
-    assert _MIN_WAR_TURNS_FOR_PEACE_BONUS == 4
+    assert game().diplomacy["peace_min_turns"] == 4
 
 
 @pytest.mark.asyncio

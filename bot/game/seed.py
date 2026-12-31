@@ -9,6 +9,8 @@ from types import SimpleNamespace
 import asyncpg
 
 from bot.game.pack import NEUTRAL_CLAN, GamePack, use_pack
+from bot.game.settings import SYSTEMS
+from bot.game.vocab import vocabulary
 
 
 class SeedError(RuntimeError):
@@ -76,6 +78,67 @@ async def sync_unit_types(conn: asyncpg.Connection, pack: GamePack) -> None:
     )
 
 
+# Tech effects behind an army's strength, which the admin site works out too.
+_STRENGTH_TECHS = ("leader_strength", "elite_support_rate", "elite_support_cap")
+
+
+def admin_rules(pack: GamePack) -> dict:
+    """What the admin site needs of the pack (PackRules in admin/lib/pack.ts)."""
+    tiers = pack.reputation_tiers if pack.has("reputation") else [("neutral", -100)]
+    return {
+        "words": vocabulary(pack),
+        "systems": {name: pack.has(name) for name in SYSTEMS},
+        "tiers": [
+            {
+                "key": tier,
+                "from": lowest,
+                "elite_strength": pack.reputation.get(f"elite_strength_{tier}", 0),
+                "levy_strength": (
+                    pack.reputation["levy_strength_honorable"]
+                    if tier == "honorable"
+                    else 0
+                ),
+            }
+            for tier, lowest in tiers
+        ],
+        "combat": {
+            key: pack.combat[key]
+            for key in (
+                "leader_strength",
+                "levies_per_support",
+                "elite_support_rate",
+                "elite_support_cap",
+            )
+        },
+        "techs": {
+            effect: {
+                tree.slot: {
+                    str(level): effects[effect]
+                    for level, effects in tree.levels.items()
+                    if effect in effects
+                }
+                for tree in pack.trees.values()
+            }
+            for effect in _STRENGTH_TECHS
+        },
+        "officers": {
+            o.name: o.effects["leader_strength"]
+            for o in pack.officers
+            if "leader_strength" in o.effects
+        },
+    }
+
+
+async def sync_pack(conn: asyncpg.Connection, pack: GamePack) -> None:
+    """Copy what the admin site reads of the pack to the database."""
+    await sync_unit_types(conn, pack)
+    await conn.execute(
+        "INSERT INTO pack_rules (rules) VALUES ($1::jsonb) "
+        "ON CONFLICT (id) DO UPDATE SET rules = EXCLUDED.rules",
+        json.dumps(admin_rules(pack)),
+    )
+
+
 async def _insert(conn: asyncpg.Connection, pack: GamePack) -> int:
     await conn.execute(
         "INSERT INTO game_state (id, current_turn, current_year) VALUES (TRUE, 1, $1) "
@@ -92,7 +155,7 @@ async def _insert(conn: asyncpg.Connection, pack: GamePack) -> int:
         "base_defend_power, emoji) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
         [(t.name, t.attack, t.defend, t.emoji) for t in pack.terrain.values()],
     )
-    await sync_unit_types(conn, pack)
+    await sync_pack(conn, pack)
     await conn.executemany(
         "INSERT INTO building_types (building_key, name, effect, building_type, "
         "resource_locked, cost, tech_locked, coastal_locked) "

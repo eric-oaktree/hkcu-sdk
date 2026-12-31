@@ -14,7 +14,15 @@ from pathlib import Path
 
 import yaml
 
-from bot.game.orders import IN_PERSON, LETTER, ORDERS, UNLIMITED
+from bot.game.orders import (
+    IN_PERSON,
+    LETTER,
+    MISSION_ORDERS,
+    ORDER_COMMANDS,
+    ORDERS,
+    UNLIMITED,
+)
+from bot.game.settings import SYSTEM_COMMANDS, SYSTEM_ORDERS, fill
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GAMES_DIR = REPO_ROOT / "games"
@@ -145,6 +153,7 @@ class GamePack:
     rules_guide: Path
     # game.yaml
     start_year: int
+    timezone: str  # of the times given to /admin set-deadline
     seasons: list[Season]
     leader_title: str
     supreme_title: str
@@ -157,6 +166,14 @@ class GamePack:
     combat: dict
     economy: dict
     characters: dict
+    # Optional settings, filled in from bot/game/settings.py like the three above.
+    authority: dict
+    reputation: dict
+    diplomacy: dict
+    captivity: dict
+    contest: dict
+    rebellion: dict
+    systems: dict[str, bool]  # read with has()
     orders: dict  # the pack's changes to bot/game/orders.py; read with order()
     reputation_tiers: list[tuple[str, int]]
     trade_partners: dict[str, dict]
@@ -284,6 +301,14 @@ class GamePack:
             slots += self.tech(knowledge, "urban_building_slots")
         return min(slots, 5)
 
+    def rally_attempts(self, tier: str) -> int:
+        """Turns a rebellion takes against a tier. "" is no controller; 0, impossible."""
+        return self.rebellion[f"attempts_{tier or 'uncontrolled'}"]
+
+    def recruit_cost(self, tier: str) -> int:
+        top = tier == "honorable"
+        return self.characters["recruit_cost_honorable" if top else "recruit_cost"]
+
     @property
     def require_presence(self) -> bool:
         """Orders don't move characters: they must be there already, or send a letter."""
@@ -304,11 +329,39 @@ class GamePack:
             and mission not in IN_PERSON
         )
 
+    def has(self, system: str) -> bool:
+        """Is a system (SYSTEMS in bot/game/settings.py) part of this game?"""
+        return self.systems.get(system, True)
+
+    def allows(self, order: str) -> bool:
+        """Is an order (a key of ORDERS) part of this game?"""
+        return self.orders.get(order) is not False and all(
+            self.has(system) or order not in orders
+            for system, orders in SYSTEM_ORDERS.items()
+        )
+
+    def allows_mission(self, mission: str | None) -> bool:
+        """allows(), for a mission key. Missions that aren't orders are allowed."""
+        order = MISSION_ORDERS.get(mission or "")
+        return order is None or self.allows(order)
+
+    def removed_commands(self) -> set[str]:
+        """Slash commands this game doesn't have, as "army count-guns"."""
+        gone = {ORDER_COMMANDS[name] for name in ORDERS if not self.allows(name)}
+        for system, commands in SYSTEM_COMMANDS.items():
+            if not self.has(system):
+                gone.update(commands)
+        return gone
+
     def order(self, name: str, key: str, *, ronin: bool = False) -> int | float | None:
         """A setting of an order (bot/game/orders.py). None means unlimited."""
+        if key == "reputation" and not self.has("reputation"):
+            return 0
         if ronin and f"{key}_ronin" in ORDERS[name]:
             key = f"{key}_ronin"
-        value = (self.orders.get(name) or {}).get(key, ORDERS[name][key].default)
+        given = self.orders.get(name)
+        given = given if isinstance(given, dict) else {}
+        value = given.get(key, ORDERS[name][key].default)
         return None if value == UNLIMITED else value
 
     def move_range(self, knowledge: dict | None) -> int:
@@ -330,6 +383,10 @@ class GamePack:
 
     def buildings_with(self, effect: str) -> list[str]:
         return [b.name for b in self.buildings.values() if b.effects.get(effect)]
+
+    def seat_income(self, provinces: int) -> int:
+        """Money a faction with a seat gets each turn for the provinces it owns."""
+        return provinces // self.economy["provinces_per_seat_income"]
 
     def is_building(self, name: str | None, effect: str) -> bool:
         return bool(name) and self.building((name,), effect) > 0
@@ -430,7 +487,13 @@ class GamePack:
         types = list(self.province_types.values())
         return next((t for t in types if t.name.lower() == wanted), types[-1])
 
+    def rep(self, key: str) -> int:
+        """A change to a faction's score, from the `reputation` settings."""
+        return self.reputation[key] if self.has("reputation") else 0
+
     def reputation_tier(self, score: int) -> str:
+        if not self.has("reputation"):
+            return "neutral"
         for tier, minimum in self.reputation_tiers:
             if score >= minimum:
                 return tier
@@ -596,12 +659,13 @@ def _build(path: Path) -> GamePack:
         setting=g.get("setting", ""),
         rules_guide=(REPO_ROOT / guide) if guide else path / "rules.md",
         start_year=int(g["calendar"]["start_year"]),
+        timezone=str(g["calendar"].get("timezone", "America/New_York")),
         seasons=[
             Season(s["name"], int(s["turns"]), s.get("effects") or {})
             for s in g["calendar"]["seasons"]
         ],
         leader_title=g["titles"]["leader"],
-        supreme_title=g["titles"]["supreme"],
+        supreme_title=g["titles"].get("supreme") or "",
         officers=[
             Officer(o["name"], o.get("requires") or {}, o.get("effects") or {})
             for o in g["titles"].get("officers") or []
@@ -614,9 +678,16 @@ def _build(path: Path) -> GamePack:
             if names_file.exists()
             else []
         ),
-        combat=r["combat"],
-        economy=r["economy"],
-        characters=r["characters"],
+        combat=fill("combat", r["combat"]),
+        economy=fill("economy", r["economy"]),
+        characters=fill("characters", r["characters"]),
+        authority=fill("authority", r.get("authority")),
+        reputation=fill("reputation", r.get("reputation")),
+        diplomacy=fill("diplomacy", r.get("diplomacy")),
+        captivity=fill("captivity", r.get("captivity")),
+        contest=fill("contest", r.get("contest")),
+        rebellion=fill("rebellion", r.get("rebellion")),
+        systems=r.get("systems") or {},
         orders=r.get("orders") or {},
         reputation_tiers=sorted(
             r["reputation_tiers"].items(), key=lambda kv: -int(kv[1])

@@ -62,7 +62,7 @@ def role_specs(pack: GamePack) -> list[RoleSpec]:
     return [
         *(RoleSpec(f.name, color=f.color) for f in pack.factions.values()),
         RoleSpec(pack.leader_title),
-        RoleSpec(pack.supreme_title),
+        *([RoleSpec(pack.supreme_title)] if pack.has("supreme") else []),
         *(RoleSpec(o.name) for o in pack.officers),
         # Players ping this role to reach the umpires.
         RoleSpec(UMPIRE_ROLE, mentionable=True),

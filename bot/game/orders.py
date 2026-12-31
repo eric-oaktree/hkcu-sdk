@@ -137,6 +137,24 @@ ORDERS: dict[str, dict[str, Setting]] = {
     ),
 }
 
+# Orders whose key on a character (characters.mission) isn't the name used here.
+_MISSIONS = {
+    "travel": "move",
+    "promote_self": "praise_self",
+    "lead_army": "move_army",
+    "assault_management": "assault",
+    "bribe_hostile_army": "bribe_army",
+}
+MISSION_ORDERS = {_MISSIONS.get(name, name): name for name in ORDERS}
+
+# The slash command that gives each order. ORDERS is in this order: 13 social,
+# 11 economic, then military.
+_GROUPS = ["social"] * 13 + ["econ"] * 11
+ORDER_COMMANDS = {
+    name: f"{group} {'move' if name == 'travel' else name.replace('_', '-')}"
+    for name, group in zip(ORDERS, _GROUPS + ["army"] * (len(ORDERS) - len(_GROUPS)))
+}
+
 # When "succeeds" needs saying.
 NOTES = {
     "infiltrate_province": "Applies whatever becomes of the spy.",
@@ -179,8 +197,12 @@ def check(orders: dict) -> list[str]:
         if name not in ORDERS:
             errors.append(f"orders.{name} is not an order (see docs/orders.md)")
             continue
+        if given is False or given is True:
+            continue
         if not isinstance(given, dict):
-            errors.append(f"orders.{name} must list settings, like {{authority: 1}}")
+            errors.append(
+                f"orders.{name} must be false or list settings, like {{authority: 1}}"
+            )
             continue
         for key, value in given.items():
             where, setting = f"orders.{name}.{key}", ORDERS[name].get(key)
@@ -216,6 +238,9 @@ def orders_markdown() -> str:
         "  tax_province: {authority: 0, reputation: -1}",
         "  travel: {mon: -1, range: 3}",
         "```",
+        "",
+        "`false` removes an order from the game, command included: "
+        "`slander_opponent: false`. [Systems](settings.md) remove several at once.",
         "",
         "Every order takes these four. They apply when the order succeeds:",
         "",

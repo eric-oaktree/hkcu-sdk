@@ -4,6 +4,7 @@ import CrudClient from "@/components/ui/CrudClient";
 import { type Column } from "@/components/ui/DataTable";
 import { createAlliance, updateAlliance, deleteAlliance } from "@/lib/actions/alliances";
 import { useToast } from "@/components/ui/Toast";
+import { T } from "@/components/ui/Pack";
 
 type Relation = {
   clan_a: string;
@@ -76,8 +77,8 @@ function RelationForm({ row, onDone }: { row: Relation | null; onDone: () => voi
     <form onSubmit={handleSubmit} className="space-y-4">
       {!row && (
         <div className="grid grid-cols-2 gap-3">
-          <div><label className={l}>Clan A *</label><input name="clan_a" className={f} required /></div>
-          <div><label className={l}>Clan B *</label><input name="clan_b" className={f} required /></div>
+          <div><label className={l}><T>Clan A *</T></label><input name="clan_a" className={f} required /></div>
+          <div><label className={l}><T>Clan B *</T></label><input name="clan_b" className={f} required /></div>
         </div>
       )}
       <div>

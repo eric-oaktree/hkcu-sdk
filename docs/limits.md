@@ -2,20 +2,26 @@
 
 These still need code. Roughly in order of how much they hold back a new game:
 
-1. **The orders themselves.** Taxing, trading, spying, slander, capture and the rest are Python
-   resolvers, though a pack sets [what each gains and costs](orders.md). An order can't be switched off, though it can be put out of reach: with no
-   gun-selling partner and no gun building, nobody gets guns.
-2. **The admin site.** Its map and units follow the pack. Its page titles, and the support and
-   leader figures in `admin/lib/army-cs.ts`, are still the original game's.
+1. **How orders work.** Taxing, trading, spying, slander, capture and the rest are Python
+   resolvers. A pack sets [what each gains and costs](orders.md) and can remove any of them, but
+   it can't add one.
+2. **The set of systems.** A pack can [switch some off](settings.md) and set their numbers, but
+   their steps are fixed: a leadership contest is always one d20 roll, and there are always five
+   reputation tiers.
 3. **Point-to-point maps only.** No hexes or drawn borders, and every faction sees the same
    province list.
-4. **Numbers still in code:** Authority won in battle and lost each turn, reputation changes from
-   war, diplomacy and executions, escape and capture odds (`bot/cogs/_jail.py`), rebellion and
-   the leadership contest (`_resolvers_social.py`), and elite upkeep.
-   One pack has at most 24 units (Discord's limit on command options).
+4. **24 units per pack**, Discord's limit on command options.
 5. **Names in code and database.** `clan`, `province`, `samurai` and `treasury_mon` stay as
    identifiers. Players never see them.
 6. **One pack per bot, one bot per Discord server.**
+
+## Adding a setting
+
+1. Add it to `bot/game/settings.py` with a default, and read it in the rule with
+   `game().captivity["my_setting"]` (or its own section).
+2. List it with a comment in `games/norse/rules.yaml`, which new games are copied from.
+3. If players should know it, use it in `bot/game/guides/`.
+4. Run `python -m bot.game docs` and `python -m bot.game guides`.
 
 ## Adding an effect
 

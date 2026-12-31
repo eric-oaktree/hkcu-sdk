@@ -4,6 +4,7 @@ import CrudClient from "@/components/ui/CrudClient";
 import { type Column } from "@/components/ui/DataTable";
 import { createProvince, updateProvince, deleteProvince } from "@/lib/actions/provinces";
 import { useToast } from "@/components/ui/Toast";
+import { T } from "@/components/ui/Pack";
 
 type Province = {
   province_name: string;
@@ -97,14 +98,14 @@ function ProvinceForm({ row, onDone }: { row: Province | null; onDone: () => voi
         <div><label className={l}>Current</label><input name="tax_stockpile_current" type="number" defaultValue={n(row?.tax_stockpile_current)} className={f} /></div>
         <div><label className={l}>Cap</label><input name="tax_stockpile_cap" type="number" defaultValue={n(row?.tax_stockpile_cap)} className={f} /></div>
         <div><label className={l}>Regen/Turn</label><input name="tax_regen_per_turn" type="number" defaultValue={n(row?.tax_regen_per_turn)} className={f} /></div>
-        <div><label className={l}>Mon Bonus</label><input name="mon_bonus" type="number" defaultValue={n(row?.mon_bonus)} className={f} /></div>
+        <div><label className={l}><T>Mon Bonus</T></label><input name="mon_bonus" type="number" defaultValue={n(row?.mon_bonus)} className={f} /></div>
       </div>
       <p className="text-xs font-medium text-overlay0 uppercase tracking-wider pt-2">Manpower</p>
       <div className="grid grid-cols-3 gap-3">
         <div><label className={l}>Current</label><input name="manpower_stockpile_current" type="number" defaultValue={n(row?.manpower_stockpile_current)} className={f} /></div>
         <div><label className={l}>Cap</label><input name="manpower_stockpile_cap" type="number" defaultValue={n(row?.manpower_stockpile_cap)} className={f} /></div>
         <div><label className={l}>Regen/Turn</label><input name="manpower_regen_per_turn" type="number" defaultValue={n(row?.manpower_regen_per_turn)} className={f} /></div>
-        <div><label className={l}>Levy Bonus</label><input name="levy_bonus" type="number" defaultValue={n(row?.levy_bonus)} className={f} /></div>
+        <div><label className={l}><T>Levy Bonus</T></label><input name="levy_bonus" type="number" defaultValue={n(row?.levy_bonus)} className={f} /></div>
       </div>
       <div><label className={l}>Building Cost Reduction</label><input name="building_cost_reduction" type="number" defaultValue={n(row?.building_cost_reduction)} className={f} /></div>
       <p className="text-xs font-medium text-overlay0 uppercase tracking-wider pt-2">Building Slots</p>

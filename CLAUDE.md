@@ -8,6 +8,9 @@ Everything specific to one game lives in `games/<name>/` and is read through `bo
 
 - **Never hardcode a tech level, title, building, season, faction, terrain or price in a rule.** Ask for an effect: `game().tech(knowledge_row, "no_pillage")`, `.building(names, "tax_yield")`, `.officer(title, "leader_strength")`, `.season_effect(turn, "winter")`. To add one, see `docs/limits.md`.
 - What an order gains and costs is the pack's: defaults are in `bot/game/orders.py`. In a resolver, call `OrderEffects.apply()` where the order succeeds and read odds and limits with `game().order("travel", "range")`; never write the number.
+- Other numbers (reputation, authority, captivity, contest, rebellion...) have defaults in `bot/game/settings.py` and are read as `game().captivity["escape_max"]`; for reputation use `game().rep("execution")`. List every new one in `games/norse/rules.yaml`, then run `python -m bot.game docs`.
+- A pack can remove an order or a whole system. Check `game().has("captivity")` before a rule that needs one, and `game().allows("rally_peasants")` before mentioning an order.
+- The admin site reads the pack from the `unit_types` and `pack_rules` tables, which the bot fills on startup (`bot/game/seed.py`).
 - Units are the pack's too: use `game().levies`, `.elites`, `.siege_units`, `.fighters`, `.gun_units` and `.unit_name(key)`, never a unit key. Army and garrison rows come from `queries` with one key per unit; the database keeps them in a `units` JSONB column.
 - Write messages in the engine's words (clan, Mon, Daimyo, Samurai...). `bot/game/vocab.py` swaps in the pack's words on the way out. Send anything a player wrote inside `with raw():`.
 - `games/norse` is the example, the default and the template for `python -m bot.game new`.

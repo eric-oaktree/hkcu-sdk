@@ -7,7 +7,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from bot.game import game, vocab
-from bot.game.seed import sync_unit_types
+from bot.game.seed import sync_pack
 from bot.config import load_config, Config
 from bot.services.db import DatabaseService
 from bot.services.webhooks import WebhookService
@@ -32,10 +32,10 @@ class GameBot(commands.Bot):
         )
         self.game_locked: bool = False
 
-    async def _sync_unit_types(self) -> None:
-        """Give the admin site the pack's current units."""
+    async def _sync_pack(self) -> None:
+        """Give the admin site the pack's current units, rules and wording."""
         async with self.db.acquire() as conn, conn.transaction():
-            await sync_unit_types(conn, game())
+            await sync_pack(conn, game())
 
     async def _load_game_locked(self) -> None:
         """Read the lock state from the database and set self.game_locked."""
@@ -103,8 +103,9 @@ class GameBot(commands.Bot):
         pool = await asyncpg.create_pool(os.environ["DATABASE_URL"])
         # Raises if DATABASE_URL is unset or connection fails — intentional fail-fast
         self.db = DatabaseService(pool)
-        await self._sync_unit_types()
+        await self._sync_pack()
         await self._load_cogs()
+        vocab.remove_commands(self.tree, game())
         vocab.install(self.tree)
         await self._load_game_locked()
         await self._load_dynamic_clan_channels()

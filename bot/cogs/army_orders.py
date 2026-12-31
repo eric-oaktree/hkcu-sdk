@@ -773,7 +773,7 @@ class ArmyOrdersCog(OrderBase):
 
     @army_group.command(
         name="known-armies",
-        description="List your clan's armies and any foreign armies within 2 provinces of your territory.",
+        description="List your clan's armies and any foreign armies in sight of your territory.",
     )
     @require_unlocked()
     async def known_armies(self, interaction: discord.Interaction) -> None:
@@ -813,7 +813,7 @@ class ArmyOrdersCog(OrderBase):
                 if c.get("discord_id")
             }
 
-            # Build the visible province set: owned + provinces within 2 hops + user's current location
+            # Build the visible province set: owned + provinces in sight + user's current location
             current_location = character.get("current_location", "")
 
             owned = {
@@ -836,7 +836,7 @@ class ArmyOrdersCog(OrderBase):
 
             visible = set(owned)
             frontier = set(owned)
-            for _ in range(2):
+            for _ in range(game().combat["vision_range"]):
                 next_frontier: set[str] = set()
                 for name in frontier:
                     next_frontier |= get_adjacent(name)

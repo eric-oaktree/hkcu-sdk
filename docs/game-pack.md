@@ -54,8 +54,9 @@ A second copy of a building in one province adds nothing, except for `guns_per_t
 | `name`, `setting` | Shown in the CLI and given to Umpire Assist |
 | `rules_guide` | Optional path from the repo root to the house rules. Default: `rules.md` in the pack |
 | `calendar.start_year` | First year |
+| `calendar.timezone` | Time zone of deadlines, such as `Europe/Oslo`. Default: `America/New_York` |
 | `calendar.seasons` | In order: `name`, `turns`, `effects`. Their turns add up to a year |
-| `titles.leader`, `titles.supreme` | Faction leader, and the single ruler of the realm |
+| `titles.leader`, `titles.supreme` | Faction leader, and the single ruler of the realm (not needed with `systems.supreme` off) |
 | `titles.officers` | `name`, `requires` (one tech level), `effects` |
 | `regions` | Region name → the `config.yaml` channel key of its Discord category |
 | `npc_factions` | Factions hidden from player lists |
@@ -87,14 +88,30 @@ changed too.
 
 ## rules.yaml
 
-`combat`, `economy` and `characters` need every key shown in the example. The less
-obvious ones:
+Everything you can set is in this file, and the example lists all of it. You never have to
+edit code to change a number.
+
+In `combat`, `economy` and `characters`, the settings without a comment in the example are
+required. All others have a default, so you can leave them out. [settings.md](settings.md)
+lists them with their defaults:
+
+| Section | What it decides |
+|---|---|
+| `systems` | Which whole systems the game has: guns, the supreme title, prisoners, reputation and rebellion |
+| `authority`, `reputation`, `diplomacy` | What war, peace, battles, alliances and executions change |
+| `captivity` | Odds of capture, execution and escape, and the price of guards |
+| `contest`, `rebellion` | Claiming the leadership, and founding a faction |
+
+Switching a system off removes its commands and its rules in the player guides. Decide before
+the game starts: turning `captivity` off while someone is a prisoner leaves them stuck.
+
+The less obvious required settings:
 
 | Setting | Meaning |
 |---|---|
 | `combat.die` | Both sides roll 1 to this |
 | `combat.retreat_recovery` | Share of its size a routed army needs in reinforcements |
-| `combat.elite_support_rate`, `_cap` | Strength per 3 basic units, up to the cap for each elite |
+| `combat.elite_support_rate`, `_cap` | Strength per `levies_per_support` basic units, up to the cap for each elite |
 | `combat.winter_loss_rate` | Share of units lost each winter turn |
 | `combat.move_range` | Provinces per move order through any territory |
 | `economy.building_slots` | Per province, before tech. The most is 5 |
@@ -111,6 +128,8 @@ orders:
   tax_province: {reputation: -1}
   infiltrate_province: {capture_chance: 10}
 ```
+
+Set an order to `false` to remove it from the game: `slander_opponent: false`.
 
 Any order can change `authority`, `reputation`, `knowledge` and `mon`. Anything you leave out
 keeps its default. [orders.md](orders.md) lists every order, setting and default. Restart the bot

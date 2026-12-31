@@ -1,3 +1,15 @@
+# Every number and switch in the game. docs/settings.md explains them and gives the
+# defaults. You can delete any line that has a comment beside it to use its default.
+# `python -m bot.game validate <name>` finds mistakes.
+
+# Whole systems. false removes one from the game, with its commands and guide pages.
+systems:
+  guns: false        # stockpile, Firearm Drill, guns in trade and transfers
+  supreme: true      # claiming titles.supreme, and what it brings
+  captivity: true    # prisoners; without them, whoever would be captured gets away
+  reputation: true   # without it every faction counts as neutral
+  rebellion: true    # Rally Peasants: a ronin founding a faction
+
 combat:
   die: 6
   leader_strength: 4
@@ -9,6 +21,14 @@ combat:
   elite_support_cap: 3
   winter_loss_rate: 0.4
   move_range: 1
+  levies_per_support: 3     # Levies needed for each `elite_support_rate` of strength
+  rout_share: 0.5           # Share of a side's units lost that makes it retreat
+  leader_risk_from: 0.3     # Share of an army lost from which its leader is in danger
+  leader_death_min: 0.1     # Chance of the leader's death at that share
+  leader_death_max: 0.5     # Chance when the whole army is lost
+  leader_capture_band: 0.1  # A routed leader is captured when the roll is this close to the chance of death
+  gun_recovery_spread: 0.3  # Luck in how many guns are recovered after a battle; 0 is none
+  vision_range: 2           # Provinces from its own land at which a faction sees armies
 
 economy:
   trade_income: 2
@@ -20,12 +40,15 @@ economy:
   siege_weapon_cost: 8
   fortress_points_per_level: 2
   building_slots: 3
+  elite_upkeep: 1               # Money each elite costs per winter turn
+  provinces_per_seat_income: 2  # Provinces owned for each 1 money a `seat` building gives per turn
 
 characters:
   slots: 4
   slots_supreme: 5
   slots_pariah_bonus: 1
   recruit_cost: 3
+  recruit_cost_honorable: 0  # `recruit_cost` for a faction of the top reputation tier
 
 # What each order gains and costs: see docs/orders.md. Left out = default.
 orders:
@@ -33,7 +56,97 @@ orders:
   # letter: or be within letter_range of it, unlimited or a number of provinces.
   require_presence: false
   travel: {range: unlimited}   # or the most provinces per turn, such as 3
+  # false removes an order from the game:
+  # slander_opponent: false
 
+# Authority of characters, besides what orders change.
+authority:
+  decay: 1                  # Authority every character loses each turn
+  battle_leader: 5          # Authority for the leader who wins a battle
+  battle_faction_leader: 2  # Authority for the head of each faction that wins a battle
+
+# Reputation of factions, besides what orders change.
+reputation:
+  peace: 1                         # Each turn at war with nobody
+  peace_streak: 3                  # Each full year in a row without a war
+  long_alliance: 1                 # Each turn, for each alliance a year old with a neighbour
+  alliance_milestone: 5            # Once, when such an alliance turns a year old
+  ally_dishonorable: -1            # Each turn, for each dishonorable ally
+  ally_pariah: -2                  # Each turn, for each pariah ally
+  supreme: 1                       # Each turn as the supreme faction
+  fight_beside_ally: 1             # Each battle fought beside another faction
+  break_alliance: -10              # Breaking an alliance or pact a year old
+  downgrade_alliance: -5           # Turning an alliance a year old into a pact
+  ignore_bond: -20                 # Not joining the war of an ally or pact partner of a year or more
+  war_on_honorable: -10            # Each battle or capture against an honorable faction on the turn war is declared on it
+  war_on_respected: -5             # The same, against a respected faction
+  surprise_honorable: -35          # Attacking an honorable faction on the turn war is declared
+  surprise_respected: -25          # The same, against a respected faction
+  surprise_other: -15              # The same, against others; pariahs cost nothing
+  undeclared_battle: -5            # Each battle against a faction not at war with
+  undeclared_capture: -5           # Each province taken from such a faction
+  peace_of_honour: 5               # Both sides, for ending a war long enough
+  defenders_honour: 5              # On top, for the side that didn't declare it
+  execution: -10                   # A public execution
+  failed_execution: -10            # A failed execution, public or secret
+  pillage_per_money: -1            # For each 1 money pillaged from the faction
+  elite_strength_honorable: 1      # Strength added to each elite of an honorable faction
+  elite_strength_respected: 1      # Respected
+  elite_strength_dishonorable: -1  # Dishonorable
+  elite_strength_pariah: -1        # Pariah
+  levy_strength_honorable: 0.25    # Strength added to each levy of an honorable faction, except the first levy in units.yaml
+
+diplomacy:
+  war_opportunity_turns: 1  # Turns an ally or pact partner has to join a war for free
+  peace_min_turns: 4        # Turns a war must last before peace earns reputation
+  peace_min_battles: 2      # Battles it must have seen
+
+# Executions, captures and escapes. Execute and capture succeed on a d20 roll of the
+# threshold or less.
+captivity:
+  base_threshold: 18         # A capture or execution succeeds on a d20 roll of this or less
+  authority_swing: 5         # Most that the difference in Authority changes it, either way
+  secret_penalty: 4          # Taken off when the attempt is secret
+  leads_army_penalty: 3      # Taken off when the target leads an army
+  foreign_penalty: 3         # Taken off when the target is of another faction
+  escape_per_turn: 5         # Escape chance gained per turn held
+  escape_authority_step: 10  # Authority that adds 1 to `escape_per_turn`
+  escape_max: 80             # Highest escape chance without help
+  assist_max: 20             # Most that secret helpers add
+  assist_full_authority: 50  # Authority at which one helper adds `assist_max`
+  exposure: 100              # Chance a helper is exposed by an escape, less their Authority
+  rescue_base: 25            # Added by a clanmate infiltrating the province
+  rescue_per_authority: 2    # Added to that for each point of their Authority
+  rescue_max: 75             # Most that a rescuer adds
+  guard_cost: 2              # Money per turn for each step of guards
+  guard_effect: 5            # Escape chance each step takes off
+  guard_max_cost: 40         # Most money per turn on one prisoner
+
+# The loser of a Claim Daimyo order rolls a d20 against a threshold: low flees, near it
+# is captured, high dies.
+contest:
+  base_threshold: 10  # Threshold at equal Authority
+  per_authority: 1    # Taken off for each point of Authority the winner is ahead
+  fortress_bonus: 4   # Added when the loser is in a fortress province
+  army_bonus: 3       # Added when the loser leads an army
+  threshold_min: 2    # Lowest threshold
+  threshold_max: 18   # Highest threshold
+  flee_margin: 2      # The loser flees on a d20 roll at least this far below the threshold
+  capture_margin: 2   # Above that, captured up to this far over it; beyond, killed
+  exile_range: 2      # Provinces from the capital a loser without an army flees to
+
+# Rally Peasants.
+rebellion:
+  attempts_honorable: 0     # Turns of agitation needed against an honorable faction; 0 = impossible
+  attempts_respected: 0     # Respected
+  attempts_neutral: 3       # Neutral
+  attempts_dishonorable: 2  # Dishonorable
+  attempts_pariah: 1        # Pariah
+  attempts_uncontrolled: 1  # In a province nobody controls
+  levies: 5                 # Levies the rebels start with
+  levies_per_manpower: 3    # Levies added for each point of the province's manpower
+
+# The lowest score of each tier.
 reputation_tiers: {honorable: 80, respected: 30, neutral: -20, dishonorable: -61, pariah: -100}
 
 terrain:

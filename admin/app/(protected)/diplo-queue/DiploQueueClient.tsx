@@ -4,6 +4,7 @@ import CrudClient from "@/components/ui/CrudClient";
 import { type Column } from "@/components/ui/DataTable";
 import { createDiploEntry, updateDiploEntry, deleteDiploEntry } from "@/lib/actions/diplo-queue";
 import { useToast } from "@/components/ui/Toast";
+import { T } from "@/components/ui/Pack";
 
 type DiploEntry = {
   id: number;
@@ -52,7 +53,7 @@ function DiploForm({ row, onDone }: { row: DiploEntry | null; onDone: () => void
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
-        <div><label className={l}>Clan</label><input name="clan" defaultValue={row?.clan ?? ""} className={f} /></div>
+        <div><label className={l}><T>Clan</T></label><input name="clan" defaultValue={row?.clan ?? ""} className={f} /></div>
         <div><label className={l}>Target</label><input name="target" defaultValue={row?.target ?? ""} className={f} /></div>
       </div>
       <div><label className={l}>Change</label><input name="change" defaultValue={row?.change ?? ""} className={f} /></div>

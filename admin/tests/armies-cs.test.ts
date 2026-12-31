@@ -5,6 +5,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { calcArmyCS, calcLeaderCS } from "@/lib/army-cs";
 import { listArmyCombatStrength } from "@/lib/actions/armies";
+import { hasSystem, translate, type PackRules } from "@/lib/pack";
 import type { UnitType } from "@/lib/units";
 import getDb from "@/lib/db";
 
@@ -20,8 +21,27 @@ const unitTypes = [
   unit("samurai", "elite", 2),
   unit("siege_weapons", "siege", 0),
 ];
+// What the bot writes for tests/packs/reference.
+const rules: PackRules = {
+  words: { Mon: "Silver", Shogun: "High King", clan: "hold" },
+  systems: { guns: false, supreme: true },
+  tiers: [
+    { key: "honorable", from: 80, elite_strength: 1, levy_strength: 0.25 },
+    { key: "respected", from: 30, elite_strength: 1, levy_strength: 0 },
+    { key: "neutral", from: -20, elite_strength: 0, levy_strength: 0 },
+    { key: "dishonorable", from: -61, elite_strength: -1, levy_strength: 0 },
+    { key: "pariah", from: -100, elite_strength: -1, levy_strength: 0 },
+  ],
+  combat: { leader_strength: 3, levies_per_support: 3, elite_support_rate: 1, elite_support_cap: 3 },
+  techs: {
+    leader_strength: { warfare: { "5": 5 } },
+    elite_support_rate: { piety: { "6": 1 } },
+    elite_support_cap: { piety: { "5": 2, "6": 1 } },
+  },
+  officers: { "Hyobu Kyo": 4 },
+};
 const cs = (units: Record<string, number>, piety = 0, terrain = "", rep = 0) =>
-  calcArmyCS(units, unitTypes, piety, terrain, rep);
+  calcArmyCS(units, unitTypes, rules, { piety }, terrain, rep);
 
 describe("calcArmyCS", () => {
   it("returns 0 for empty army", () => {
@@ -76,42 +96,94 @@ describe("calcArmyCS with a pack's own units", () => {
 
   it("adds up every elite and ignores siege units", () => {
     // 6*1 + 3 + 5, support min(6/3, 2*3) = 2
-    expect(calcArmyCS({ militia: 6, guard: 1, champions: 1, rams: 4, towers: 2 }, own, 0, "")).toBe(16);
+    expect(calcArmyCS({ militia: 6, guard: 1, champions: 1, rams: 4, towers: 2 }, own, rules, {}, "")).toBe(16);
   });
 
   it("gives the honorable levy bonus to all but the first levy", () => {
     // 4*1 + 4*2, support 0 without elites, +25% of 4
-    expect(calcArmyCS({ militia: 4, raiders: 4 }, own, 0, "", 90)).toBe(13);
+    expect(calcArmyCS({ militia: 4, raiders: 4 }, own, rules, {}, "", 90)).toBe(13);
+  });
+});
+
+describe("a pack's own rules", () => {
+  it("takes support, tiers and techs from the pack", () => {
+    const own: PackRules = {
+      ...rules,
+      combat: { leader_strength: 1, levies_per_support: 2, elite_support_rate: 3, elite_support_cap: 10 },
+      tiers: [{ key: "neutral", from: -100, elite_strength: 0, levy_strength: 0 }],
+      techs: { ...rules.techs, leader_strength: { runes: { "1": 2, "3": 4 } } },
+      officers: { Marshal: 5 },
+    };
+    // 6 levies + 2 elites at 2, support min(6/2*3, 2*10) = 9; reputation doesn't count
+    expect(calcArmyCS({ spear_levies: 6, samurai: 2 }, unitTypes, own, {}, "", 100)).toBe(19);
+    expect(calcLeaderCS(own, { runes: 3 }, "Marshal")).toBe(12);
+  });
+
+  it("rounds halves to even, like the bot", () => {
+    // 2 * 0.25 = 0.5 -> 0; 6 * 0.25 = 1.5 -> 2
+    expect(cs({ sword_levies: 2 }, 0, "", 90)).toBe(2);
+    expect(cs({ sword_levies: 6 }, 0, "", 90)).toBe(8);
+  });
+});
+
+describe("wording", () => {
+  it("swaps the engine's words, keeping case and plurals", () => {
+    expect(translate("Clans", rules)).toBe("Holds");
+    expect(translate("Treasury (Mon)", rules)).toBe("Treasury (Silver)");
+    expect(translate("3 mon", rules)).toBe("3 silver");
+    expect(translate("Monday", rules)).toBe("Monday");
+  });
+
+  it("keeps the engine's words and systems until the bot has run", () => {
+    expect(translate("Clans", null)).toBe("Clans");
+    expect(hasSystem(null, "guns")).toBe(true);
+    expect(hasSystem(rules, "guns")).toBe(false);
   });
 });
 
 describe("calcLeaderCS", () => {
   it("returns 3 as base", () => {
-    expect(calcLeaderCS(0, null)).toBe(3);
+    expect(calcLeaderCS(rules, {}, null)).toBe(3);
   });
 
   it("adds 5 when warfare>=5", () => {
-    expect(calcLeaderCS(5, null)).toBe(8);
+    expect(calcLeaderCS(rules, { warfare: 5 }, null)).toBe(8);
   });
 
   it("adds 4 for Hyobu Kyo title", () => {
-    expect(calcLeaderCS(0, "Hyobu Kyo")).toBe(7);
+    expect(calcLeaderCS(rules, {}, "Hyobu Kyo")).toBe(7);
   });
 
   it("adds both bonuses together", () => {
-    expect(calcLeaderCS(5, "Hyobu Kyo")).toBe(12);
+    expect(calcLeaderCS(rules, { warfare: 5 }, "Hyobu Kyo")).toBe(12);
   });
 
   it("trims whitespace from title", () => {
-    expect(calcLeaderCS(0, "  Hyobu Kyo  ")).toBe(7);
+    expect(calcLeaderCS(rules, {}, "  Hyobu Kyo  ")).toBe(7);
   });
 });
 
 describe("listArmyCombatStrength", () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
+  it("uses the terrain the army stands on", async () => {
+    const mockSql = vi.fn().mockResolvedValueOnce(unitTypes).mockResolvedValueOnce([{ rules }]).mockResolvedValue([
+      { army_name: "Riders", clan: "oda", location: "Owari", terrain: "Plains", units: { cavalry: 4 } },
+    ]);
+    vi.mocked(getDb).mockReturnValue(mockSql as any);
+
+    const rows = await listArmyCombatStrength();
+    expect(rows[0].terrain).toBe("Plains");
+    expect(rows[0].total_cs).toBe(8);
+  });
+
+  it("lists nothing until the bot has written the rules", async () => {
+    vi.mocked(getDb).mockReturnValue(vi.fn().mockResolvedValue([]) as any);
+    expect(await listArmyCombatStrength()).toEqual([]);
+  });
+
   it("computes total_cs = unit_cs + leader_cs for an army with an active leader", async () => {
-    const mockSql = vi.fn().mockResolvedValueOnce(unitTypes).mockResolvedValue([
+    const mockSql = vi.fn().mockResolvedValueOnce(unitTypes).mockResolvedValueOnce([{ rules }]).mockResolvedValue([
       {
         army_name: "Oda Main",
         clan: "oda",
@@ -120,8 +192,8 @@ describe("listArmyCombatStrength", () => {
         leader_name: "Nobunaga",
         leader_title: null,
         leader_status: "active",
-        clan_warfare: 0,
-        clan_piety: 0,
+        terrain: "Plains",
+        tech_levels: { warfare: 0 },
       },
     ]);
     vi.mocked(getDb).mockReturnValue(mockSql as any);
@@ -136,7 +208,7 @@ describe("listArmyCombatStrength", () => {
   });
 
   it("sets leader_cs=0 and leader_name=null for dead leader", async () => {
-    const mockSql = vi.fn().mockResolvedValueOnce(unitTypes).mockResolvedValue([
+    const mockSql = vi.fn().mockResolvedValueOnce(unitTypes).mockResolvedValueOnce([{ rules }]).mockResolvedValue([
       {
         army_name: "Ghost Army",
         clan: "oda",
@@ -145,8 +217,8 @@ describe("listArmyCombatStrength", () => {
         leader_name: "Dead Guy",
         leader_title: null,
         leader_status: "dead",
-        clan_warfare: 0,
-        clan_piety: 0,
+        terrain: "Plains",
+        tech_levels: { warfare: 0 },
       },
     ]);
     vi.mocked(getDb).mockReturnValue(mockSql as any);
@@ -158,7 +230,7 @@ describe("listArmyCombatStrength", () => {
   });
 
   it("sets leader_cs=0 when no leader assigned", async () => {
-    const mockSql = vi.fn().mockResolvedValueOnce(unitTypes).mockResolvedValue([
+    const mockSql = vi.fn().mockResolvedValueOnce(unitTypes).mockResolvedValueOnce([{ rules }]).mockResolvedValue([
       {
         army_name: "Leaderless",
         clan: "oda",
@@ -167,8 +239,8 @@ describe("listArmyCombatStrength", () => {
         leader_name: null,
         leader_title: null,
         leader_status: null,
-        clan_warfare: 3,
-        clan_piety: 0,
+        terrain: "Plains",
+        tech_levels: { warfare: 3 },
       },
     ]);
     vi.mocked(getDb).mockReturnValue(mockSql as any);

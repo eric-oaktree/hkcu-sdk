@@ -22,41 +22,21 @@ logger = logging.getLogger(__name__)
 JAIL_CHANNEL_KEY = "jail"
 JAIL_CHANNEL_NAME = "jail"
 
-# d20 roll for captures and executions: succeed on roll <= threshold.
-BASE_THRESHOLD = 18
-AUTHORITY_SWING = 5
-SECRET_PENALTY = 4
-LEADS_ARMY_PENALTY = 3
-FOREIGN_PENALTY = 3
-
 # /econ recruit-character order_meta for reviving a dead player instead of an NPC.
 REVIVE_META_PREFIX = "revive:"
 
-ESCAPE_PCT_PER_RESOLVE = 5
-ESCAPE_AUTHORITY_PER_PCT = 10  # +1% per resolve for every 10 Authority
-ESCAPE_MAX_PCT = 80
-
-# Assist escape (free, per prisoner) is a betrayal: a non-Daimyo member of the
-# captor's own clan secretly helps a prisoner their clan holds. Each assister
-# adds Authority × 0.4%, up to +20% at 50 Authority; all assists together add at
-# most +20%, so the final chance can reach 100%. On a successful escape each
-# assister is revealed to their own clan with a (100 − Authority)% chance.
-ASSIST_MAX_PCT = 20
-ASSIST_FULL_AUTHORITY = 50
-
-# Rescue: a member of the prisoner's own clan with a pending Infiltrate Province
-# order on the province where the prisoner is held adds 25% + 2% per Authority,
-# up to +75% at 25 Authority. Only the best infiltrator counts. On a successful
-# escape the infiltrators go home with them.
-RESCUE_BASE_PCT = 25
-RESCUE_PCT_PER_AUTHORITY = 2
-RESCUE_BONUS_PCT = 75  # cap
+# Odds and limits come from the pack's `captivity` settings (bot/game/settings.py).
+#
+# Captures and executions succeed on a d20 roll <= threshold.
+#
+# Assist escape (free, per prisoner) is a betrayal: a non-Daimyo member of the captor's
+# own clan secretly helps a prisoner their clan holds. On a successful escape each
+# assister may be revealed to their own clan.
+#
+# Rescue: a member of the prisoner's own clan with a pending Infiltrate Province order
+# on the province where the prisoner is held. Only the best infiltrator counts, and
+# they go home with the prisoner.
 RESCUE_MISSION = "infiltrate_province"
-
-# Guards (captor Daimyo, per prisoner): every 2 Mon per turn cuts escape by 5%.
-GUARD_MON_PER_STEP = 2
-GUARD_PCT_PER_STEP = 5
-GUARD_MAX_MON = 40  # −100%: enough to cancel even a fully assisted 100%
 
 # Everyone in a jail thread (prisoner and captors) needs to view #jail itself,
 # or Discord hides the thread from them. #jail holds only private threads, so
@@ -102,23 +82,23 @@ def roll_threshold(
     foreign: bool,
 ) -> tuple[int, list[str]]:
     """Return the d20 success threshold and the modifier labels (for umpire logs)."""
+    rules = game().captivity
+    swing = rules["authority_swing"]
     authority_diff = max(
-        -AUTHORITY_SWING,
-        min(AUTHORITY_SWING, int(executor_authority) - int(target_authority)),
+        -swing, min(swing, int(executor_authority) - int(target_authority))
     )
-    threshold = BASE_THRESHOLD + authority_diff
+    threshold = rules["base_threshold"] + authority_diff
     parts: list[str] = []
     if authority_diff:
         parts.append(f"authority {authority_diff:+d}")
-    if secret:
-        threshold -= SECRET_PENALTY
-        parts.append(f"secret −{SECRET_PENALTY}")
-    if leads_army:
-        threshold -= LEADS_ARMY_PENALTY
-        parts.append(f"leads army −{LEADS_ARMY_PENALTY}")
-    if foreign:
-        threshold -= FOREIGN_PENALTY
-        parts.append(f"foreign −{FOREIGN_PENALTY}")
+    for applies, key, label in (
+        (secret, "secret_penalty", "secret"),
+        (leads_army, "leads_army_penalty", "leads army"),
+        (foreign, "foreign_penalty", "foreign"),
+    ):
+        if applies and rules[key]:
+            threshold -= rules[key]
+            parts.append(f"{label} −{rules[key]}")
     return max(1, min(20, threshold)), parts
 
 
@@ -126,14 +106,18 @@ def visible_breakdown(
     *, secret: bool, leads_army: bool, foreign: bool
 ) -> list[tuple[str, int]]:
     """Modifiers a player may see. Target Authority is secret, so it is shown
-    at its worst case (the −5 floor), which makes the result a guaranteed minimum."""
-    rows = [("Base", BASE_THRESHOLD), ("Authority (worst case)", -AUTHORITY_SWING)]
+    at its worst case (the floor), which makes the result a guaranteed minimum."""
+    rules = game().captivity
+    rows = [
+        ("Base", rules["base_threshold"]),
+        ("Authority (worst case)", -rules["authority_swing"]),
+    ]
     if foreign:
-        rows.append(("Foreign", -FOREIGN_PENALTY))
+        rows.append(("Foreign", -rules["foreign_penalty"]))
     if leads_army:
-        rows.append(("Leads army", -LEADS_ARMY_PENALTY))
+        rows.append(("Leads army", -rules["leads_army_penalty"]))
     if secret:
-        rows.append(("Secret", -SECRET_PENALTY))
+        rows.append(("Secret", -rules["secret_penalty"]))
     return rows
 
 
@@ -152,32 +136,41 @@ def min_chance_pct(*, secret: bool, leads_army: bool, foreign: bool) -> int:
 
 
 def escape_rate(authority: int | None) -> int:
-    """Escape chance gained per resolve captured: 5% + 1% per 10 Authority."""
-    return (
-        ESCAPE_PCT_PER_RESOLVE + max(0, int(authority or 0)) // ESCAPE_AUTHORITY_PER_PCT
-    )
+    """Escape chance gained per resolve captured, in percent."""
+    rules = game().captivity
+    extra = max(0, int(authority or 0)) // rules["escape_authority_step"]
+    return rules["escape_per_turn"] + extra
 
 
 def escape_chance(captured_resolves: int | None, authority: int | None = 0) -> int:
-    """Escape chance in percent: resolves captured × escape_rate, capped at 80%."""
+    """Escape chance in percent: resolves captured × escape_rate, capped."""
     resolves = max(0, int(captured_resolves or 0))
-    return min(ESCAPE_MAX_PCT, resolves * escape_rate(authority))
+    return min(game().captivity["escape_max"], resolves * escape_rate(authority))
 
 
 def assist_bonus(authority: int | None) -> int:
-    """One assister's bonus in percent: Authority × 0.4, capped at +20% (50 Authority)."""
+    """One assister's bonus in percent: the most at full Authority, less below it."""
+    rules = game().captivity
+    most = rules["assist_max"]
     auth = max(0, int(authority or 0))
-    return min(ASSIST_MAX_PCT, auth * ASSIST_MAX_PCT // ASSIST_FULL_AUTHORITY)
+    return min(most, auth * most // rules["assist_full_authority"])
 
 
 def reveal_chance(authority: int | None) -> int:
-    """Chance an assister is exposed when the prisoner escapes: 100% − Authority%."""
-    return max(0, min(100, 100 - int(authority or 0)))
+    """Chance an assister is exposed when the prisoner escapes, less their Authority."""
+    return max(0, min(100, game().captivity["exposure"] - int(authority or 0)))
 
 
 def guard_reduction(guard_mon: int | None) -> int:
     """Escape-chance reduction in percent for a guard of this many Mon per turn."""
-    return GUARD_PCT_PER_STEP * (max(0, int(guard_mon or 0)) // GUARD_MON_PER_STEP)
+    rules = game().captivity
+    return rules["guard_effect"] * (max(0, int(guard_mon or 0)) // rules["guard_cost"])
+
+
+def guard_levels() -> range:
+    """Guard costs per turn a captor can choose, from none to the most."""
+    rules = game().captivity
+    return range(0, rules["guard_max_cost"] + 1, rules["guard_cost"])
 
 
 def eligible_assisters(
@@ -199,9 +192,11 @@ def eligible_assisters(
 
 
 def rescue_bonus(authority: int | None) -> int:
-    """One infiltrator's rescue bonus: 25% + 2% per Authority, capped at +75%."""
+    """One infiltrator's rescue bonus in percent, from their Authority."""
+    rules = game().captivity
     auth = max(0, int(authority or 0))
-    return min(RESCUE_BONUS_PCT, RESCUE_BASE_PCT + RESCUE_PCT_PER_AUTHORITY * auth)
+    bonus = rules["rescue_base"] + rules["rescue_per_authority"] * auth
+    return min(rules["rescue_max"], bonus)
 
 
 def eligible_rescuers(prisoner: dict, roster: list[dict]) -> list[dict]:
@@ -224,10 +219,11 @@ def eligible_rescuers(prisoner: dict, roster: list[dict]) -> list[dict]:
 def escape_odds(
     prisoner: dict, assisters: list[dict], rescuers: list[dict] | None = None
 ) -> dict:
-    """Full escape breakdown: base (≤80) + assist (≤20) + rescue (75) − guard, 0–100."""
+    """Full escape breakdown: base + assist + rescue − guard, 0–100."""
     base = escape_chance(prisoner.get("captured_resolves"), prisoner.get("authority"))
     assist = min(
-        ASSIST_MAX_PCT, sum(assist_bonus(a.get("authority")) for a in assisters)
+        game().captivity["assist_max"],
+        sum(assist_bonus(a.get("authority")) for a in assisters),
     )
     guard = guard_reduction(prisoner.get("escape_guard_mon"))
     rescue = max((rescue_bonus(r.get("authority")) for r in rescuers or []), default=0)

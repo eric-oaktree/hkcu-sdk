@@ -77,6 +77,7 @@ def make_pack(tmp_path, units=UNITS):
         ("archer_levies", "scouts"),
         ("cavalry", "muskets"),
         ("samurai", "guard"),
+        ("guns: false", "guns: true"),
     ):
         rules = rules.replace(old, new)
     (root / "rules.yaml").write_text(rules)

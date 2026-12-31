@@ -5,6 +5,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.game import game
+from bot.game.orders import signed
 from bot.checks import require_unlocked
 
 _DIPLO_ACTION_TYPES = [
@@ -16,6 +17,14 @@ _DIPLO_ACTION_TYPES = [
     "declare_peace",
     "transfer_province",
 ]
+
+
+def _reputation_note(change: str) -> str:
+    """What ending an old alliance does to Reputation, if anything."""
+    amount = game().rep(change)
+    if not amount:
+        return ""
+    return f" If the alliance is a year old: **{signed(amount)} Reputation**."
 
 
 class DiploCog(commands.Cog):
@@ -250,7 +259,7 @@ class DiploCog(commands.Cog):
     @require_unlocked()
     @app_commands.describe(
         target_clan="The clan to break the alliance with.",
-        downgrade="Downgrade to defensive pact instead of breaking entirely (half reputation penalty).",
+        downgrade="Downgrade to defensive pact instead of breaking entirely.",
     )
     @app_commands.autocomplete(target_clan=_other_clans_autocomplete)
     async def break_alliance(
@@ -288,7 +297,8 @@ class DiploCog(commands.Cog):
                     discord_id=str(interaction.user.id),
                 )
                 await interaction.followup.send(
-                    f"Downgrade of alliance with **{target_clan}** to defensive pact queued. This may incur a reduced reputation penalty if the alliance was long-standing.",
+                    f"Downgrade of alliance with **{target_clan}** to defensive pact queued."
+                    + _reputation_note("downgrade_alliance"),
                     ephemeral=True,
                 )
             else:
@@ -307,7 +317,8 @@ class DiploCog(commands.Cog):
                     discord_id=str(interaction.user.id),
                 )
                 await interaction.followup.send(
-                    f"Alliance break with **{target_clan}** queued. This may incur a reputation penalty if the alliance was long-standing.",
+                    f"Alliance break with **{target_clan}** queued."
+                    + _reputation_note("break_alliance"),
                     ephemeral=True,
                 )
         except Exception as e:

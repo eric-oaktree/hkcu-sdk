@@ -1152,8 +1152,6 @@ async def resolve_recruit_character(
     from bot.services.queries import characters as char_queries
     from bot.services.queries import clans as clan_queries
 
-    _RECRUIT_COST = game().characters["recruit_cost"]
-
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
     fx = OrderEffects(cog, state, "recruit_character")
@@ -1208,9 +1206,7 @@ async def resolve_recruit_character(
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        recruit_cost = (
-            0 if _reputation_tier(rep_score) == "honorable" else _RECRUIT_COST
-        )
+        recruit_cost = game().recruit_cost(_reputation_tier(rep_score))
 
         meta = character.get("order_meta") or ""
         if meta.startswith(REVIVE_META_PREFIX):
@@ -1715,13 +1711,13 @@ async def resolve_oversee_construction(
             if clan_row:
                 clan_row["capital"] = province_name
                 clan_new_capital[faction] = province_name
-        if game().is_building(building_name, "construction_reputation"):
+        if gained := int(game().building((building_name,), "construction_reputation")):
             from bot.cogs.resolvers import _update_rep_notify
 
             await _update_rep_notify(
                 cog,
                 faction,
-                1,
+                gained,
                 state=state,
                 reason=f"Built piety building ({building_name})",
             )

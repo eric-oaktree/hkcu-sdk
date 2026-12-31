@@ -41,7 +41,7 @@ def build_army_map_data(
             "id": p["province_name"],
             "owner": p.get("province_owner") or "",
             "controller": p.get("controlled_by") or "",
-            "terrain": p.get("province_terrain") or "Plains",
+            "terrain": p.get("province_terrain") or "",
             "fortress": int(
                 fortress_by_province.get(p["province_name"], {}).get("fortress_level")
                 or 0
@@ -102,7 +102,7 @@ def build_map_data(
             "id": p["province_name"],
             "owner": p.get("province_owner") or "",
             "controller": p.get("controlled_by") or "",
-            "terrain": p.get("province_terrain") or "Plains",
+            "terrain": p.get("province_terrain") or "",
             "fortress": int(
                 fortress_by_province.get(p["province_name"], {}).get("fortress_level")
                 or 0

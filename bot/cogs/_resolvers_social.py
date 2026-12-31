@@ -441,6 +441,17 @@ async def resolve_infiltrate_province(
         if not discord_id:
             continue
 
+        # Without captivity a caught spy was sent home before learning anything.
+        if not game().has("captivity") and discord_id in getattr(
+            cog, "_counterspy_caught_spy_ids", set()
+        ):
+            fx.apply(updates, character)
+            await cog._append_mission_log(character, state)
+            updates.append(
+                (discord_id, {"location": "", "mission": "", "order_meta": ""})
+            )
+            continue
+
         name = character.get("character_name", "Unknown")
         faction = character.get("faction", "")
         province_name = character.get("location", "")
@@ -566,6 +577,8 @@ async def resolve_infiltrate_province(
                         best_authority = auth
 
         capture_chance += best_authority
+        if not game().has("captivity"):
+            capture_chance = 0
         kill_chance += best_authority
 
         roll = random.randint(1, 100)
@@ -828,7 +841,35 @@ async def resolve_counterspy(
                 caught = roll <= chance
 
                 spy_mission = spy.get("mission", "")
-                if caught and spy_discord_id:
+                if caught and spy_discord_id and not game().has("captivity"):
+                    cog._counterspy_caught_spy_ids.add(spy_discord_id)
+                    home = next(
+                        (
+                            c.get("capital")
+                            for c in state.clans
+                            if spy_faction and c.get("clan_name") == spy_faction
+                        ),
+                        "",
+                    )
+                    if home:
+                        updates.append((spy_discord_id, {"current_location": home}))
+                    if spy_mission == "rally_peasants":
+                        await _reset_rally_progress(cog.bot.db, spy_discord_id)
+                    await cog._post_to_channel(
+                        orders_channel,
+                        f"**{counterspy_name}** caught **{spy_name}** at work in "
+                        f"**{spy_province}** and drove them out.",
+                    )
+                    await cog._post_to_channel(
+                        cog._get_named_channel(
+                            f"{spy_faction.lower()}_orders"
+                            if spy_faction
+                            else "world_decs"
+                        ),
+                        f"**{spy_name}** was caught in **{spy_province}** and driven "
+                        "out. Their work there came to nothing.",
+                    )
+                elif caught and spy_discord_id:
                     updates.append(
                         (
                             spy_discord_id,
@@ -960,13 +1001,13 @@ def _flee_threshold(
     loser_leads_army: bool,
 ) -> int:
     """Compute d20 flee threshold for the loser (flee if roll ≤ threshold)."""
-    threshold = 10
-    threshold -= authority_gap  # -1 per point of gap
+    rules = game().contest
+    threshold = rules["base_threshold"] - authority_gap * rules["per_authority"]
     if loser_has_fortress:
-        threshold += 4
+        threshold += rules["fortress_bonus"]
     if loser_leads_army:
-        threshold += 3
-    return max(2, min(18, threshold))
+        threshold += rules["army_bonus"]
+    return max(rules["threshold_min"], min(rules["threshold_max"], threshold))
 
 
 def _living_player_daimyo(roster: list[dict], faction: str) -> dict | None:
@@ -1163,9 +1204,12 @@ async def resolve_claim_daimyo(
         )
         threshold = _flee_threshold(authority_gap, loser_fortress, loser_leads_army)
         flee_roll = random.randint(1, 20)
-        loser_flees = flee_roll <= threshold - 2
-        loser_captured = (threshold - 1) <= flee_roll <= (threshold + 2)
-        # dies if neither (flee_roll >= threshold + 3)
+        over = flee_roll - threshold
+        loser_flees = over <= -game().contest["flee_margin"]
+        loser_captured = not loser_flees and over <= game().contest["capture_margin"]
+        # dies if neither
+        if loser_captured and not game().has("captivity"):
+            loser_flees, loser_captured = True, False
 
         loser_id = loser.get("discord_id", "")
         winner_id = winner.get("discord_id", "")
@@ -1236,9 +1280,11 @@ async def resolve_claim_daimyo(
                         cog.bot.db, army_name, leader_id=loser_id, clan=rebel_faction
                     )
                 else:
-                    # No army — exile to a random province within 2 hops of the capital
+                    # No army — exile to a random province near the capital
                     reachable = _provinces_within_hops(
-                        capital, state.province_connections, 2
+                        capital,
+                        state.province_connections,
+                        game().contest["exile_range"],
                     )
                     exile_province = (
                         random.choice(list(reachable)) if reachable else capital
@@ -1817,16 +1863,6 @@ async def resolve_track_down(
     return updates, messages
 
 
-_RALLY_BASE_REBEL_LEVIES = 5
-
-_RALLY_TIER_THRESHOLD: dict[str, int] = {
-    "neutral": 3,
-    "dishonorable": 2,
-    "pariah": 1,
-    "": 1,  # uncontrolled province — no resistance
-}
-
-
 async def _reset_rally_progress(db, discord_id: str) -> None:
     """Delete any rally-peasants progress row for this ronin."""
     async with db.acquire() as conn:
@@ -1855,7 +1891,7 @@ async def resolve_rally_peasants(
 
     Multi-attempt mechanic: the ronin must agitate the same province across
     multiple turns before the rebellion triggers. Threshold depends on the
-    controlling clan's reputation tier (neutral=3, dishonorable=2, pariah=1).
+    controlling clan's reputation tier (the pack's `rebellion` settings).
     Each attempt notifies the controlling clan. Progress resets if the ronin
     moves to a different province. Counterspy can catch and capture the ronin,
     which also resets their progress.
@@ -1930,7 +1966,7 @@ async def resolve_rally_peasants(
 
         controlling_clan = province_row.get("controlled_by", "") or ""
 
-        # Rally Peasants is only allowed against neutral/dishonorable/pariah clans
+        # Some reputation tiers can't be rebelled against (0 attempts)
         controlling_tier = ""
         if controlling_clan:
             from bot.cogs.resolvers import _reputation_tier
@@ -1943,7 +1979,7 @@ async def resolve_rally_peasants(
                 (controlling_clan_row or {}).get("reputation_score") or 0
             )
             controlling_tier = _reputation_tier(controlling_rep)
-            if controlling_tier not in ("neutral", "dishonorable", "pariah"):
+            if not game().rally_attempts(controlling_tier):
                 await cog._post_to_channel(
                     umpire_channel,
                     f"**{name}** failed to rally peasants in **{province_name}** — "
@@ -2029,7 +2065,7 @@ async def resolve_rally_peasants(
             continue
 
         # --- Multi-attempt progress tracking ---
-        threshold = _RALLY_TIER_THRESHOLD.get(controlling_tier, 1)
+        threshold = game().rally_attempts(controlling_tier)
 
         async with cog.bot.db.acquire() as conn:
             progress_row = await conn.fetchrow(
@@ -2223,9 +2259,8 @@ async def resolve_rally_peasants(
         character["title"] = game().leader_title
 
         # Convert province manpower into rebel army using the province's levy type.
-        # 3× the stockpile reflects peasant mobilisation outpacing normal recruitment.
         manpower = int(province_row.get("manpower_stockpile_current") or 0)
-        levy_units = manpower * 3
+        levy_units = manpower * game().rebellion["levies_per_manpower"]
         unit_type = province_row.get("unit_produced_type", "")
         default_levy = game().default_levy
         levy_column = unit_type if unit_type in game().levies else default_levy
@@ -2240,7 +2275,7 @@ async def resolve_rally_peasants(
             **dict.fromkeys(game().units, 0),
         }
         army_data[levy_column] = levy_units
-        army_data[default_levy] += _RALLY_BASE_REBEL_LEVIES
+        army_data[default_levy] += game().rebellion["levies"]
         await army_queries.create_army(cog.bot.db, army_data)
         # Battles run later this pass off state.armies — add the rebels so they
         # fight (or occupy) this turn rather than sitting out until next turn.
