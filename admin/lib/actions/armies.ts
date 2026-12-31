@@ -125,8 +125,8 @@ export async function listArmyCombatStrength(): Promise<ArmyStrengthRow[]> {
       c.character_name  AS leader_name,
       c.title           AS leader_title,
       c.status          AS leader_status,
-      COALESCE(k.warfare, 0) AS clan_warfare,
-      COALESCE(k.piety,   0) AS clan_piety,
+      COALESCE((k.tech_levels->>'warfare')::int, 0) AS clan_warfare,
+      COALESCE((k.tech_levels->>'piety')::int, 0) AS clan_piety,
       COALESCE(cl.reputation_score, 0) AS clan_reputation
     FROM armies a
     LEFT JOIN characters c ON c.discord_id = a.leader_id

@@ -31,3 +31,20 @@ jobs:
         env:
           DATABASE_URL: ""
           DISCORD_BOT_TOKEN: ""
+
+      - name: Run integration tests
+        run: uv run pytest tests/integration
+
+  admin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test

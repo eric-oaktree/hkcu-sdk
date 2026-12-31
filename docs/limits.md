@@ -2,8 +2,8 @@
 
 These still need code. Roughly in order of how much they hold back a new game:
 
-1. **Seven unit slots and five tech slots.** They are database columns. You can rename, retune
-   and drop them, not add more or change a slot's role.
+1. **Seven unit slots.** They are database columns. You can rename, retune and drop them, not
+   add more or change a slot's role. (Tech trees have no such limit.)
 2. **The orders themselves.** Taxing, trading, spying, slander, capture and the rest are Python
    resolvers. An order can't be switched off, though it can be put out of reach: with no
    gun-selling partner and no gun building, nobody gets guns.

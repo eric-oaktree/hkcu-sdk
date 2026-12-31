@@ -62,8 +62,8 @@ describe("calcLeaderCS", () => {
     expect(calcLeaderCS(0, null)).toBe(3);
   });
 
-  it("adds 2 when warfare>=5", () => {
-    expect(calcLeaderCS(5, null)).toBe(5);
+  it("adds 5 when warfare>=5", () => {
+    expect(calcLeaderCS(5, null)).toBe(8);
   });
 
   it("adds 4 for Hyobu Kyo title", () => {
@@ -71,7 +71,7 @@ describe("calcLeaderCS", () => {
   });
 
   it("adds both bonuses together", () => {
-    expect(calcLeaderCS(5, "Hyobu Kyo")).toBe(9);
+    expect(calcLeaderCS(5, "Hyobu Kyo")).toBe(12);
   });
 
   it("trims whitespace from title", () => {

@@ -22,4 +22,4 @@ dev-shell:
 	docker compose -f docker-compose.dev.yml exec postgres-dev psql -U postgres hegemon
 
 integration:
-	DATABASE_URL=$(DEV_DB_URL) uv run pytest tests/integration/ -v
+	uv run pytest tests/integration

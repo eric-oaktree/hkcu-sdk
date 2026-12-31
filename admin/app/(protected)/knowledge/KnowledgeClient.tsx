@@ -9,25 +9,20 @@ type Knowledge = {
   clan: string;
   knowledge: number;
   techs_unlocked: number;
-  expansion: number;
-  development: number;
-  warfare: number;
-  piety: number;
-  learning: number;
+  tech_levels: Record<string, number>;
 };
+
+// "sea_lore" -> "Sea Lore"
+const treeLabel = (tree: string) =>
+  tree.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 
 const columns: Column<Knowledge>[] = [
   { key: "clan", label: "Clan", sortable: true },
   { key: "knowledge", label: "Knowledge", sortable: true },
   { key: "techs_unlocked", label: "Techs Unlocked", sortable: true },
-  { key: "expansion", label: "Expansion", sortable: true },
-  { key: "development", label: "Development", sortable: true },
-  { key: "warfare", label: "Warfare", sortable: true },
-  { key: "piety", label: "Piety", sortable: true },
-  { key: "learning", label: "Learning", sortable: true },
 ];
 
-function KnowledgeForm({ row, onDone }: { row: Knowledge | null; onDone: () => void }) {
+function KnowledgeForm({ row, trees, onDone }: { row: Knowledge | null; trees: string[]; onDone: () => void }) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
 
@@ -52,25 +47,19 @@ function KnowledgeForm({ row, onDone }: { row: Knowledge | null; onDone: () => v
 
   const f = "w-full bg-surface0 border border-surface1 rounded-lg px-3 py-2 text-text text-sm focus:outline-none focus:border-mauve";
   const l = "block text-xs font-medium text-overlay0 mb-1";
-  const num = (name: keyof Knowledge, label: string) => (
-    <div><label className={l}>{label}</label><input name={name} type="number" defaultValue={row?.[name] ?? 0} className={f} /></div>
+  const num = (name: string, label: string, value: number | undefined) => (
+    <div key={name}><label className={l}>{label}</label><input name={name} type="number" defaultValue={value ?? 0} className={f} /></div>
   );
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {!row && <div><label className={l}>Clan *</label><input name="clan" className={f} required /></div>}
       <div className="grid grid-cols-2 gap-3">
-        {num("knowledge", "Knowledge")}
-        {num("techs_unlocked", "Techs Unlocked")}
+        {num("knowledge", "Knowledge", row?.knowledge)}
+        {num("techs_unlocked", "Techs Unlocked", row?.techs_unlocked)}
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {num("expansion", "Expansion")}
-        {num("development", "Development")}
-      </div>
-      <div className="grid grid-cols-3 gap-3">
-        {num("warfare", "Warfare")}
-        {num("piety", "Piety")}
-        {num("learning", "Learning")}
+        {trees.map((t) => num(`tech:${t}`, treeLabel(t), row?.tech_levels?.[t]))}
       </div>
       <button type="submit" disabled={loading} className="w-full bg-mauve text-crust text-sm font-medium py-2 rounded-lg hover:bg-mauve/90 disabled:opacity-50 transition-colors">
         {loading ? "Saving…" : row ? "Update" : "Create"}
@@ -80,13 +69,25 @@ function KnowledgeForm({ row, onDone }: { row: Knowledge | null; onDone: () => v
 }
 
 export default function KnowledgeClient({ rows }: { rows: Record<string, unknown>[] }) {
+  // Seeding gives every clan a level (0) in each of the pack's trees.
+  const trees = [
+    ...new Set(rows.flatMap((r) => Object.keys((r as Knowledge).tech_levels ?? {}))),
+  ].sort();
+  const tableRows: Record<string, unknown>[] = rows.map((r) => ({
+    ...r,
+    ...Object.fromEntries(trees.map((t) => [`tech:${t}`, (r as Knowledge).tech_levels?.[t] ?? 0])),
+  }));
+  const allColumns = [
+    ...columns,
+    ...trees.map((t) => ({ key: `tech:${t}`, label: treeLabel(t), sortable: true })),
+  ];
   return (
     <CrudClient
       title="Clan Knowledge"
-      columns={columns as Column<Record<string, unknown>>[]}
-      rows={rows}
+      columns={allColumns as Column<Record<string, unknown>>[]}
+      rows={tableRows}
       rowKey="clan"
-      renderForm={(row, onDone) => <KnowledgeForm row={row as Knowledge | null} onDone={onDone} />}
+      renderForm={(row, onDone) => <KnowledgeForm row={row as Knowledge | null} trees={trees} onDone={onDone} />}
       onDelete={deleteKnowledge}
     />
   );

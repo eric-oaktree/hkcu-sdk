@@ -1,4 +1,4 @@
-# Four trees; the development slot is unused.
+# Any number of trees. The keys (expansion...) are yours to choose.
 trees:
   expansion:
     name: Seafaring

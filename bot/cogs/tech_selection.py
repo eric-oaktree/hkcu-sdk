@@ -13,6 +13,11 @@ from bot.checks import require_admin
 
 logger = logging.getLogger(__name__)
 
+# Discord's limits.
+MAX_BUTTONS = 25
+MAX_OPTIONS = 25
+MAX_FIELDS = 25
+
 
 def tech_choosers() -> list[str]:
     """Titles that may allocate a faction's tech advances."""
@@ -31,6 +36,21 @@ def _calc_techs_unlocked(knowledge: int) -> int:
     return result
 
 
+def add_tree_levels(embed: discord.Embed, knowledge: dict) -> None:
+    """List every tree's level: as fields, or as text past Discord's 25 fields."""
+    trees = game().trees
+    levels = [
+        (f"{t.emoji} {t.name}", str(int(knowledge.get(slot) or 0)))
+        for slot, t in trees.items()
+    ]
+    if len(embed.fields) + len(levels) <= MAX_FIELDS:
+        for name, value in levels:
+            embed.add_field(name=name, value=value, inline=True)
+        return
+    lines = [f"{name}: **{value}**" for name, value in levels]
+    embed.description = "\n".join([embed.description or "", *lines]).strip()[:4096]
+
+
 @dataclass
 class PendingSelection:
     clan: str
@@ -45,7 +65,11 @@ class TechSelectionView(discord.ui.View):
         )  # 24 hours; admin can re-run /tech-check after restart
         self.cog = cog
         self.clan = clan
-        for tree, info in game().trees.items():
+        trees = list(game().trees.items())
+        if len(trees) > MAX_BUTTONS:
+            self._add_menus(trees)
+            return
+        for tree, info in trees:
             button = discord.ui.Button(
                 label=info.name,
                 emoji=info.emoji,
@@ -53,6 +77,28 @@ class TechSelectionView(discord.ui.View):
             )
             button.callback = self._make_callback(tree)
             self.add_item(button)
+
+    def _add_menus(self, trees: list) -> None:
+        """Too many trees for buttons: offer them in menus of 25."""
+        for start in range(0, len(trees), MAX_OPTIONS):
+            page = trees[start : start + MAX_OPTIONS]
+            menu = discord.ui.Select(
+                placeholder=f"{page[0][1].name} – {page[-1][1].name}"[:150],
+                options=[
+                    discord.SelectOption(label=t.name, value=slot, emoji=t.emoji)
+                    for slot, t in page
+                ],
+            )
+            menu.callback = self._make_menu_callback(menu)
+            self.add_item(menu)
+
+    def _make_menu_callback(self, menu: discord.ui.Select):
+        async def callback(interaction: discord.Interaction) -> None:
+            await self.cog._handle_tech_button(
+                interaction, self.clan, menu.values[0], self
+            )
+
+        return callback
 
     def _make_callback(self, tree: str):
         async def callback(interaction: discord.Interaction) -> None:
@@ -143,11 +189,7 @@ class TechSelectionCog(commands.Cog):
             description="A new technology point is available. Choose a tree to advance.",
             color=0xFFD700,
         )
-        for tree, info in game().trees.items():
-            level = int(row_dict.get(tree) or 0)
-            embed.add_field(
-                name=f"{info.emoji} {info.name}", value=str(level), inline=True
-            )
+        add_tree_levels(embed, row_dict)
         after = remaining - 1
         if after == 0:
             footer = "This is the last tech point to allocate"

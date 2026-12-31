@@ -1,16 +1,9 @@
-"""Seed the example pack into a scratch database and play a full year of it.
-
-Needs a Postgres server the DATABASE_URL user may create databases on. The scratch
-database is dropped afterwards; the database in DATABASE_URL is not touched.
-"""
+"""Seed the example pack into an empty database and play a full year of it."""
 
 from __future__ import annotations
 
-import os
-import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
-from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
 import pytest
@@ -30,21 +23,10 @@ class Channels(dict):
         return 1
 
 
-async def test_example_pack_plays_a_year():
-    base = os.environ.get("DATABASE_URL")
-    if not base:
-        pytest.skip("DATABASE_URL is not set")
-    name = f"pack_test_{uuid.uuid4().hex[:8]}"
-    url = urlunsplit(urlsplit(base)._replace(path=f"/{name}"))
-    admin = await asyncpg.connect(base)
-    await admin.execute(f'CREATE DATABASE "{name}"')
-    try:
-        await run_migrations(url)
-        with use_pack("norse") as pack:
-            await _play(url, pack)
-    finally:
-        await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
-        await admin.close()
+async def test_example_pack_plays_a_year(empty_url):
+    await run_migrations(empty_url)
+    with use_pack("norse") as pack:
+        await _play(empty_url, pack)
 
 
 async def _play(url: str, pack) -> None:
