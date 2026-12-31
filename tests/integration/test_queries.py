@@ -193,7 +193,7 @@ async def test_set_and_clear_alliance(db, seed_data):
     await clans.set_alliance(db, clan_a, clan_b)
     all_alliances = await clans.get_all_alliances(db)
     pairs = [(r["clan"], r["target"]) for r in all_alliances]
-    assert (clan_a, clan_b) in pairs
+    assert tuple(sorted((clan_a, clan_b))) in pairs
 
     # Idempotent insert should not error
     await clans.set_alliance(db, clan_a, clan_b)
@@ -201,7 +201,7 @@ async def test_set_and_clear_alliance(db, seed_data):
     await clans.clear_alliance(db, clan_a, clan_b)
     all_alliances_after = await clans.get_all_alliances(db)
     pairs_after = [(r["clan"], r["target"]) for r in all_alliances_after]
-    assert (clan_a, clan_b) not in pairs_after
+    assert tuple(sorted((clan_a, clan_b))) not in pairs_after
 
 
 async def test_update_clans_bulk(db, seed_data):

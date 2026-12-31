@@ -99,6 +99,7 @@ async def test_recalculate_command(
     """Admin calling /state recalculate runs province stat derivation and confirms success."""
     bot = make_bot(admin_ids=[admin_user_id])
     cog = _make_state_cog(bot)
+    bot.cogs = {"ResolversCog": _make_resolvers_cog(bot)}
     interaction = make_interaction(admin_user_id, bot)
 
     await cog.recalculate.callback(cog, interaction)
