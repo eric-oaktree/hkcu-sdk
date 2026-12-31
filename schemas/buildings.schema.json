@@ -116,6 +116,42 @@
        "fortress": {
         "type": "number",
         "description": "Flag. This is the fortress: own slot, levels, garrison and sieges."
+       },
+       "income": {
+        "type": "number",
+        "description": "Money each turn."
+       },
+       "knowledge_per_turn": {
+        "type": "number",
+        "description": "Knowledge each turn."
+       },
+       "reputation_per_turn": {
+        "type": "number",
+        "description": "Reputation each turn."
+       },
+       "fortress_points": {
+        "type": "number",
+        "description": "Fortress Points each turn."
+       },
+       "defense": {
+        "type": "number",
+        "description": "Added to the terrain modifier of the province's controller when defending it in a field battle. Assaults on a fortress don't count."
+       },
+       "siege_turns": {
+        "type": "number",
+        "description": "Extra turns a fortress here holds out."
+       },
+       "no_pillage": {
+        "type": "number",
+        "description": "Flag. The province can't be pillaged."
+       },
+       "winter_loss_reduction": {
+        "type": "number",
+        "description": "Fraction taken off the winter loss rate of the controller's armies and garrison here (0.15 = 15 points)."
+       },
+       "spy_defense": {
+        "type": "number",
+        "description": "Added to the chance in 100 of catching, and of killing, spies who infiltrate the province."
        }
       },
       "required": [],

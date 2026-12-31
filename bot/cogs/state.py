@@ -56,8 +56,8 @@ def _compute_unit_type(buildings: list[str]) -> str:
     return game().unit_from(buildings)
 
 
-def _compute_mon_bonus(buildings: list[str]) -> int:
-    return game().building(buildings, "tax_yield")
+def _compute_mon_bonus(buildings: list[str], knowledge: dict | None = None) -> int:
+    return game().bonus("tax_yield", buildings=buildings, knowledge=knowledge)
 
 
 def _compute_tax_regen(
@@ -100,8 +100,8 @@ def _compute_mp_cap(
     )
 
 
-def _compute_levy_bonus(buildings: list[str]) -> int:
-    return game().building(buildings, "levy_bonus")
+def _compute_levy_bonus(buildings: list[str], knowledge: dict | None = None) -> int:
+    return game().bonus("levy_bonus", buildings=buildings, knowledge=knowledge)
 
 
 def _compute_building_cost_reduction(knowledge: dict, buildings: list[str]) -> int:
@@ -174,14 +174,14 @@ class StateCog(commands.Cog):
                     province_name,
                     {
                         "unit_produced_type": _compute_unit_type(buildings),
-                        "mon_bonus": _compute_mon_bonus(buildings),
+                        "mon_bonus": _compute_mon_bonus(buildings, clan_k),
                         "tax_regen_per_turn": _compute_tax_regen(
                             province_type, clan_k, is_capital, buildings
                         ),
                         "tax_stockpile_cap": _compute_tax_cap(
                             province_type, clan_k, is_capital, buildings
                         ),
-                        "levy_bonus": _compute_levy_bonus(buildings),
+                        "levy_bonus": _compute_levy_bonus(buildings, clan_k),
                         "manpower_regen_per_turn": _compute_mp_regen(
                             province_type, clan_k, is_capital, buildings
                         ),

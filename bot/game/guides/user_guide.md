@@ -554,7 +554,7 @@ Use the optional **attach** field to add the new units to an existing army in th
 #### `/econ lead-trade-mission [province] [trade_target]{% if g.has('guns') %} [guns (optional)]{% endif %}`
 Conduct a trade mission from a coastal province your clan owns and controls. Pick a **trade target** from autocomplete{% if g.pack.trade_partners %}: a trade partner off the map, or another player's clan{% endif %}.
 
-**Base yield:** {{ economy.trade_income }} Mon and {{ economy.trade_knowledge }} Knowledge, plus bonuses from the province's buildings and the trade partner.
+**Base yield:** {{ economy.trade_income }} Mon and {{ economy.trade_knowledge }} Knowledge, plus what the trade partner adds.{% if g.bonuses('trade_income') %} These add Mon: {{ g.bonuses('trade_income') }}.{% endif %}{% if g.bonuses('trade_knowledge') %} These add Knowledge: {{ g.bonuses('trade_knowledge') }}.{% endif %}
 
 {% if g.pack.trade_partners %}
 {{ g.trade_table() }}
@@ -616,7 +616,7 @@ Demolish one building from an owned and controlled province at no Mon cost. Sele
 ---
 
 #### `/econ research [province]`
-Gain {{ count(economy.research_knowledge, 'Knowledge') | replace('Knowledges', 'Knowledge') }} at a province you own and control. Use it when you need Knowledge but have no coast to trade from.{% if g.built('research_knowledge') %} Buildings add Knowledge: {{ g.buildings('research_knowledge') }}.{% endif %}{% if g.built('research_income') %} Buildings add Mon: {{ g.buildings('research_income') }}.{% endif %}{% if g.officers('research_income') %} Titles add Mon: {{ g.officers('research_income') }}.{% endif %}
+Gain {{ count(economy.research_knowledge, 'Knowledge') | replace('Knowledges', 'Knowledge') }} at a province you own and control. Use it when you need Knowledge but have no coast to trade from.{% if g.bonuses('research_knowledge') %} These add Knowledge: {{ g.bonuses('research_knowledge') }}.{% endif %}{% if g.bonuses('research_income') %} These add Mon: {{ g.bonuses('research_income') }}.{% endif %}
 
 {{ g.gains_line('research') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
@@ -661,6 +661,29 @@ If any players are dead, the command asks who should join: **Recruit new NPC**, 
 
 {{ g.gains_line('recruit_character') }}> **Movement:** {{ g.movement("stays at", "your clan's capital") }}
 
+{% endif %}
+{% if g.custom_orders %}
+---
+
+### Special Orders (`/special`)
+
+These orders exist only in {{ game }}. If you leave out the province, the order is for the one your character is in.
+
+{% for o in g.custom_orders %}
+#### `{{ o.command }}{{ o.options }}`
+**{{ o.name }}:** {{ o.description }}
+
+> **Effect:** {{ o.effect }}.
+{% if o.cost %}
+>
+> **Cost:** {{ o.cost }}.
+{% endif %}
+>
+> **Requires:** {{ o.needs }}.
+>
+> **Movement:** {{ o.movement }}
+
+{% endfor %}
 {% endif %}
 ---
 
@@ -1028,6 +1051,16 @@ Use `/clan holdings` to see which provinces you own.
 | `/econ recruit-character` | Requires {{ g.req('recruit_character') }}: recruit a character for {{ characters.recruit_cost }} Mon{{ g.honorable_price() }} |
 {% endif %}
 
+{% if g.custom_orders %}
+### Special Orders
+
+| Command | Description |
+|---|---|
+{% for o in g.custom_orders %}
+| `{{ o.command }}` | {{ o.effect }}{% if o.cost %}; costs {{ o.cost }}{% endif %} |
+{% endfor %}
+
+{% endif %}
 {% if g.idle_commands() %}
 ### Not Used in This Game
 

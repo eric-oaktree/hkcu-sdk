@@ -131,6 +131,54 @@
         "construction_knowledge": {
          "type": "number",
          "description": "Knowledge gained per building constructed."
+        },
+        "tax_yield": {
+         "type": "number",
+         "description": "Extra money each time one of the faction's provinces is taxed."
+        },
+        "levy_bonus": {
+         "type": "number",
+         "description": "Extra units each time the faction raises levies."
+        },
+        "trade_income": {
+         "type": "number",
+         "description": "Extra money from every trade mission."
+        },
+        "trade_knowledge": {
+         "type": "number",
+         "description": "Extra knowledge from every trade mission."
+        },
+        "research_knowledge": {
+         "type": "number",
+         "description": "Extra knowledge from every research order."
+        },
+        "research_income": {
+         "type": "number",
+         "description": "Money from every research order."
+        },
+        "elite_discount": {
+         "type": "number",
+         "description": "Money off each elite unit hired."
+        },
+        "income": {
+         "type": "number",
+         "description": "Money each turn."
+        },
+        "knowledge_per_turn": {
+         "type": "number",
+         "description": "Knowledge each turn."
+        },
+        "reputation_per_turn": {
+         "type": "number",
+         "description": "Reputation each turn."
+        },
+        "vision_range": {
+         "type": "number",
+         "description": "Extra provinces from its own land at which the faction sees armies."
+        },
+        "spy_defense": {
+         "type": "number",
+         "description": "Added to the chance in 100 of catching, and of killing, spies who infiltrate the faction's provinces."
         }
        },
        "required": [],

@@ -7,6 +7,7 @@ from collections import deque
 from typing import TYPE_CHECKING
 
 import discord
+from bot.cogs._order_base import buildings_in
 from bot.game import game
 from bot.services.queries import characters as char_queries
 from bot.services.queries import armies as army_queries
@@ -47,8 +48,27 @@ def _garrison_capacity(level: int, defender_know: dict | None) -> int:
     return _get_fortress_capacity(level)
 
 
-def _siege_turns(defender_know: dict | None) -> int:
-    return game().combat["siege_turns"] + game().tech(defender_know, "siege_turns")
+def _siege_turns(defender_know: dict | None, province_row: dict | None = None) -> int:
+    return game().combat["siege_turns"] + game().bonus(
+        "siege_turns", knowledge=defender_know, buildings=buildings_in(province_row)
+    )
+
+
+def _pillage_proof(holder_know: dict | None, province_row: dict) -> bool:
+    """Is a province safe from pillage, by its holder's tech or its own buildings?"""
+    return bool(
+        game().bonus(
+            "no_pillage", knowledge=holder_know, buildings=buildings_in(province_row)
+        )
+    )
+
+
+def _defense(side: set[str], province_row: dict) -> int:
+    """What buildings add to the modifier of a side defending the province."""
+    controller = province_row.get("controlled_by")
+    if not controller or controller not in side:
+        return 0
+    return int(game().building(buildings_in(province_row), "defense"))
 
 
 def _both_allied(faction_a: str, faction_b: str, diplo_grid: list[dict]) -> bool:
@@ -1016,7 +1036,7 @@ async def _handle_uncontested_occupation(
     controller_know = next(
         (k for k in state.knowledge if k.get("clan") == controller), None
     )
-    can_pillage = tax > 0 and not game().tech(controller_know, "no_pillage")
+    can_pillage = tax > 0 and not _pillage_proof(controller_know, province_row)
 
     if can_pillage:
         await prov_queries.update_province(
@@ -1672,7 +1692,7 @@ async def _apply_siege_surrender(
             tax > 0
             and bool(current_controller)
             and current_controller != besieger_clan
-            and not game().tech(controller_know, "no_pillage")
+            and not _pillage_proof(controller_know, province_row)
         )
         if can_pillage:
             await prov_queries.update_province(
@@ -2532,6 +2552,10 @@ async def _resolve_open_battle(
 
             atk_mod_i = terrain_mods[0] if i_is_attacker else terrain_mods[1]
             atk_mod_j = terrain_mods[1] if i_is_attacker else terrain_mods[0]
+            if i_is_attacker:
+                atk_mod_j += _defense(sides[j], province_row)
+            else:
+                atk_mod_i += _defense(sides[i], province_row)
 
             # River crossing penalty: only apply if majority of attacking troops crossed
             # the last hop into this province (multi-hop moves resolve to the true
@@ -2687,7 +2711,7 @@ async def _resolve_open_battle(
                 river_mod_g,
             )
         # Start siege immediately — garrison troops are inside, attacker is at the gates
-        siege_timer_g = _siege_turns(def_know_g)
+        siege_timer_g = _siege_turns(def_know_g, province_row)
         await prov_queries.update_fortress(
             cog.bot.db,
             province,
@@ -3094,7 +3118,9 @@ async def _resolve_open_battle(
                             int(fortress_row.get("fortress_level") or 1), def_know_b3
                         )
                         if garrison_total_b3 >= capacity_b3:
-                            siege_timer_b3 = max(1, _siege_turns(def_know_b3) - 1)
+                            siege_timer_b3 = max(
+                                1, _siege_turns(def_know_b3, province_row) - 1
+                            )
                             await prov_queries.update_fortress(
                                 cog.bot.db,
                                 province,
@@ -3161,7 +3187,7 @@ async def _resolve_open_battle(
                 (k for k in state.knowledge if k.get("clan") == current_controlled_by),
                 None,
             )
-            pillage_proof = bool(game().tech(loser_know, "no_pillage"))
+            pillage_proof = _pillage_proof(loser_know, province_row)
             loser_orders_ch = (
                 cog._get_named_channel(f"{current_controlled_by.lower()}_orders")
                 if current_controlled_by
@@ -3173,7 +3199,8 @@ async def _resolve_open_battle(
                 )
                 await cog._post_to_channel(
                     umpire_channel,
-                    f"**{province}** was captured by **{winner_clan}** but could not be pillaged ({game().requirement('no_pillage')}).",
+                    f"**{province}** was captured by **{winner_clan}** but could not be pillaged "
+                    f"({game().bonus_note('no_pillage', knowledge=loser_know, buildings=buildings_in(province_row))}).",
                 )
                 if loser_orders_ch:
                     await cog._post_to_channel(

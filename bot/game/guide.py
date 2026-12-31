@@ -13,7 +13,7 @@ import re
 
 from jinja2 import Environment, StrictUndefined
 
-from bot.game import vocab
+from bot.game import custom, vocab
 from bot.game.orders import COMMON, LETTER, ORDER_COMMANDS, ORDERS, signed
 from bot.game.pack import REPO_ROOT, GamePack
 
@@ -50,6 +50,18 @@ TECH_TEXT = {
     "fortress_points": "{n} Fortress Point(s) per turn",
     "gun_recovery": "{npct} average share of guns recovered after battle",
     "construction_knowledge": "{n} Knowledge per building constructed",
+    "tax_yield": "{n} Mon each time one of your provinces is taxed",
+    "levy_bonus": "{n} unit(s) each time you raise levies",
+    "trade_income": "{n} Mon from trade missions",
+    "trade_knowledge": "{n} Knowledge from trade missions",
+    "research_knowledge": "{n} Knowledge when researching",
+    "research_income": "{n} Mon when researching",
+    "elite_discount": "−{v} Mon per Samurai unit hired",
+    "income": "{n} Mon per turn",
+    "knowledge_per_turn": "{n} Knowledge per turn",
+    "reputation_per_turn": "{n} Reputation per turn",
+    "vision_range": "Foreign armies are seen {v} province(s) further away",
+    "spy_defense": "Spies in your provinces are {v} points likelier to be caught or killed",
 }
 BUILDING_TEXT = {
     "tax_yield": "{n} Mon each time the province is taxed",
@@ -71,12 +83,31 @@ BUILDING_TEXT = {
     "seat": "Moves your capital here (one per clan). Pays Mon each turn for the provinces "
     "you own. Blocks bribery and Rally Peasants here",
     "fortress": "Garrison and defence. Has its own slot and also costs Fortress Points",
+    "income": "{n} Mon per turn",
+    "knowledge_per_turn": "{n} Knowledge per turn",
+    "reputation_per_turn": "{n} Reputation per turn",
+    "fortress_points": "{n} Fortress Point(s) per turn",
+    "defense": "{n} to the terrain modifier of the clan controlling the province when "
+    "it defends here in the field",
+    "siege_turns": "{n} turn(s) before a besieged Fortress here surrenders",
+    "no_pillage": "The province can't be pillaged",
+    "winter_loss_reduction": "−{pct} Winter losses for the controlling clan's armies and "
+    "garrison here",
+    "spy_defense": "Spies here are {v} points likelier to be caught or killed",
 }
 OFFICER_TEXT = {
     "leader_strength": "{n} CS when leading an army, and first choice as battle leader",
     "tax_knowledge": "{n} Knowledge when taxing or administrating a province",
     "research_income": "{n} Mon when researching",
     "choose_tech": "May choose tech advances, like the Daimyo",
+    "tax_yield": "{n} Mon when taxing or administrating a province",
+    "levy_bonus": "{n} unit(s) when raising levies",
+    "building_discount": "−{v} Mon on buildings they construct",
+    "trade_income": "{n} Mon from trade missions they lead",
+    "trade_knowledge": "{n} Knowledge from trade missions they lead",
+    "research_knowledge": "{n} Knowledge when researching",
+    "elite_discount": "−{v} Mon per Samurai unit they hire",
+    "authority_per_turn": "{n} Authority per turn",
 }
 SEASON_TEXT = {
     "tax_yield": "{n} Mon each time a province is taxed",
@@ -84,6 +115,11 @@ SEASON_TEXT = {
     "building_discount": "−{v} Mon on every building",
     "winter": "Army attrition and Samurai upkeep. No army movement, recruiting or retreat",
     "consolidate": "When it ends, provinces you control become yours",
+    "trade_income": "{n} Mon from trade missions",
+    "trade_knowledge": "{n} Knowledge from trade missions",
+    "research_knowledge": "{n} Knowledge when researching",
+    "research_income": "{n} Mon when researching",
+    "elite_discount": "−{v} Mon per Samurai unit hired",
 }
 
 
@@ -226,6 +262,68 @@ class _Facts:
 
     def command_list(self, *orders: str) -> str:
         return _join([f"`/{ORDER_COMMANDS[n]}`" for n in orders if self.allows(n)])
+
+    # -- the pack's own orders ----------------------------------------------------
+
+    def _custom_needs(self, order: custom.CustomOrder) -> str:
+        """What an order of the pack's own takes, besides its price."""
+        needs = order.requires
+        # A type, building, resource or title is a pack name; a tier is the engine's.
+        found = [custom.WHERE[order.where]]
+        if needs.get("province_type"):
+            found.append(f"a {self.name(needs['province_type'])} province")
+        if needs.get("resource"):
+            found.append(f"a province with {self.name(needs['resource'])}")
+        if needs.get("building"):
+            found.append(f"{self.name(needs['building'])} in the province")
+        if needs.get("tech"):
+            found.append(self._requires(needs["tech"]))
+        if needs.get("title"):
+            found.append(f"the title {self.name(needs['title'])}")
+        if needs.get("authority"):
+            found.append(f"{needs['authority']} Authority")
+        if needs.get("reputation"):
+            found.append(f"{needs['reputation'].title()} Reputation or better")
+        if needs.get("season"):
+            found.append(f"only in {self.name(needs['season'])}")
+        if order.per_turn:
+            found.append(
+                f"at most {_count(order.per_turn, 'character')} per clan a turn"
+            )
+        text = "; ".join(found)
+        return text[0].upper() + text[1:]
+
+    @property
+    def custom_orders(self) -> list[dict]:
+        """The pack's own orders, as the templates show them."""
+        shown = []
+        for order in self.pack.custom_orders.values():
+            effect = custom.described(order.gains)
+            if order.chance < 100:
+                effect = f"{order.chance}% chance: {effect}"
+                missed = custom.described(order.failure) or "nothing"
+                effect += f". Otherwise: {missed}"
+            options = " [target]" if order.target else ""
+            if order.where != "capital":
+                options += " [province (optional)]"
+            in_capital = order.where == "capital"
+            shown.append(
+                {
+                    "name": self.name(order.name),
+                    "command": f"/{order.command}",
+                    "options": options,
+                    "description": self.name(order.description or order.name),
+                    "effect": effect,
+                    "cost": custom.described(order.cost, cost=True),
+                    "needs": self._custom_needs(order),
+                    "movement": self.movement(
+                        "moves to",
+                        "your clan's capital" if in_capital else "the chosen province",
+                        order.in_person,
+                    ),
+                }
+            )
+        return shown
 
     @property
     def _idle(self) -> dict[str, bool]:
@@ -522,14 +620,39 @@ class _Facts:
 
     # -- buildings ----------------------------------------------------------
 
+    def bonuses(self, effect: str, sign: int = 1, percent: bool = False) -> str:
+        """Everything with an effect: techs, buildings, titles, then seasons.
+
+        e.g. "Runes 2 (+1) and Grove (+1)". Empty when nothing has it.
+        """
+        scale, unit = (100, "%") if percent else (1, "")
+        found = self._levels(effect) + [
+            (self.name(thing.name), thing.effects[effect])
+            for group in (
+                self.pack.buildings.values(),
+                self.pack.officers,
+                self.pack.seasons,
+            )
+            for thing in group
+            if thing.effects.get(effect)
+        ]
+        return _join(
+            [
+                f"{name} ({_signed(round(sign * v * scale, 2))}{unit})"
+                for name, v in found
+            ]
+        )
+
     def built(self, effect: str) -> bool:
         return bool(self.pack.buildings_with(effect))
 
-    def buildings(self, effect: str, sign: int = 1) -> str:
+    def buildings(self, effect: str, sign: int = 1, percent: bool = False) -> str:
         """e.g. "Harbour (+2)". Pass sign=-1 for discounts."""
+        scale, unit = (100, "%") if percent else (1, "")
         return _join(
             [
-                f"{self.name(b.name)} ({_signed(sign * b.effects[effect])})"
+                f"{self.name(b.name)} "
+                f"({_signed(round(sign * b.effects[effect] * scale, 2))}{unit})"
                 for b in self.pack.buildings.values()
                 if b.effects.get(effect)
             ]
@@ -703,11 +826,11 @@ class _Facts:
             rows.append([f"**{self.name(o.name)}**", self._requires(o.requires), text])
         return _table(["Title", "Requires", "Effect"], rows)
 
-    def officers(self, effect: str) -> str:
+    def officers(self, effect: str, sign: int = 1) -> str:
         """e.g. "Marshal (+5)". Empty when no title has the effect."""
         return _join(
             [
-                f"{self.name(o.name)} ({_signed(o.effects[effect])})"
+                f"{self.name(o.name)} ({_signed(sign * o.effects[effect])})"
                 for o in self.pack.officers
                 if o.effects.get(effect)
             ]

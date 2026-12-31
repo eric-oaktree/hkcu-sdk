@@ -62,6 +62,26 @@
          "consolidate": {
           "type": "number",
           "description": "Flag. At the end of the season, controlled provinces become owned."
+         },
+         "trade_income": {
+          "type": "number",
+          "description": "Extra money from trade missions."
+         },
+         "trade_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge from trade missions."
+         },
+         "research_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge from researching."
+         },
+         "research_income": {
+          "type": "number",
+          "description": "Money from researching."
+         },
+         "elite_discount": {
+          "type": "number",
+          "description": "Money off each elite unit hired."
          }
         },
         "required": [],
@@ -132,6 +152,38 @@
          "choose_tech": {
           "type": "number",
           "description": "Flag. May allocate tech advances, like the faction leader."
+         },
+         "tax_yield": {
+          "type": "number",
+          "description": "Extra money when taxing or administrating."
+         },
+         "levy_bonus": {
+          "type": "number",
+          "description": "Extra units when recruiting levies or administrating."
+         },
+         "building_discount": {
+          "type": "number",
+          "description": "Money off buildings they construct."
+         },
+         "trade_income": {
+          "type": "number",
+          "description": "Extra money from trade missions they lead."
+         },
+         "trade_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge from trade missions they lead."
+         },
+         "research_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge when researching."
+         },
+         "elite_discount": {
+          "type": "number",
+          "description": "Money off each elite unit they hire."
+         },
+         "authority_per_turn": {
+          "type": "number",
+          "description": "Authority gained each turn, before `authority.decay`."
          }
         },
         "required": [],

@@ -8,6 +8,11 @@ from discord.ext import commands
 from bot.game import game
 
 
+def buildings_in(province: dict | None) -> list[str]:
+    """What stands in a province row's building slots, "" for an empty one."""
+    return [(province or {}).get(f"building_slot_{i}") or "" for i in range(1, 6)]
+
+
 def reachable_provinces(
     get_adjacent, origin: str, friendly: set[str], max_hops: int
 ) -> set[str]:
@@ -45,9 +50,12 @@ REPLACE_WARNING_KEY = "order_replace_warning"
 
 def describe_order(mission: str, location: str, order_meta: str = "") -> str:
     """Human-readable one-line summary of a stored order."""
-    text = f"**{mission.replace('_', ' ').title()}**"
+    own = game().custom_orders.get(mission)
+    text = f"**{own.name if own else mission.replace('_', ' ').title()}**"
     if location:
         text += f" at **{location}**"
+    if own and own.target == "character" and order_meta.isdigit():
+        return f"{text} (<@{order_meta}>)"
     if order_meta.startswith("revive:"):
         text += " (reviving a fallen player)"
     elif order_meta:
@@ -909,7 +917,7 @@ class OrderBase(commands.Cog):
         interaction: discord.Interaction,
         current: str,
     ) -> list[app_commands.Choice[str]]:
-        from bot.services.queries import characters, provinces, armies
+        from bot.services.queries import armies, characters, knowledge, provinces
 
         all_characters, all_provinces, all_armies, connections = await asyncio.gather(
             characters.get_all_characters(self.bot.db),
@@ -941,7 +949,8 @@ class OrderBase(commands.Cog):
         # Find all provinces in sight of owned provinces using province_connections
         visible = set(owned)
         frontier = set(owned)
-        for _ in range(game().combat["vision_range"]):
+        know = await knowledge.get_clan_knowledge(self.bot.db, faction)
+        for _ in range(game().vision_range(know)):
             next_frontier: set[str] = set()
             for name in frontier:
                 for edge in connections:

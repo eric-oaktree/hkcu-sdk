@@ -60,6 +60,25 @@ orders:
   # false removes an order from the game:
   # slander_opponent: false
 
+# Orders of your own, made of the effects in docs/orders.md. Players find them under
+# /special. The keys (hold_a_blot...) are yours to choose.
+custom_orders:
+  hold_a_blot:
+    name: Hold a Blót
+    description: Feast and sacrifice for the favour of the gods.
+    requires: {building: Grove}
+    cost: {mon: 3}
+    gains: {authority: 2}
+    per_turn: 1
+  mock_in_verse:
+    name: Mock in Verse
+    description: Have a skald ridicule a rival. If the verses fall flat, the joke is on you.
+    where: any
+    target: character
+    chance: 70
+    gains: {target_authority: -2}
+    failure: {authority: -1}
+
 # Authority of characters, besides what orders change.
 authority:
   decay: 1                  # Authority every character loses each turn

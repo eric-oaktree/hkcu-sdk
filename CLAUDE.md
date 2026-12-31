@@ -8,6 +8,8 @@ Everything specific to one game lives in `games/<name>/` and is read through `bo
 
 - **Never hardcode a tech level, title, building, season, faction, terrain or price in a rule.** Ask for an effect: `game().tech(knowledge_row, "no_pillage")`, `.building(names, "tax_yield")`, `.officer(title, "leader_strength")`, `.season_effect(turn, "winter")`. To add one, see `docs/limits.md`.
 - What an order gains and costs is the pack's: defaults are in `bot/game/orders.py`. In a resolver, call `OrderEffects.apply()` where the order succeeds and read odds and limits with `game().order("travel", "range")`; never write the number.
+- A pack can add orders of its own (`custom_orders`, `bot/game/custom.py`). Their mission key isn't in `ORDERS` or `MISSION_RESOLVE_ORDER`: use `mission_order()` to go through every mission, and `game().custom_orders.get(mission)` to recognise one. One resolver, `_resolvers_custom.py`, handles them all; `custom_orders.py` makes their `/special` commands.
+- An effect that techs, buildings, titles and seasons can all have is read with `game().bonus("trade_income", knowledge=..., buildings=..., title=..., turn=...)`.
 - Other numbers (reputation, authority, captivity, contest, rebellion...) have defaults in `bot/game/settings.py` and are read as `game().captivity["escape_max"]`; for reputation use `game().rep("execution")`. List every new one in `games/norse/rules.yaml`, then run `python -m bot.game docs`.
 - A pack can remove an order or a whole system. Check `game().has("captivity")` before a rule that needs one, and `game().allows("rally_peasants")` before mentioning an order.
 - The admin site reads the pack from the `unit_types` and `pack_rules` tables, which the bot fills on startup (`bot/game/seed.py`).

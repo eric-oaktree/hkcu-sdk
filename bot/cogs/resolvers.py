@@ -6,6 +6,7 @@ import math
 import random
 import re
 from dataclasses import dataclass, field
+from functools import partial
 
 import discord
 from discord import app_commands
@@ -84,6 +85,14 @@ MISSION_RESOLVE_ORDER = [
     "track_down",  # must run last — reads end-of-turn locations
 ]
 
+
+def mission_order() -> list[str]:
+    """MISSION_RESOLVE_ORDER with the pack's own orders, just before armies move."""
+    at = MISSION_RESOLVE_ORDER.index("assault")
+    own = [*game().custom_orders]
+    return [*MISSION_RESOLVE_ORDER[:at], *own, *MISSION_RESOLVE_ORDER[at:]]
+
+
 # ---------------------------------------------------------------------------
 # Pre-fetched game state — all sheets loaded once at resolution start
 # ---------------------------------------------------------------------------
@@ -146,8 +155,8 @@ def _war_rep_penalty(target_score: int) -> int:
     return 0
 
 
-def vision_text() -> str:
-    reach = game().combat["vision_range"]
+def vision_text(knowledge: dict | None = None) -> str:
+    reach = game().vision_range(knowledge)
     return f"within {reach} province{'' if reach == 1 else 's'}"
 
 
@@ -427,7 +436,7 @@ def _format_missions_section(state: "GameState") -> list[str]:
             by_mission.setdefault(mission, []).append(char)
 
     found_any = False
-    for mission_type in MISSION_RESOLVE_ORDER:
+    for mission_type in mission_order():
         chars = by_mission.get(mission_type, [])
         if not chars:
             continue
@@ -639,6 +648,7 @@ def _format_army_section(state: "GameState") -> tuple[list[str], list[dict]]:
         _calc_leader_cs,
         _calculate_damage,
         _army_unit_total,
+        _defense,
     )
 
     lines: list[str] = ["== ARMY POSITIONS & BATTLES =="]
@@ -797,8 +807,10 @@ def _format_army_section(state: "GameState") -> tuple[list[str], list[dict]]:
             label_b = " & ".join(sorted(sides[1]))
             roll_a = _rnd.randint(1, game().combat["die"])
             roll_b = _rnd.randint(1, game().combat["die"])
-            dmg_a = _calculate_damage(cs_a, roll_a, terrain_mods[0])
-            dmg_b = _calculate_damage(cs_b, roll_b, terrain_mods[1])
+            mod_a = terrain_mods[0] + _defense(sides[0], prov_row or {})
+            mod_b = terrain_mods[1] + _defense(sides[1], prov_row or {})
+            dmg_a = _calculate_damage(cs_a, roll_a, mod_a)
+            dmg_b = _calculate_damage(cs_b, roll_b, mod_b)
 
             lines.append("  ⚔️  CONTESTED — simulated (rolls differ live):")
             lines.append(
@@ -980,6 +992,7 @@ def _ends_turn_at(character: dict) -> str:
 from bot.cogs import _resolvers_social as _soc  # noqa: E402
 from bot.cogs import _resolvers_econ as _eco  # noqa: E402
 from bot.cogs import _resolvers_army as _arm  # noqa: E402
+from bot.cogs import _resolvers_custom as _cus  # noqa: E402
 
 _RESOLVER_REGISTRY: dict[str, object] = {
     "sally_out": _arm.resolve_sally_out,
@@ -1751,7 +1764,7 @@ class ResolversCog(commands.Cog):
                 by_mission.setdefault(mission, []).append(character)
 
         # 5. Resolve each mission type in order
-        for mission_type in MISSION_RESOLVE_ORDER:
+        for mission_type in mission_order():
             characters = by_mission.get(mission_type, [])
             if not characters:
                 continue
@@ -1763,6 +1776,8 @@ class ResolversCog(commands.Cog):
             )
 
             resolver_fn = _RESOLVER_REGISTRY.get(mission_type)
+            if own_order := game().custom_orders.get(mission_type):
+                resolver_fn = partial(_cus.resolve_custom, order=own_order)
             if resolver_fn is None:
                 logger.warning("resolution: no resolver for mission %r", mission_type)
                 continue
@@ -1782,6 +1797,9 @@ class ResolversCog(commands.Cog):
 
         # 5c. Passive Court income (runs every turn regardless of active missions)
         await self._apply_passive_court_mon(state)
+
+        # 5c-2. Per-turn Mon, Knowledge and Reputation from tech and buildings
+        await self._apply_passive_yields(state)
 
         # 5d. Passive Firearm Maker gun production (runs every turn)
         await self._apply_passive_firearm_maker_guns(state)
@@ -2167,7 +2185,10 @@ class ResolversCog(commands.Cog):
             # Provinces within sight of owned territory
             visible_provinces: set[str] = set(owned_province_names)
             frontier = set(owned_province_names)
-            for _ in range(game().combat["vision_range"]):
+            clan_know = next(
+                (k for k in state.knowledge if k.get("clan") == faction), None
+            )
+            for _ in range(game().vision_range(clan_know)):
                 next_frontier: set[str] = set()
                 for pname in frontier:
                     for edge in state.province_connections:
@@ -2201,7 +2222,7 @@ class ResolversCog(commands.Cog):
                     army_lines.append(f"  **{aname}** at **{loc}**: {units}")
             if foreign_visible:
                 army_lines.append(
-                    f"Spotted foreign armies ({vision_text()} of your territory):"
+                    f"Spotted foreign armies ({vision_text(clan_know)} of your territory):"
                 )
                 prov_clan_totals: dict[str, dict[str, int]] = {}
                 for army in foreign_visible:
@@ -4322,6 +4343,7 @@ class ResolversCog(commands.Cog):
         from bot.cogs._resolvers_battles import (
             _are_cooperating,
             _are_cooperating_ctx,
+            _pillage_proof,
         )
         from bot.services.queries import (
             provinces as prov_queries,
@@ -4402,7 +4424,7 @@ class ResolversCog(commands.Cog):
                 defender_know = next(
                     (k for k in state.knowledge if k.get("clan") == defender), None
                 )
-                if game().tech(defender_know, "no_pillage"):
+                if _pillage_proof(defender_know, province_row):
                     continue
 
             tax = int(province_row.get("tax_stockpile_current") or 0)
@@ -4545,6 +4567,58 @@ class ResolversCog(commands.Cog):
 
         if clan_updates:
             await clan_queries.update_clans_bulk(self.bot.db, clan_updates)
+
+    @staticmethod
+    def _per_turn(state: GameState, faction: str, effect: str) -> int:
+        """A per-turn effect: the clan's tech, plus buildings where it owns and controls."""
+        from bot.cogs._order_base import buildings_in
+
+        know = next((k for k in state.knowledge if k.get("clan") == faction), None)
+        return int(game().tech(know, effect)) + sum(
+            int(game().building(buildings_in(p), effect))
+            for p in state.provinces
+            if p.get("province_owner") == p.get("controlled_by") == faction
+        )
+
+    async def _apply_passive_yields(self, state: GameState) -> None:
+        """Pay the income, knowledge_per_turn and reputation_per_turn effects."""
+        from bot.services.queries import clans as clan_queries
+        from bot.services.queries import knowledge as know_queries
+
+        for clan_row in state.clans:
+            faction = clan_row.get("clan_name", "")
+            if not faction or clan_row.get("eliminated"):
+                continue
+            gains = []
+            if mon := self._per_turn(state, faction, "income"):
+                clan_row["treasury_mon"] = max(
+                    0, int(clan_row.get("treasury_mon") or 0) + mon
+                )
+                await clan_queries.update_clan(
+                    self.bot.db, faction, treasury_mon=clan_row["treasury_mon"]
+                )
+                gains.append(f"{signed(mon)} Mon")
+            know = next((k for k in state.knowledge if k.get("clan") == faction), None)
+            learned = self._per_turn(state, faction, "knowledge_per_turn")
+            if learned and know is not None:
+                know["knowledge"] = max(0, int(know.get("knowledge") or 0) + learned)
+                await know_queries.update_clan_knowledge(
+                    self.bot.db, faction, knowledge=know["knowledge"]
+                )
+                gains.append(f"{signed(learned)} Knowledge")
+            if gains:
+                await self._post_to_channel(
+                    self._get_named_channel(f"{faction.lower()}_orders"),
+                    f"**{faction}** gets **{' and '.join(gains)}** this turn from its "
+                    "tech and buildings.",
+                )
+            await _update_rep_notify(
+                self,
+                faction,
+                self._per_turn(state, faction, "reputation_per_turn"),
+                state=state,
+                reason="Tech and buildings",
+            )
 
     async def _apply_passive_firearm_maker_guns(self, state: GameState) -> None:
         """Grant guns from gun-making buildings owned by each clan.
@@ -4833,6 +4907,23 @@ class ResolversCog(commands.Cog):
                 for prov_name, update in upkeep_garrison_updates:
                     await prov_queries.update_fortress(self.bot.db, prov_name, **update)
 
+        from bot.cogs._order_base import buildings_in
+
+        def _winter_shelter(clan: str, province: str | None, know: dict | None):
+            """What a clan's tech, and buildings in a province it controls, save."""
+            row = next(
+                (
+                    p
+                    for p in state.provinces
+                    if p.get("province_name") == province
+                    and p.get("controlled_by") == clan
+                ),
+                None,
+            )
+            return game().bonus(
+                "winter_loss_reduction", knowledge=know, buildings=buildings_in(row)
+            )
+
         _ATTRITION_COLUMNS = game().winter_order
         base_loss_rate = game().combat["winter_loss_rate"]
 
@@ -4847,7 +4938,7 @@ class ResolversCog(commands.Cog):
 
             know = next((k for k in state.knowledge if k.get("clan") == clan), None)
             loss_rate = max(
-                0, base_loss_rate - game().tech(know, "winter_loss_reduction")
+                0, base_loss_rate - _winter_shelter(clan, army.get("location"), know)
             )
 
             # Total non-siege units
@@ -4924,7 +5015,7 @@ class ResolversCog(commands.Cog):
             clan = prov_row.get("controlled_by", "") if prov_row else ""
             know = next((k for k in state.knowledge if k.get("clan") == clan), None)
             f_loss_rate = max(
-                0, base_loss_rate - game().tech(know, "winter_loss_reduction")
+                0, base_loss_rate - _winter_shelter(clan, prov_name, know)
             )
             units_to_lose = math.ceil(total_garrison * f_loss_rate)
             if units_to_lose == 0:
@@ -5018,34 +5109,36 @@ class ResolversCog(commands.Cog):
             await prov_queries.update_provinces_bulk(self.bot.db, province_updates)
 
         # ------------------------------------------------------------------
-        # 2. Authority decay (authority.decay, min 0)
+        # 2. Authority: what titles give, less authority.decay (min 0)
         # ------------------------------------------------------------------
         authority_updates: list[tuple[str, dict]] = []
         decay = game().authority["decay"]
-        for character in state.roster if decay else ():
+        for character in state.roster:
             discord_id = character.get("discord_id", "")
             if not discord_id:
                 continue
             if character.get("status", "").lower() == "dead":
                 continue
             current_auth = int(character.get("authority") or 0)
-            if current_auth <= 0:
-                continue
-            authority_updates.append(
-                (discord_id, {"authority": max(0, current_auth - decay)})
-            )
+            earned = 0
+            if (character.get("status") or "").lower() not in ("dead", "captured"):
+                title = character.get("title")
+                earned = int(game().officer(title, "authority_per_turn"))
+            new_auth = max(0, current_auth + earned - decay)
+            if new_auth != current_auth:
+                authority_updates.append((discord_id, {"authority": new_auth}))
 
         if authority_updates:
             await char_queries.update_characters_bulk(self.bot.db, authority_updates)
 
         # ------------------------------------------------------------------
-        # 3. Fortress points from tech
+        # 3. Fortress points from tech and buildings
         # ------------------------------------------------------------------
         for know in state.knowledge:
             faction = know.get("clan", "")
             if not faction:
                 continue
-            fp_gain = int(game().tech(know, "fortress_points"))
+            fp_gain = self._per_turn(state, faction, "fortress_points")
             if not fp_gain:
                 continue
             clan_row = next(

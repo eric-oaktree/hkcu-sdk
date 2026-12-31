@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from bot.game import effects, orders, settings
+from bot.game import custom, effects, orders, settings
 from bot.game.spelling import did_you_mean
 
 # Settings of rules.yaml without a default. The others are in settings.py.
@@ -154,6 +154,41 @@ def _orders() -> dict:
 
 _REQUIRES = _each(_whole("Level"), "The tech level it needs, such as {learning: 1}")
 
+
+def _custom_orders() -> dict:
+    told = custom.SETTINGS
+
+    def amounts(known: dict, what: str, low: int = -custom.MOST) -> dict:
+        values = {}
+        for key, (text, _) in known.items():
+            least = max(low, 0) if key in custom.UNITS else low
+            values[key] = _whole(text, minimum=least, maximum=custom.MOST)
+        return _of(values, description=told[what], what="one of its settings")
+
+    needs: dict = {key: _text(text) for key, text in custom.REQUIRES.items()}
+    needs["tech"] = _REQUIRES
+    needs["authority"] = _whole(custom.REQUIRES["authority"], minimum=1)
+    return _each(
+        _of(
+            {
+                "name": _text(told["name"]),
+                "description": _text(told["description"]),
+                "where": _text(told["where"], enum=list(custom.WHERE)),
+                "requires": _of(needs, description=told["requires"]),
+                "cost": amounts(custom.COSTS, "cost", 1),
+                "chance": _whole(told["chance"], minimum=1, maximum=100),
+                "gains": amounts(custom.EFFECTS, "gains"),
+                "failure": amounts(custom.EFFECTS, "failure"),
+                "target": _text(told["target"], enum=list(custom.TARGETS)),
+                "per_turn": _whole(told["per_turn"], minimum=1),
+                "in_person": _switch(told["in_person"]),
+            },
+            ("name", "gains"),
+        ),
+        "Key of your choice: an order the engine doesn't have. See docs/orders.md",
+    )
+
+
 GAME = _of(
     {
         "name": _text("Name of the game"),
@@ -222,6 +257,7 @@ RULES = _of(
             )
         ),
         "orders": _orders(),
+        "custom_orders": _custom_orders(),
         **{name: _section(name) for name in settings.SECTIONS},
         "reputation_tiers": _of(
             {

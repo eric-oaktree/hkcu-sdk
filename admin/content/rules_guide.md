@@ -20,6 +20,7 @@ It describes what the bot does. If anything else you've read disagrees with it, 
   - [Economic Missions](#economic-missions)
   - [Military Missions](#military-missions)
   - [Social Missions](#social-missions)
+  - [Special Missions](#special-missions)
   - [Rally Peasants — Detailed Rules](#rally-peasants-detailed-rules)
 - [Section 4: Resources](#section-4-resources)
   - [Silver (Currency)](#silver-currency)
@@ -105,7 +106,7 @@ Each turn, every character submits one order. At the end of the turn, resolution
 
 1. **Queues** are processed first, before any order: executions, then diplomacy (alliances and pacts, then breaks and downgrades, then peace, then war declarations). Expired war opportunities are also swept here.
 2. **Sally Out** resolves before every other order, so a garrison that leaves its Ringfort is in the field for this turn's battles.
-3. **Social and economic orders** resolve in this order: Travel, Slander Opponent, Bestow Praises, Promote Self, Promote Hold, Infamize Hold, Establish Relations, Counterspy, Transfer, Produce Rams, Hire Huscarls, Rally Huscarls, Lead Trade Mission, Facilitate Foreign Trade, Tax Province, Research, Administrate Province, Recruit Levies, Bribe Hostile Army, Recruit Character, Oversee Construction, Remove Building.
+3. **Social and economic orders** resolve in this order: Travel, Slander Opponent, Bestow Praises, Promote Self, Promote Hold, Infamize Hold, Establish Relations, Counterspy, Transfer, Produce Rams, Hire Huscarls, Rally Huscarls, Lead Trade Mission, Facilitate Foreign Trade, Tax Province, Research, Administrate Province, Recruit Levies, Bribe Hostile Army, Recruit Character, Oversee Construction, Remove Building, Hold a Blót, Mock in Verse.
 4. **Assault Management** orders are read: armies are marked for assault and siege weapon fire is queued.
 5. **Lead Army** orders resolve, including armies that meet on the march.
 6. These resolve next, in this order: Claim Jarl, Claim High Seat, Rally Peasants, Track Down. Track Down is last because it reports where characters end the turn.
@@ -231,6 +232,15 @@ Some armies are not eligible:
 | Claim Jarl | Challenge your hold's current Jarl for leadership | — |
 | Claim High Seat ✦ | Claim the High Seat, the supreme position | Must be a Jarl; conditions in Section 9 |
 
+### Special Missions
+
+These exist only in Winter Kings. Give them with `/special`. The price is paid even if the attempt fails.
+
+| Mission | Effect | Cost | Requirement |
+|---|---|---|---|
+| Hold a Blót | +2 Authority | 3 Silver | A province your hold owns and controls; Grove in the province; at most 1 character per hold a turn |
+| Mock in Verse | 70% chance: −2 Authority for the target. Otherwise: −1 Authority | — | Any province |
+
 ### Rally Peasants — Detailed Rules
 
 **Rally Peasants** is a special mission available exclusively to **Outlaw** (characters with no hold affiliation). It is how an Outlaw can re-enter the game as a fully independent faction by agitating the local population and founding a new hold.
@@ -313,7 +323,7 @@ Your new hold starts with **0 Silver** in the treasury and no tech levels.
 
 Silver is your hold's spendable currency, held in the **hold treasury**. It is spent on military recruitment, buildings, and special actions. The main source of Silver is taxing your provinces.
 
-When you tax a province, you collect its entire **Tax Stockpile**, plus a flat bonus from Silver Mine (+3), plus a seasonal bonus in Harvest (+2). The stockpile then resets to zero and begins regenerating next turn.
+When you tax a province, you collect its entire **Tax Stockpile**, plus a bonus from Silver Mine (+3) and Harvest (+2). The stockpile then resets to zero and begins regenerating next turn.
 
 ### Knowledge
 
@@ -1164,7 +1174,7 @@ The bot recalculates province stats before and after each resolution. This is wh
 
 **Manpower stockpile cap:** the province type's base, Seafaring 3 (+2), Smokehouse (+1).
 
-**Silver bonus when taxing:** Silver Mine (+3), Harvest (+2).
+**Silver bonus when taxing:** Silver Mine (+3) and Harvest (+2).
 
 **Extra units when recruiting levies:** Thaw (+1).
 

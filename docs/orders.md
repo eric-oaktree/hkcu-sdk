@@ -90,3 +90,89 @@ Settings not shown here are 0.
 - `lead_army`: Applies to a move or to holding position, not to a blocked army.
 - `research`: On top of `economy.research_knowledge`.
 - `lead_trade_mission`: On top of `economy.trade_income` and `trade_knowledge`.
+
+## Your own orders
+
+Add orders the engine doesn't have under `custom_orders` in `rules.yaml`. Each gets a command, such as `/special hold-a-blot`, and its own entry in the player guides. The key, `hold_a_blot`, is yours to choose; only `name` and `gains` are required.
+
+```yaml
+custom_orders:
+  hold_a_blot:
+    name: Hold a Blót
+    description: Feast and sacrifice for the favour of the gods.
+    requires: {building: Grove}
+    cost: {mon: 3}
+    gains: {authority: 2}
+  spread_rumours:
+    name: Spread Rumours
+    where: foreign
+    target: faction
+    chance: 60
+    gains: {target_reputation: -5}
+    failure: {reputation: -5}
+```
+
+| Setting | Meaning |
+|---|---|
+| `name` | What players call it |
+| `description` | What players are told, in 100 characters or fewer |
+| `where` | Where it is done: `owned` (default; a province the faction owns and controls), `capital`, `foreign` (one it neither owns nor controls) or `any` |
+| `requires` | What it takes, below |
+| `cost` | What it costs, below. Paid whether or not it succeeds, but not when a requirement isn't met |
+| `chance` | Chance in 100 that it succeeds. Default: 100 |
+| `gains` | What success changes, below |
+| `failure` | What failure changes. Takes the same settings as `gains` |
+| `target` | `character` or `faction`: players pick one, and the `target_` settings apply to it |
+| `per_turn` | Most characters of a faction who can do it in one turn. Default: no limit |
+| `in_person` | With `require_presence: letter`, whether it can't be done by letter. Default: false |
+
+All of `requires` must be met, both when the order is given and when the turn resolves:
+
+| Setting | Meaning |
+|---|---|
+| `building` | A building the province must have |
+| `tech` | The tech level the faction needs, such as {learning: 1} |
+| `title` | The title the character must hold |
+| `season` | The season it can be done in |
+| `province_type` | The type the province must be |
+| `resource` | The resource the province must have |
+| `authority` | The least Authority the character needs |
+| `reputation` | The lowest reputation tier the faction may have |
+
+`cost` takes any of these, as numbers above 0:
+
+| Setting | Meaning |
+|---|---|
+| `mon` | Money from the treasury |
+| `knowledge` | Knowledge of the faction |
+| `authority` | Authority of the character |
+| `guns` | Guns from the stockpile |
+| `tax` | Tax stockpile of the province |
+| `manpower` | Manpower stockpile of the province |
+
+`gains` and `failure` take any of these. A number below 0 takes away, never below 0; `levies` and `elites` can only be given:
+
+| Setting | Meaning |
+|---|---|
+| `authority` | Authority of the character |
+| `reputation` | Reputation of the faction |
+| `knowledge` | Knowledge of the faction |
+| `mon` | Money of the faction |
+| `guns` | Guns in the faction's stockpile |
+| `fortress_points` | Fortress Points of the faction |
+| `tax` | Tax stockpile of the province, up to its cap |
+| `manpower` | Manpower stockpile of the province, up to its cap |
+| `levies` | Units of the province's levy, as a new army |
+| `elites` | Units of the first elite in units.yaml, as a new army |
+| `target_authority` | Authority of the character aimed at |
+| `target_reputation` | Reputation of the faction aimed at |
+| `target_knowledge` | Knowledge of the faction aimed at |
+| `target_mon` | Money of the faction aimed at |
+
+- Only members of a faction can give these orders.
+- Two characters of a faction can't give the same one in the same province in one turn, unless it has a `target`.
+- They resolve after every economic order and before armies move, in the order they are listed in the file.
+- `tax`, `manpower` and `levies` belong to the province the order is for.
+- No levies can be raised in winter, so orders that give them are refused then.
+- With `where: capital`, players don't pick a province.
+- A pack can have 25, Discord's limit for one command group.

@@ -7,7 +7,7 @@ import re
 from functools import cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from bot.game import settings
+from bot.game import custom, settings
 from bot.game.orders import LETTER
 from bot.game.orders import check as check_orders
 from bot.game.pack import NEUTRAL_CLAN, REPO_ROOT, UNIT_ROLES, GamePack
@@ -133,6 +133,10 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         err("rules.yaml: orders.travel can't be false with require_presence")
     for problem in order_errors:
         err(f"rules.yaml: {problem}")
+    for problem in custom.check(pack):
+        err(f"rules.yaml: {problem}")
+    for own in pack.custom_orders.values():
+        requires(f"rules.yaml: custom_orders.{own.key}", own.requires.get("tech") or {})
     if (
         not order_errors
         and pack.order("travel", "range") is not None
@@ -388,6 +392,10 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
             err(
                 f"wording: tech tree name {tree.name!r} contains a word the pack changes"
             )
+    for own in pack.custom_orders.values():
+        for text in (own.name, own.key.replace("_", " ")):
+            if translate(text, pack) != text:
+                err(f"wording: custom order {text!r} contains a word the pack changes")
     for unit in pack.units.values():
         if translate(unit.name, pack) != unit.name:
             err(

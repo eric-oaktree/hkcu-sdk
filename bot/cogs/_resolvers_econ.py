@@ -74,6 +74,10 @@ def _compute_shogun_tribute(
     return tribute, payers
 
 
+def _knowledge_row(state: "GameState", faction: str) -> dict | None:
+    return next((k for k in state.knowledge if k.get("clan") == faction), None)
+
+
 async def resolve_tax_province(
     cog: "ResolversCog",
     characters: list[dict],
@@ -126,7 +130,8 @@ async def resolve_tax_province(
         tax_stockpile = int(province_row.get("tax_stockpile_current") or 0)
         mon_bonus = int(province_row.get("mon_bonus") or 0)
         season_bonus = game().season_effect(season, "tax_yield")
-        tax_amount = tax_stockpile + mon_bonus + season_bonus
+        title_mon = game().officer(character.get("title"), "tax_yield")
+        tax_amount = tax_stockpile + mon_bonus + season_bonus + title_mon
 
         province_updates.append((province_name, {"tax_stockpile_current": 0}))
         cog._tax_consumed_provinces.add(province_name)
@@ -151,6 +156,8 @@ async def resolve_tax_province(
             if title_knowledge
             else ""
         )
+        if title_mon:
+            title_note += f" ({character['title']}: +{title_mon} Mon.)"
         await cog._post_to_channel(
             orders_channel,
             f"**{name}** taxed **{province_name}**, collecting **{tax_amount} Mon** for the clan treasury.{season_note}{title_note}",
@@ -266,11 +273,17 @@ async def resolve_lead_trade_mission(
             )
         ]
         has_wharf = game().building(buildings, "trade_levies") > 0
-        mon_earned = game().economy["trade_income"] + game().building(
-            buildings, "trade_income"
+        sources = {
+            "knowledge": _knowledge_row(state, faction),
+            "buildings": buildings,
+            "title": character.get("title"),
+            "turn": state.current_turn,
+        }
+        mon_earned = game().economy["trade_income"] + game().bonus(
+            "trade_income", **sources
         )
-        knowledge_earned = game().economy["trade_knowledge"] + game().building(
-            buildings, "trade_knowledge"
+        knowledge_earned = game().economy["trade_knowledge"] + game().bonus(
+            "trade_knowledge", **sources
         )
 
         bonuses = _trade_target_bonuses(trade_target)
@@ -390,11 +403,13 @@ async def resolve_lead_trade_mission(
         clan_gun_delta[faction] = clan_gun_delta.get(faction, 0) + actual_guns
 
         msg = f"**{name}** led a trade mission at **{province_name}**, earning **{mon_earned} Mon** and **{knowledge_earned} Knowledge** for the clan."
-        for building in dict.fromkeys(buildings):
-            if game().is_building(building, "trade_income") or game().is_building(
-                building, "trade_knowledge"
-            ):
-                msg += f" ({building} bonus applied.)"
+        notes = [
+            game().bonus_note(effect, **sources)
+            for effect in ("trade_income", "trade_knowledge")
+        ]
+        for source in dict.fromkeys(", ".join(filter(None, notes)).split(", ")):
+            if source:
+                msg += f" ({source} bonus applied.)"
         msg += msg_wharf
         if actual_guns:
             msg += f" Purchased **{actual_guns} Gun(s)**."
@@ -551,21 +566,21 @@ async def resolve_research(
             )
         ]
         knowledge_earned = game().economy["research_knowledge"]
-        mon_earned = 0
-        bonuses = []
-        for building in dict.fromkeys(b for b in buildings if b):
-            knowledge = game().building((building,), "research_knowledge")
-            mon = game().building((building,), "research_income")
-            knowledge_earned += knowledge
-            mon_earned += mon
-            if knowledge or mon:
-                bonuses.append(building)
-
-        title = (character.get("title") or "").strip()
-        title_mon = game().officer(title, "research_income")
-        if title_mon:
-            mon_earned += title_mon
-            bonuses.append(title)
+        sources = {
+            "knowledge": _knowledge_row(state, faction),
+            "buildings": buildings,
+            "title": character.get("title"),
+            "turn": state.current_turn,
+        }
+        knowledge_earned += game().bonus("research_knowledge", **sources)
+        mon_earned = game().bonus("research_income", **sources)
+        notes = [
+            game().bonus_note(effect, **sources)
+            for effect in ("research_knowledge", "research_income")
+        ]
+        bonuses = list(
+            dict.fromkeys(filter(None, ", ".join(filter(None, notes)).split(", ")))
+        )
 
         clan_knowledge_delta[faction] = (
             clan_knowledge_delta.get(faction, 0) + knowledge_earned
@@ -674,7 +689,8 @@ async def resolve_administrate_province(
         tax_stockpile = int(province_row.get("tax_stockpile_current") or 0)
         mon_bonus = int(province_row.get("mon_bonus") or 0)
         season_bonus = game().season_effect(season, "tax_yield")
-        tax_amount = tax_stockpile + mon_bonus + season_bonus
+        title_mon = game().officer(character.get("title"), "tax_yield")
+        tax_amount = tax_stockpile + mon_bonus + season_bonus + title_mon
 
         # Some titles earn knowledge when collecting taxes
         title_knowledge = game().officer(character.get("title"), "tax_knowledge")
@@ -701,7 +717,8 @@ async def resolve_administrate_province(
         manpower = int(province_row.get("manpower_stockpile_current") or 0)
         levy_bonus = int(province_row.get("levy_bonus") or 0)
         spring_bonus = game().season_effect(season, "levy_bonus")
-        units_recruited = manpower + levy_bonus + spring_bonus
+        title_levies = game().officer(character.get("title"), "levy_bonus")
+        units_recruited = manpower + levy_bonus + spring_bonus + title_levies
 
         k_row = next((k for k in state.knowledge if k.get("clan") == faction), None)
         elite_threshold = (
@@ -769,8 +786,12 @@ async def resolve_administrate_province(
             msg += f" ({season} harvest bonus: +{season_bonus} Mon.)"
         if title_knowledge:
             msg += f" ({character['title']}: +{title_knowledge} Knowledge.)"
+        if title_mon:
+            msg += f" ({character['title']}: +{title_mon} Mon.)"
         if not state.winter and spring_bonus:
             msg += f" ({season} bonus: +{spring_bonus} levy.)"
+        if not state.winter and title_levies:
+            msg += f" ({character['title']}: +{title_levies} levy.)"
         if not state.winter and bonus_elites:
             msg += (
                 f" One unit of {game().unit_name(game().default_elite)} joined their "
@@ -994,7 +1015,8 @@ async def resolve_recruit_levies(
         levy_bonus = int(province_row.get("levy_bonus") or 0)
         season = _season_for_turn(state.current_turn)
         spring_bonus = game().season_effect(season, "levy_bonus")
-        units_recruited = manpower + levy_bonus + spring_bonus
+        title_levies = game().officer(character.get("title"), "levy_bonus")
+        units_recruited = manpower + levy_bonus + spring_bonus + title_levies
 
         province_updates.append((province_name, {"manpower_stockpile_current": 0}))
         cog._mp_consumed_provinces.add(province_name)
@@ -1040,6 +1062,8 @@ async def resolve_recruit_levies(
         )
         if spring_bonus:
             msg += f" ({season} bonus: +{spring_bonus} levy.)"
+        if title_levies:
+            msg += f" ({character['title']}: +{title_levies} levy.)"
         if bonus_elites:
             msg += (
                 f" One unit of {game().unit_name(game().default_elite)} joined their "
@@ -1502,6 +1526,10 @@ async def resolve_oversee_construction(
             *(
                 (b, game().building((b,), "building_discount"))
                 for b in dict.fromkeys(province_buildings)
+            ),
+            (
+                (character.get("title") or "").strip(),
+                game().officer(character.get("title"), "building_discount"),
             ),
             (f"{season} discount", game().season_effect(season, "building_discount")),
         ]
