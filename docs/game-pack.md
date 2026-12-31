@@ -8,7 +8,7 @@ games/mygame/
   game.yaml          name, calendar, titles, regions, wording
   rules.yaml         combat, prices, terrain, province types, trade partners
   units.yaml         the seven unit slots
-  techs.yaml         up to five tech trees
+  techs.yaml         any number of tech trees
   buildings.yaml
   factions.yaml
   names.txt          words for army names, one per line, at least 20
@@ -129,8 +129,20 @@ still list all six fighting slots. Slots missing from `winter_order` survive win
 
 ## techs.yaml
 
-The slots are `expansion`, `development`, `warfare`, `piety` and `learning`; their names and
-effects are yours. Number levels from 1, with `{}` for a level that only unlocks something.
+Add as many trees as you like. Each has a key of your choice (lowercase letters, digits and
+underscores), a `name` players see, an `emoji` and `levels`:
+
+```yaml
+trees:
+  sea_lore:
+    name: Sea Lore
+    emoji: "🌊"
+    levels:
+      1: {friendly_move_range: 1}
+```
+
+Up to 25 trees show as buttons when a faction picks a tech, and more (125 at most) as menus.
+Don't rename or remove a key during a game: levels are stored under it. Number levels from 1, with `{}` for a level that only unlocks something.
 Buildings and titles state their own requirement, such as `requires: {learning: 1}`.
 `breakpoints` are the knowledge totals for the 1st, 2nd, 3rd... advance in any tree.
 

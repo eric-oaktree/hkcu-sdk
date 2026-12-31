@@ -18,8 +18,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 GAMES_DIR = REPO_ROOT / "games"
 DEFAULT_PACK = "norse"
 
-# The database stores units and techs in fixed columns. A pack names and tunes
-# these slots, and may leave some unused, but can't add new ones yet.
+# The database stores units in fixed columns. A pack names and tunes these slots,
+# and may leave some unused, but can't add new ones yet. Tech trees have no such limit.
 LEVY_SLOTS = (
     "spear_levies",
     "sword_levies",
@@ -32,7 +32,6 @@ SIEGE_SLOT = "siege_weapons"
 UNIT_SLOTS = (*LEVY_SLOTS, ELITE_SLOT, SIEGE_SLOT)
 # Clan of the armies guarding unowned provinces. The engine treats it as hostile to all.
 NEUTRAL_CLAN = "NPC"
-TECH_SLOTS = ("expansion", "development", "warfare", "piety", "learning")
 
 _TRUE = {"true", "yes", "y", "1", "x"}
 
@@ -242,7 +241,8 @@ class GamePack:
     def requirement_gap(self, knowledge: dict | None, effect: str) -> str:
         """Like requirement(), plus where the clan stands on that tree."""
         need = self.requirement(effect)
-        tree = next((t for t in self.trees.values() if need.startswith(t.name)), None)
+        name = need.rpartition(" ")[0]
+        tree = next((t for t in self.trees.values() if t.name == name), None)
         if tree is None:
             return need
         have = int((knowledge or {}).get(tree.slot) or 0)

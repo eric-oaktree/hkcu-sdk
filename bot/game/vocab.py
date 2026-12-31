@@ -31,6 +31,8 @@ UNIT_WORDS = {
     "samurai": "Samurai",
     "siege_weapons": "Siege Weapons",
 }
+# Tech trees the engine's messages may name. Any other tree goes by its pack name.
+TREE_WORDS = ("expansion", "development", "warfare", "piety", "learning")
 # Buildings the engine's messages name, by the effect that makes them special.
 BUILDING_WORDS = {
     "Fortress": "fortress",
@@ -71,8 +73,9 @@ def vocabulary(pack: GamePack) -> dict[str, str]:
             words[label] = name
             if name != label:
                 words[slot] = name
-    for slot, tree in pack.trees.items():
-        words[slot.title()] = tree.name
+    for slot in TREE_WORDS:
+        if slot in pack.trees:
+            words[slot.title()] = pack.trees[slot].name
     words |= pack.terms
     return {k: v for k, v in words.items() if k != v}
 

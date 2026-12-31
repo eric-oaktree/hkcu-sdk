@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 from types import SimpleNamespace
 
@@ -78,8 +79,10 @@ async def _insert(conn: asyncpg.Connection, pack: GamePack) -> int:
         "VALUES ($1, $2, $3, $4)",
         [(f.name, f.capital, f.treasury, f.color) for f in pack.factions.values()],
     )
+    levels = json.dumps(dict.fromkeys(pack.trees, 0))
     await conn.executemany(
-        "INSERT INTO clan_knowledge (clan) VALUES ($1)", [(f,) for f in pack.factions]
+        "INSERT INTO clan_knowledge (clan, tech_levels) VALUES ($1, $2::jsonb)",
+        [(f, levels) for f in pack.factions],
     )
     await conn.executemany(
         "INSERT INTO provinces (province_name, province_owner, controlled_by, "

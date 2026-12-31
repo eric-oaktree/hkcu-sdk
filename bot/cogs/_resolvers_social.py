@@ -2275,31 +2275,13 @@ async def resolve_rally_peasants(
         )
         province_row["manpower_stockpile_current"] = 0
 
-        # Create knowledge row for new clan. Use DO UPDATE so the row is guaranteed to
-        # exist even if a duplicate key existed — DO NOTHING would silently skip and
-        # leave the clan with no knowledge row, crashing downstream resolvers.
+        # The new clan needs a knowledge row, or downstream resolvers crash.
+        from bot.services.queries import knowledge as know_queries
+
         async with cog.bot.db.acquire() as conn:
-            await conn.execute(
-                """
-                INSERT INTO clan_knowledge (clan, knowledge, piety, expansion, warfare, development, learning)
-                VALUES ($1, 0, 0, 0, 0, 0, 0)
-                ON CONFLICT (clan) DO UPDATE SET clan = EXCLUDED.clan
-                """,
-                clan_name,
-            )
+            blank = await know_queries.create_clan_knowledge(conn, clan_name)
         if not any(k.get("clan") == clan_name for k in state.knowledge):
-            state.knowledge.append(
-                {
-                    "clan": clan_name,
-                    "knowledge": 0,
-                    "techs_unlocked": 0,
-                    "expansion": 0,
-                    "development": 0,
-                    "warfare": 0,
-                    "piety": 0,
-                    "learning": 0,
-                }
-            )
+            state.knowledge.append(blank)
 
         # Set province ownership to new clan but leave controlled_by unchanged.
         # The rebel army's presence in the province will trigger the normal

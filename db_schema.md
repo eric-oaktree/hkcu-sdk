@@ -230,11 +230,7 @@ Tech tree and knowledge accumulation for each clan. One row per clan.
 | `clan` | TEXT PK FK → clans | Owning clan |
 | `knowledge` | INT | Unspent knowledge points available for tech allocation |
 | `techs_unlocked` | INT | Total number of tech upgrades this clan has purchased |
-| `expansion` | INT | Points invested in the Expansion tech tree |
-| `development` | INT | Points invested in the Development tech tree |
-| `warfare` | INT | Points invested in the Warfare tech tree |
-| `piety` | INT | Points invested in the Piety tech tree |
-| `learning` | INT | Points invested in the Learning tech tree |
+| `tech_levels` | JSONB | Level reached in each tech tree, keyed by the tree's key in the pack's `techs.yaml`, e.g. `{"warfare": 2}`. A missing key is level 0. In SQL: `(tech_levels->>'warfare')::int` |
 
 ---
 

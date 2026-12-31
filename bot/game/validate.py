@@ -14,17 +14,19 @@ from bot.game.pack import (
     ELITE_SLOT,
     LEVY_SLOTS,
     NEUTRAL_CLAN,
-    TECH_SLOTS,
     UNIT_SLOTS,
     GamePack,
 )
-from bot.game.vocab import translate, vocabulary
+from bot.game.vocab import TREE_WORDS, translate, vocabulary
 
 COMBAT = """die leader_strength river_penalty crossing_penalty retreat_recovery
 siege_turns elite_support_rate elite_support_cap winter_loss_rate move_range""".split()
 ECONOMY = """trade_income trade_knowledge gun_cost research_knowledge elite_cost
 elite_cost_supreme siege_weapon_cost fortress_points_per_level building_slots""".split()
 CHARACTERS = "slots slots_supreme slots_pariah_bonus recruit_cost".split()
+# Tech levels share a dict with these columns of clan_knowledge.
+RESERVED_TREES = {"clan", "knowledge", "techs_unlocked", "tech_levels"}
+MAX_TREES = 125  # Discord: 5 menus of 25 options per message
 TIERS = ("honorable", "respected", "neutral", "dishonorable", "pariah")
 
 
@@ -118,8 +120,17 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         )
     for slot in set(pack.winter_order) - fighting:
         err(f"units.yaml: winter_order has unknown slot {slot!r}")
-    for slot in set(pack.trees) - set(TECH_SLOTS):
-        err(f"techs.yaml: unknown tree slot {slot!r}")
+    for slot in pack.trees:
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", str(slot)) or slot in RESERVED_TREES:
+            err(
+                f"techs.yaml: tree key {slot!r} must be lowercase letters, digits and "
+                f"underscores, and not {', '.join(sorted(RESERVED_TREES))}"
+            )
+    tree_names = [t.name for t in pack.trees.values()]
+    if len(set(tree_names)) != len(tree_names):
+        err("techs.yaml: tree names must all be different")
+    if len(pack.trees) > MAX_TREES:
+        err(f"techs.yaml: Discord can't offer more than {MAX_TREES} trees")
     if not pack.trees:
         err("techs.yaml: at least one tree is needed")
     for tree in pack.trees.values():
@@ -229,4 +240,9 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     for old, new in vocabulary(pack).items():
         if translate(new, pack) != new:
             err(f"wording: {old!r} becomes {new!r}, which would be changed again")
+    for tree in pack.trees.values():
+        if tree.slot not in TREE_WORDS and translate(tree.name, pack) != tree.name:
+            err(
+                f"wording: tech tree name {tree.name!r} contains a word the pack changes"
+            )
     return errors, warnings
