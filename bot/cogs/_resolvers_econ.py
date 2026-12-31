@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from bot.cogs._order_effects import OrderEffects
 from bot.game import game
+from bot.game.orders import signed
 from bot.cogs._jail import REVIVE_META_PREFIX
 from bot.services.namegen import generate_name
 
@@ -68,7 +70,7 @@ def _compute_shogun_tribute(
         pool += mon
         payers.append(faction)
 
-    tribute = pool * 10 // 100
+    tribute = pool * game().order("lead_trade_mission", "tribute_percent") // 100
     return tribute, payers
 
 
@@ -85,6 +87,7 @@ async def resolve_tax_province(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "tax_province")
     province_updates: list[tuple[str, dict]] = []
     clan_tax_totals: dict[str, int] = {}
     clan_knowledge_gains: dict[str, int] = {}  # from titles with tax_knowledge
@@ -137,11 +140,9 @@ async def resolve_tax_province(
                 clan_knowledge_gains.get(faction, 0) + title_knowledge
             )
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": current_auth + 1}))
-        character["authority"] = current_auth + 1
+        fx.apply(updates, character)
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state, mon_earned=tax_amount)
+        await cog._append_character_log(character, state, **fx.log(mon=tax_amount))
         season_note = (
             f" ({season} harvest bonus: +{season_bonus} Mon.)" if season_bonus else ""
         )
@@ -183,6 +184,7 @@ async def resolve_tax_province(
         )
         k_row["knowledge"] = new_knowledge
 
+    await fx.settle()
     return updates, messages
 
 
@@ -202,6 +204,9 @@ async def resolve_lead_trade_mission(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "lead_trade_mission")
+    partner_mon = fx.value("partner_mon")
+    partner_knowledge = fx.value("partner_knowledge")
     clan_mon_delta: dict[str, int] = {}
     clan_knowledge_delta: dict[str, int] = {}
     clan_gun_delta: dict[str, int] = {}
@@ -301,8 +306,11 @@ async def resolve_lead_trade_mission(
                 target_clan_row
                 and not target_clan_row.get("eliminated")
                 and target_facilitating
+                and (partner_mon or partner_knowledge)
             ):
-                new_target_mon = int(target_clan_row.get("treasury_mon") or 0) + 1
+                new_target_mon = (
+                    int(target_clan_row.get("treasury_mon") or 0) + partner_mon
+                )
                 target_clan_row["treasury_mon"] = new_target_mon
                 await clan_queries.update_clan(
                     cog.bot.db, trade_target, treasury_mon=new_target_mon
@@ -311,7 +319,9 @@ async def resolve_lead_trade_mission(
                     (k for k in state.knowledge if k.get("clan") == trade_target), None
                 )
                 if target_k_row:
-                    new_target_k = int(target_k_row.get("knowledge") or 0) + 1
+                    new_target_k = (
+                        int(target_k_row.get("knowledge") or 0) + partner_knowledge
+                    )
                     target_k_row["knowledge"] = new_target_k
                     await know_queries.update_clan_knowledge(
                         cog.bot.db, trade_target, knowledge=new_target_k
@@ -321,7 +331,7 @@ async def resolve_lead_trade_mission(
                 )
                 await cog._post_to_channel(
                     target_orders_channel,
-                    f"**{trade_target}** received **+1 Mon** and **+1 Knowledge** as a trade partner benefit — **{faction}** conducted a trade mission at your ports.",
+                    f"**{trade_target}** received **{signed(partner_mon)} Mon** and **{signed(partner_knowledge)} Knowledge** as a trade partner benefit — **{faction}** conducted a trade mission at your ports.",
                 )
 
         # Wharf: recruit 1 levy of the province's unit type as a trade bonus.
@@ -392,15 +402,12 @@ async def resolve_lead_trade_mission(
             shortfall = guns_purchased - actual_guns
             msg += f" Could not afford {shortfall} more Gun(s) — insufficient treasury (had {effective_mon} Mon, need {guns_purchased * gun_cost})."
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": max(0, current_auth - 1)}))
-        character["authority"] = max(0, current_auth - 1)
+        fx.apply(updates, character)
         await cog._append_mission_log(character, state)
         await cog._append_character_log(
             character,
             state,
-            mon_earned=mon_earned,
-            knowledge_gained=knowledge_earned,
+            **fx.log(mon=mon_earned, knowledge=knowledge_earned),
         )
         await cog._post_to_channel(orders_channel, msg)
         updates.append((discord_id, _movement_update(character)))
@@ -451,7 +458,7 @@ async def resolve_lead_trade_mission(
             reasons_breakdown=clan_rep_reasons.get(faction, []),
         )
 
-    # Shogun tribute — 10% of eligible trade Mon pooled across non-exempt factions
+    # Shogun tribute — a share of eligible trade Mon pooled across non-exempt factions
     if state.shogun_clan:
         eligible_earned = {
             faction: clan_trade_mon_gross.get(faction, 0)
@@ -484,6 +491,7 @@ async def resolve_lead_trade_mission(
                     f"**Shogunate Trade Tribute:** {tribute} Mon collected from {len(payers)} trading clan(s) ({payer_list}).",
                 )
 
+    await fx.settle()
     return updates, messages
 
 
@@ -493,16 +501,15 @@ async def resolve_research(
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
     """Resolve /econ research."""
-    from bot.cogs.resolvers import _movement_update, _update_rep_notify
+    from bot.cogs.resolvers import _movement_update
     from bot.services.queries import clans as clan_queries
     from bot.services.queries import knowledge as know_queries
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "research")
     clan_knowledge_delta: dict[str, int] = {}
     clan_mon_delta: dict[str, int] = {}
-    clan_rep_delta: dict[str, int] = {}
-    clan_rep_reasons: dict[str, list[tuple[str, int]]] = {}
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -565,8 +572,7 @@ async def resolve_research(
         )
         if mon_earned:
             clan_mon_delta[faction] = clan_mon_delta.get(faction, 0) + mon_earned
-        clan_rep_delta[faction] = clan_rep_delta.get(faction, 0) + 1
-        clan_rep_reasons.setdefault(faction, []).append((f"Research ({name})", 1))
+        fx.apply(updates, character)
 
         msg = f"**{name}** conducted research at **{province_name}**, gaining **{knowledge_earned} Knowledge**"
         if mon_earned:
@@ -579,8 +585,7 @@ async def resolve_research(
         await cog._append_character_log(
             character,
             state,
-            knowledge_gained=knowledge_earned,
-            mon_earned=mon_earned,
+            **fx.log(mon=mon_earned, knowledge=knowledge_earned),
         )
         await cog._post_to_channel(orders_channel, msg)
         updates.append((discord_id, _movement_update(character)))
@@ -608,15 +613,7 @@ async def resolve_research(
     if clan_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, clan_updates)
 
-    for faction, rep_delta in clan_rep_delta.items():
-        await _update_rep_notify(
-            cog,
-            faction,
-            rep_delta,
-            state=state,
-            reasons_breakdown=clan_rep_reasons.get(faction, []),
-        )
-
+    await fx.settle()
     return updates, messages
 
 
@@ -629,7 +626,6 @@ async def resolve_administrate_province(
     from bot.cogs.resolvers import (
         _movement_update,
         _season_for_turn,
-        _update_rep_notify,
     )
     from bot.services.queries import provinces as prov_queries
     from bot.services.queries import clans as clan_queries
@@ -637,11 +633,10 @@ async def resolve_administrate_province(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "administrate_province")
     province_updates: list[tuple[str, dict]] = []
     clan_mon_delta: dict[str, int] = {}
     clan_knowledge_delta: dict[str, int] = {}
-    clan_rep_delta: dict[str, int] = {}
-    clan_rep_reasons: dict[str, list[tuple[str, int]]] = {}
 
     season = _season_for_turn(state.current_turn)
 
@@ -758,9 +753,7 @@ async def resolve_administrate_province(
         cog._tax_consumed_provinces.add(province_name)
         cog._mp_consumed_provinces.add(province_name)
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": current_auth + 1}))
-        character["authority"] = current_auth + 1
+        fx.apply(updates, character, reason=f"Administrate province — piety ({name})")
 
         if state.winter:
             msg = (
@@ -784,12 +777,8 @@ async def resolve_administrate_province(
                 "ranks, drawn by the clan's piety."
             )
 
-        clan_rep_delta[faction] = clan_rep_delta.get(faction, 0) + 1
-        clan_rep_reasons.setdefault(faction, []).append(
-            (f"Administrate province — piety ({name})", 1)
-        )
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state, mon_earned=tax_amount)
+        await cog._append_character_log(character, state, **fx.log(mon=tax_amount))
         await cog._post_to_channel(orders_channel, msg)
         updates.append((discord_id, _movement_update(character)))
 
@@ -819,15 +808,7 @@ async def resolve_administrate_province(
         )
         k_row["knowledge"] = new_knowledge
 
-    for faction, rep_delta in clan_rep_delta.items():
-        await _update_rep_notify(
-            cog,
-            faction,
-            rep_delta,
-            state=state,
-            reasons_breakdown=clan_rep_reasons.get(faction, []),
-        )
-
+    await fx.settle()
     return updates, messages
 
 
@@ -843,6 +824,8 @@ async def resolve_conduct_experiments(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "conduct_experiments")
+    rate = fx.value("mon_per_knowledge")
     clan_mon_delta: dict[str, int] = {}
     clan_knowledge_delta: dict[str, int] = {}
 
@@ -855,10 +838,10 @@ async def resolve_conduct_experiments(
         faction = character.get("faction", "")
         province_name = character.get("location", "")
         mon_spent = int(character.get("order_meta") or 0)
-        knowledge_gained = mon_spent // 3
+        knowledge_gained = mon_spent // rate
         orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
 
-        if mon_spent <= 0 or mon_spent % 3 != 0:
+        if mon_spent <= 0 or mon_spent % rate != 0:
             logger.warning(
                 "resolve_conduct_experiments: %r has invalid order_meta %r, skipping",
                 name,
@@ -872,7 +855,7 @@ async def resolve_conduct_experiments(
         current_clan_mon = int(clan_row.get("treasury_mon") or 0) if clan_row else 0
         effective_mon = current_clan_mon + clan_mon_delta.get(faction, 0)
         if mon_spent > effective_mon:
-            affordable = (effective_mon // 3) * 3
+            affordable = (effective_mon // rate) * rate
             logger.warning(
                 "resolve_conduct_experiments: %r cannot afford %d Mon (has %d), capping at %d",
                 name,
@@ -881,12 +864,12 @@ async def resolve_conduct_experiments(
                 affordable,
             )
             mon_spent = affordable
-            knowledge_gained = mon_spent // 3
+            knowledge_gained = mon_spent // rate
 
         if mon_spent == 0:
             await cog._post_to_channel(
                 orders_channel,
-                f"**{name}** attempted to conduct experiments but the clan treasury cannot cover the minimum cost of 3 Mon (have {effective_mon}).",
+                f"**{name}** attempted to conduct experiments but the clan treasury cannot cover the minimum cost of {rate} Mon (have {effective_mon}).",
             )
             await cog._append_mission_log(character, state)
             updates.append((discord_id, _movement_update(character)))
@@ -898,8 +881,9 @@ async def resolve_conduct_experiments(
         )
 
         await cog._append_mission_log(character, state)
+        fx.apply(updates, character)
         await cog._append_character_log(
-            character, state, knowledge_gained=knowledge_gained
+            character, state, **fx.log(knowledge=knowledge_gained)
         )
         await cog._post_to_channel(
             orders_channel,
@@ -930,6 +914,7 @@ async def resolve_conduct_experiments(
         )
         k_row["knowledge"] = new_knowledge
 
+    await fx.settle()
     return updates, messages
 
 
@@ -944,6 +929,7 @@ async def resolve_recruit_levies(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "recruit_levies")
     province_updates: list[tuple[str, dict]] = []
 
     if state.winter:
@@ -1060,17 +1046,16 @@ async def resolve_recruit_levies(
                 "ranks, drawn by the clan's piety."
             )
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": current_auth + 1}))
-        character["authority"] = current_auth + 1
+        fx.apply(updates, character)
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state)
+        await cog._append_character_log(character, state, **fx.log())
         await cog._post_to_channel(orders_channel, msg)
         updates.append((discord_id, _movement_update(character)))
 
     if province_updates:
         await prov_queries.update_provinces_bulk(cog.bot.db, province_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1171,6 +1156,7 @@ async def resolve_recruit_character(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "recruit_character")
     clan_mon_updates: list[tuple[str, dict]] = []
 
     for character in characters:
@@ -1242,6 +1228,7 @@ async def resolve_recruit_character(
                     "already returned or left the server. No Mon was spent.",
                 )
             else:
+                fx.apply(updates, character)
                 new_mon = int(clan_row.get("treasury_mon") or 0) - recruit_cost
                 clan_row["treasury_mon"] = new_mon
                 clan_mon_updates.append((faction, {"treasury_mon": new_mon}))
@@ -1258,6 +1245,7 @@ async def resolve_recruit_character(
             updates.append((discord_id, _movement_update(character)))
             continue
 
+        fx.apply(updates, character)
         # Deduct recruitment cost (free for Honorable tier)
         new_mon = int(clan_row.get("treasury_mon") or 0) - recruit_cost
         clan_row["treasury_mon"] = new_mon
@@ -1296,6 +1284,7 @@ async def resolve_recruit_character(
     if clan_mon_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, clan_mon_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1327,6 +1316,7 @@ async def resolve_oversee_construction(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "oversee_construction")
     clan_mon_delta: dict[str, int] = {}
     clan_knowledge_delta: dict[str, int] = {}  # Piety 2: +2 knowledge per building
     fortress_fp_delta: dict[str, int] = {}  # net FP changes during this resolution
@@ -1443,9 +1433,7 @@ async def resolve_oversee_construction(
                     clan_knowledge_delta[faction] = (
                         clan_knowledge_delta.get(faction, 0) + piety_knowledge_fp
                     )
-                current_auth = int(character.get("authority") or 0)
-                updates.append((discord_id, {"authority": current_auth + 1}))
-                character["authority"] = current_auth + 1
+                fx.apply(updates, character)
                 piety_note_fp = (
                     f" ({construction_tech}: +{piety_knowledge_fp} Knowledge.)"
                     if piety_knowledge_fp
@@ -1460,7 +1448,9 @@ async def resolve_oversee_construction(
                     cog._get_named_channel("umpire"), _fortress_upgrade_msg
                 )
                 await cog._append_mission_log(character, state)
-                await cog._append_character_log(character, state, buildings_built=1)
+                await cog._append_character_log(
+                    character, state, buildings_built=1, **fx.log()
+                )
                 updates.append((discord_id, _movement_update(character)))
                 continue  # skip normal build path
 
@@ -1681,9 +1671,7 @@ async def resolve_oversee_construction(
                 clan_knowledge_delta.get(faction, 0) + piety_knowledge
             )
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": current_auth + 1}))
-        character["authority"] = current_auth + 1
+        fx.apply(updates, character)
         discount_note = "".join(
             f" ({source}: -{off} Mon.)" for source, off in discounts if off
         )
@@ -1738,7 +1726,7 @@ async def resolve_oversee_construction(
                 reason=f"Built piety building ({building_name})",
             )
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state, buildings_built=1)
+        await cog._append_character_log(character, state, buildings_built=1, **fx.log())
         updates.append((discord_id, _movement_update(character)))
 
     if province_updates:
@@ -1793,6 +1781,7 @@ async def resolve_oversee_construction(
         if fp_clan_updates:
             await clan_queries.update_clans_bulk(cog.bot.db, fp_clan_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1815,6 +1804,7 @@ async def resolve_transfer(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "transfer")
     clan_mon_delta: dict[str, int] = {}
     clan_gun_delta: dict[str, int] = {}
 
@@ -1974,7 +1964,8 @@ async def resolve_transfer(
             )
 
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state)
+        fx.apply(updates, character)
+        await cog._append_character_log(character, state, **fx.log())
         updates.append((discord_id, _movement_update(character)))
 
     # Apply all resource changes in a single batch per clan
@@ -2015,6 +2006,7 @@ async def resolve_transfer(
     if clan_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, clan_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -2029,6 +2021,7 @@ async def resolve_remove_building(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "remove_building")
     province_updates: list[tuple[str, dict]] = []
 
     for character in characters:
@@ -2078,6 +2071,7 @@ async def resolve_remove_building(
 
         province_updates.append((province_name, {slot_with_building: ""}))
         province_row[slot_with_building] = ""
+        fx.apply(updates, character)
 
         await cog._post_to_channel(
             orders_channel,
@@ -2089,6 +2083,7 @@ async def resolve_remove_building(
     if province_updates:
         await prov_queries.update_provinces_bulk(cog.bot.db, province_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -2100,13 +2095,14 @@ async def resolve_facilitate_foreign_trade(
     """Resolve /econ facilitate-foreign-trade.
 
     Character opens clan ports to incoming domestic trade.
-    Cost: -1 authority. Reward: +1 clan reputation.
+    Costs Authority and earns Reputation, as the pack sets.
     The partner-benefit gate for incoming trade is handled in resolve_lead_trade_mission.
     """
-    from bot.cogs.resolvers import _movement_update, _update_rep_notify
+    from bot.cogs.resolvers import _movement_update
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "facilitate_foreign_trade")
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -2118,24 +2114,18 @@ async def resolve_facilitate_foreign_trade(
         province_name = character.get("location", "")
         orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
 
-        current_auth = int(character.get("authority") or 0)
-        new_auth = max(0, current_auth - 1)
-        updates.append((discord_id, {"authority": new_auth}))
-        character["authority"] = new_auth
-
-        await _update_rep_notify(
-            cog,
-            faction,
-            1,
-            state=state,
+        fx.apply(
+            updates,
+            character,
             reason=f"Facilitated foreign trade in {province_name}",
         )
 
         await cog._append_mission_log(character, state)
         await cog._post_to_channel(
             orders_channel,
-            f"**{name}** opened **{province_name}**'s ports to foreign traders (−1 Authority), earning the clan +1 Reputation.",
+            f"**{name}** opened **{province_name}**'s ports to foreign traders ({signed(fx.value('authority'))} Authority), earning the clan {signed(fx.value('reputation'))} Reputation.",
         )
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages

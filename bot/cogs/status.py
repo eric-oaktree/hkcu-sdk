@@ -148,12 +148,20 @@ class StatusCog(OrderBase):
             title = matching_titles[0] if matching_titles else ""
 
             existing = await characters.get_character(self.bot.db, user_id)
+            # Where orders need presence, a new character must start somewhere.
+            start = {}
+            if existing is None and faction and game().require_presence:
+                clan_row = next(
+                    r for r in clan_records if r.get("clan_name") == faction
+                )
+                start["current_location"] = clan_row.get("capital") or ""
             await characters.upsert_character(
                 self.bot.db,
                 user_id,
                 character_name=nickname,
                 faction=faction,
                 title=title,
+                **start,
             )
 
             if existing is not None:

@@ -27,6 +27,13 @@ characters:
   slots_pariah_bonus: 1
   recruit_cost: 3
 
+# What each order gains and costs: see docs/orders.md. Left out = default.
+orders:
+  # true: characters must travel to a province before acting there.
+  # letter: or be within letter_range of it, unlimited or a number of provinces.
+  require_presence: false
+  travel: {range: unlimited}   # or the most provinces per turn, such as 3
+
 reputation_tiers: {honorable: 80, respected: 30, neutral: -20, dishonorable: -61, pariah: -100}
 
 terrain:

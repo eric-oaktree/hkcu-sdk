@@ -102,6 +102,34 @@ obvious ones:
 Battle damage is `round((terrain modifier + river modifier + roll) / 100 × strength)`, so
 a bigger die makes battles bloodier as well as more random.
 
+`orders` is optional. It sets what each order gains and costs, along with its odds and limits:
+
+```yaml
+orders:
+  require_presence: true
+  travel: {authority: 0, mon: -1, range: 3}
+  tax_province: {reputation: -1}
+  infiltrate_province: {capture_chance: 10}
+```
+
+Any order can change `authority`, `reputation`, `knowledge` and `mon`. Anything you leave out
+keeps its default. [orders.md](orders.md) lists every order, setting and default. Restart the bot
+after a change: some command options are fixed at startup.
+
+| Setting | Meaning |
+|---|---|
+| `orders.travel.range` | Most provinces a character can travel in a turn, or `unlimited` (default). Every border counts as one step, mountains included. It limits only the Travel order, so use it with `require_presence`: otherwise other orders still move characters any distance |
+| `orders.require_presence` | `false` (default): an order moves the character to where it takes place. `true`: the character must already be there, by a Travel order on an earlier turn, or the order is refused. `letter`: the character stays put, and can act where they are or send the order by letter to a province within `letter_range` |
+| `orders.letter_range` | With `require_presence: letter`, how many provinces away an order by letter can reach, or `unlimited` (default). Every border counts as one step, mountains included |
+
+With `require_presence`, orders run from the capital need the character at the capital, and
+leading an army needs them where the army is. New players start in their capital. Turning it
+on during a game cancels pending orders from characters who are elsewhere.
+
+Some orders are always given in person, even with `letter`: Lead Army, Assault Management,
+Sally Out, Firearm Drill, Infiltrate Province, Counterspy, Claim Daimyo and Rally Peasants.
+They put the character at the head of an army or in danger where they act.
+
 - `terrain`: `attack`, `defend` and `emoji` for each type.
 - `fortress_levels`: numbered from 1. `attack` and `defend` replace the terrain's in an assault.
 - `province_types`: `regen`, `cap`, `urban`, and `free_elite_at` (levy size that earns a free

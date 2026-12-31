@@ -895,6 +895,15 @@ def _build_dry_run_report(
     all_lines.append("")
     all_lines += _format_execute_section(murder_queue, state.roster)
     all_lines.append("")
+    absent = _drop_absent_orders(state.roster, state.armies, state.province_connections)
+    if absent:
+        all_lines.append("== CANCELLED: NOT WHERE THEY NEED TO BE ==")
+        for char, summary, problem in absent:
+            all_lines.append(
+                f"  • {char.get('character_name', '?')} ({char.get('faction', '?')}): "
+                f"{summary}, but {problem}"
+            )
+        all_lines.append("")
     all_lines += _format_missions_section(state)
     all_lines.append("")
     army_lines, province_changes = _format_army_section(state)
@@ -924,13 +933,31 @@ def _build_dry_run_report(
 
 
 def _movement_update(character: dict) -> dict:
-    """Return the update dict for movement + mission-clear. Call after resolver logic."""
-    return {
+    """Return the update dict for movement + mission-clear. Call after resolver logic.
+
+    An order given by letter leaves the character where they are.
+    """
+    from bot.game import game
+
+    update = {
         "current_location": character.get("location", ""),
         "location": "",
         "mission": "",
         "order_meta": "",
     }
+    if game().by_letter(character.get("mission")):
+        del update["current_location"]
+    return update
+
+
+def _ends_turn_at(character: dict) -> str:
+    """Where a character's order leaves them, before resolution."""
+    from bot.game import game
+
+    here = character.get("current_location") or ""
+    if game().by_letter(character.get("mission")):
+        return here
+    return character.get("location") or here
 
 
 # ---------------------------------------------------------------------------
@@ -1475,6 +1502,29 @@ def _drop_unavailable_orders(roster: list[dict]) -> list[tuple[str, dict]]:
     return updates
 
 
+def _drop_absent_orders(
+    roster: list[dict], armies: list[dict], connections: list[dict]
+) -> list[tuple[dict, str, str]]:
+    """Cancel orders for provinces their characters aren't in, or in range of by
+    letter (packs with ``require_presence``). Order commands refuse these, but a character can be
+    moved after ordering, by an admin for example.
+
+    Mutates ``roster``. Returns (character, order summary, what was wrong).
+    """
+    from bot.cogs._order_base import absence, describe_order, missing_from, order_site
+
+    dropped: list[tuple[dict, str, str]] = []
+    for char in roster:
+        site = order_site(char, armies)
+        mission = char.get("mission") or ""
+        if site is None or not missing_from(char, site, mission, connections):
+            continue
+        summary = describe_order(char["mission"], char.get("location") or "")
+        char.update({"location": "", "mission": "", "order_meta": ""})
+        dropped.append((char, summary, absence(mission, site)))
+    return dropped
+
+
 def _clear_stale_leaders(
     roster: list[dict], armies: list[dict]
 ) -> list[tuple[str, dict]]:
@@ -1482,8 +1532,7 @@ def _clear_stale_leaders(
 
     - move_army characters lead only the army named in their order_meta; any other
       army still pointing at them is cleared (they marched off with a different army).
-    - Everyone else is absent from an army when their mission location (or
-      current_location) differs from the army's location.
+    - Everyone else is absent from an army when they end the turn elsewhere.
     - Dead and captured characters lead nothing, wherever they are.
 
     Mutates ``armies`` in place and returns ``(army_name, {"leader_id": ""})`` updates.
@@ -1497,7 +1546,7 @@ def _clear_stale_leaders(
         moving_army = (
             (char.get("order_meta") or "").strip() if mission == "move_army" else None
         )
-        char_loc = (char.get("location") or char.get("current_location") or "").strip()
+        char_loc = _ends_turn_at(char).strip()
         unavailable = (char.get("status") or "").lower() in ("dead", "captured")
         for army in armies:
             if (army.get("leader_id") or "").strip() != char_id:
@@ -1638,6 +1687,26 @@ class ResolversCog(commands.Cog):
             from bot.services.queries import characters as _char_queries
 
             await _char_queries.update_characters_bulk(self.bot.db, _dropped_orders)
+
+        # 3.56 Nor do characters who aren't where their order takes place.
+        _absent = _drop_absent_orders(
+            state.roster, state.armies, state.province_connections
+        )
+        if _absent:
+            from bot.services.queries import characters as _char_queries
+
+            cleared = {"location": "", "mission": "", "order_meta": ""}
+            await _char_queries.update_characters_bulk(
+                self.bot.db, [(c.get("discord_id", ""), cleared) for c, _, _ in _absent]
+            )
+            for char, summary, problem in _absent:
+                faction = char.get("faction") or ""
+                if faction:
+                    await self._post_to_channel(
+                        self._get_named_channel(f"{faction.lower()}_orders"),
+                        f"**{char.get('character_name', 'Unknown')}** could not carry "
+                        f"out {summary}: they are {problem}.",
+                    )
 
         # 3.6 Clear stale leader_id for characters who won't be with their army this turn.
         _stale_leader_updates = _clear_stale_leaders(state.roster, state.armies)

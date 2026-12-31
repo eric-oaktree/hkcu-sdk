@@ -11,6 +11,8 @@ from bot.game.effects import (
     SEASON_EFFECTS,
     TECH_EFFECTS,
 )
+from bot.game.orders import LETTER
+from bot.game.orders import check as check_orders
 from bot.game.pack import NEUTRAL_CLAN, UNIT_ROLES, GamePack
 from bot.game.vocab import TREE_WORDS, option_name, translate, vocabulary
 
@@ -89,6 +91,22 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     numbers("combat", pack.combat, COMBAT)
     numbers("economy", pack.economy, ECONOMY)
     numbers("characters", pack.characters, CHARACTERS)
+    order_errors = check_orders(pack.orders)
+    for problem in order_errors:
+        err(f"rules.yaml: {problem}")
+    if (
+        not order_errors
+        and pack.order("travel", "range") is not None
+        and not pack.require_presence
+    ):
+        warn(
+            "orders.travel.range limits only the Travel order: without "
+            "require_presence, other orders still move characters any distance"
+        )
+    if "letter_range" in pack.orders and pack.orders.get("require_presence") != LETTER:
+        warn(
+            "orders.letter_range does nothing unless orders.require_presence is letter"
+        )
     if not 1 <= pack.economy.get("building_slots", 0) <= 5:
         err("rules.yaml: economy.building_slots must be 1 to 5")
     if tuple(t for t, _ in pack.reputation_tiers) != TIERS:
