@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import DataTable, { type Column } from "@/components/ui/DataTable";
+import { usePack } from "@/components/ui/Pack";
 
 type Tab = "mission" | "character" | "clan";
 
@@ -68,6 +69,7 @@ export default function LogsClient({
   characterRows: CharacterRow[];
   clanRows: ClanRow[];
 }) {
+  const { t } = usePack();
   const [activeTab, setActiveTab] = useState<Tab>("mission");
 
   // Respect hash on initial load and when navigating via sidebar links
@@ -97,7 +99,7 @@ export default function LogsClient({
                 : "border-transparent text-subtext1 hover:text-text"
             }`}
           >
-            {tab.label}
+            {t(tab.label)}
           </button>
         ))}
       </div>

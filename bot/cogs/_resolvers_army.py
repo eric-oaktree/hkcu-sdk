@@ -55,11 +55,11 @@ async def _create_shogun_aggression_opportunity(
     has acted.
     """
     from bot.services.queries import diplomacy as diplo_queries
-    from bot.cogs.resolvers import _absolute_turn
+    from bot.cogs.resolvers import _absolute_turn, no_rep_cost, opportunity_deadline
 
     shogun_clan = state.shogun_clan
     current_abs_turn = _absolute_turn(state.current_year, state.current_turn)
-    expires_turn = current_abs_turn + 1
+    expires_turn = current_abs_turn + game().diplomacy["war_opportunity_turns"]
 
     await diplo_queries.create_war_opportunity(
         cog.bot.db,
@@ -74,8 +74,8 @@ async def _create_shogun_aggression_opportunity(
     await cog._post_to_channel(
         orders_channel,
         f"The Shogunate (**{shogun_clan}**) has committed aggression against your "
-        "clan. You may declare war on the Shogunate before next turn resolves at "
-        "**no reputation cost**.",
+        "clan. You may declare war on the Shogunate "
+        f"{opportunity_deadline()}{no_rep_cost()}.",
     )
 
 

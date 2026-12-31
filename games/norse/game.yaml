@@ -4,6 +4,7 @@ name: Winter Kings
 setting: 9th-century Scandinavia
 
 calendar:
+  timezone: America/New_York   # for deadlines and the clock in messages
   start_year: 860
   seasons:
     - {name: Thaw, turns: 2, effects: {levy_bonus: 1}}

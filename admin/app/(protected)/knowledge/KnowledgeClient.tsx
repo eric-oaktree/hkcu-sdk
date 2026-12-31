@@ -4,6 +4,7 @@ import CrudClient from "@/components/ui/CrudClient";
 import { type Column } from "@/components/ui/DataTable";
 import { createKnowledge, updateKnowledge, deleteKnowledge } from "@/lib/actions/knowledge";
 import { useToast } from "@/components/ui/Toast";
+import { T } from "@/components/ui/Pack";
 
 type Knowledge = {
   clan: string;
@@ -53,7 +54,7 @@ function KnowledgeForm({ row, trees, onDone }: { row: Knowledge | null; trees: s
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {!row && <div><label className={l}>Clan *</label><input name="clan" className={f} required /></div>}
+      {!row && <div><label className={l}><T>Clan *</T></label><input name="clan" className={f} required /></div>}
       <div className="grid grid-cols-2 gap-3">
         {num("knowledge", "Knowledge", row?.knowledge)}
         {num("techs_unlocked", "Techs Unlocked", row?.techs_unlocked)}

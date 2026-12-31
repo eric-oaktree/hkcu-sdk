@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import keyword
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from bot.game.effects import (
     BUILDING_EFFECTS,
@@ -11,6 +12,7 @@ from bot.game.effects import (
     SEASON_EFFECTS,
     TECH_EFFECTS,
 )
+from bot.game import settings
 from bot.game.orders import LETTER
 from bot.game.orders import check as check_orders
 from bot.game.pack import NEUTRAL_CLAN, UNIT_ROLES, GamePack
@@ -21,6 +23,7 @@ siege_turns elite_support_rate elite_support_cap winter_loss_rate move_range""".
 ECONOMY = """trade_income trade_knowledge gun_cost research_knowledge elite_cost
 elite_cost_supreme siege_weapon_cost fortress_points_per_level building_slots""".split()
 CHARACTERS = "slots slots_supreme slots_pariah_bonus recruit_cost".split()
+REQUIRED = {"combat": COMBAT, "economy": ECONOMY, "characters": CHARACTERS}
 # Tech levels share a dict with these columns of clan_knowledge.
 RESERVED_TREES = {"clan", "knowledge", "techs_unlocked", "tech_levels"}
 MAX_TREES = 125  # Discord: 5 menus of 25 options per message
@@ -65,8 +68,14 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
             value = given.get(key)
             if isinstance(value, bool) or not isinstance(value, int | float):
                 err(f"rules.yaml: {where}.{key} is missing or not a number")
-        for key in sorted(set(given) - set(keys)):
-            err(f"rules.yaml: {where}.{key} is not a setting")
+
+    def optional(section: str, required: list[str] = ()) -> None:
+        values = getattr(pack, section)
+        known = {*required, *settings.SECTIONS[section]}
+        for key in sorted(set(values) - known):
+            err(f"rules.yaml: {section}.{key} is not a setting (see docs/settings.md)")
+        for problem in settings.check(section, values):
+            err(f"rules.yaml: {problem}")
 
     # -- calendar and titles --
     if not pack.seasons:
@@ -80,7 +89,18 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         err("game.yaml: season names must be unique")
     if not any(s.effects.get("consolidate") for s in pack.seasons):
         warn("no season has 'consolidate': conquered provinces never become owned")
-    titles = [pack.leader_title, pack.supreme_title, *(o.name for o in pack.officers)]
+    try:
+        ZoneInfo(pack.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        err(
+            f"game.yaml: calendar.timezone {pack.timezone!r} is not a time zone, "
+            "such as Europe/Oslo"
+        )
+    if pack.has("supreme") and not pack.supreme_title:
+        err("game.yaml: titles.supreme is needed unless systems.supreme is false")
+    titles = [pack.leader_title, *(o.name for o in pack.officers)]
+    if pack.supreme_title:
+        titles.append(pack.supreme_title)
     if len(set(titles)) != len(titles):
         err("game.yaml: titles must all be different")
     for o in pack.officers:
@@ -88,10 +108,33 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         requires(f"game.yaml: title {o.name}", o.requires)
 
     # -- rules --
-    numbers("combat", pack.combat, COMBAT)
-    numbers("economy", pack.economy, ECONOMY)
-    numbers("characters", pack.characters, CHARACTERS)
+    for section, required in REQUIRED.items():
+        numbers(section, getattr(pack, section), required)
+    for section in settings.SECTIONS:
+        optional(section, REQUIRED.get(section, ()))
+    contest, combat = pack.contest, pack.combat
+    if contest["threshold_min"] > contest["threshold_max"]:
+        err("rules.yaml: contest.threshold_min is above threshold_max")
+    if combat["leader_death_min"] > combat["leader_death_max"]:
+        err("rules.yaml: combat.leader_death_min is above leader_death_max")
+    captivity = pack.captivity
+    if captivity["guard_max_cost"] // max(1, captivity["guard_cost"]) > 24:
+        err("rules.yaml: captivity.guard_max_cost allows over 24 steps of guard_cost")
+    for problem in settings.check_systems(pack.systems):
+        err(f"rules.yaml: {problem}")
+    if not pack.has("guns"):
+        for what, names in (
+            ("unit", [u.name for u in pack.units.values() if u.uses_guns]),
+            ("building", pack.buildings_with("guns_per_turn")),
+            ("trade partner", pack.gun_traders()),
+        ):
+            for name in names:
+                err(
+                    f"systems.guns is false, but {what} {name} uses, makes or sells guns"
+                )
     order_errors = check_orders(pack.orders)
+    if not pack.allows("travel") and pack.require_presence:
+        err("rules.yaml: orders.travel can't be false with require_presence")
     for problem in order_errors:
         err(f"rules.yaml: {problem}")
     if (

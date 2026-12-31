@@ -938,10 +938,10 @@ class OrderBase(commands.Cog):
             if p.get("province_owner") == faction and p.get("province_name")
         }
 
-        # Find all provinces within 2 hops of owned provinces using province_connections
+        # Find all provinces in sight of owned provinces using province_connections
         visible = set(owned)
         frontier = set(owned)
-        for _ in range(2):
+        for _ in range(game().combat["vision_range"]):
             next_frontier: set[str] = set()
             for name in frontier:
                 for edge in connections:

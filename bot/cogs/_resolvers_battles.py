@@ -310,13 +310,13 @@ def _sample_firearm_recovery(guns_available: int, rate: float) -> int:
     """Return guns actually recovered from the battlefield via a normal distribution.
 
     Mean = rate * guns_available, where rate is the gun_recovery tech effect.
-    Sigma = 0.3 * guns_available (pool-relative luck, independent of tech).
+    Sigma = combat.gun_recovery_spread * guns_available (pool-relative luck, independent of tech).
     Result is clamped to [0, guns_available] and rounded to the nearest integer.
     """
     if not guns_available:
         return 0
     mean = rate * guns_available
-    sigma = 0.3 * guns_available
+    sigma = game().combat["gun_recovery_spread"] * guns_available
     return max(0, min(guns_available, round(random.gauss(mean, sigma))))
 
 
@@ -428,18 +428,16 @@ def _calculate_army_cs(
     clan_k = _knowledge_of(knowledge, faction)
     rate = pack.combat["elite_support_rate"] + pack.tech(clan_k, "elite_support_rate")
     cap = pack.combat["elite_support_cap"] + pack.tech(clan_k, "elite_support_cap")
-    support = min((basic_units // 3) * rate, elites * cap)
+    groups = basic_units // pack.combat["levies_per_support"]
+    support = min(groups * rate, elites * cap)
 
     clan_row_rep = next((c for c in clans if c.get("clan_name") == faction), None)
     rep_tier = _reputation_tier(int((clan_row_rep or {}).get("reputation_score") or 0))
-    rep_mod = 0
-    if rep_tier in ("honorable", "respected"):
-        rep_mod = elites
-    elif rep_tier in ("dishonorable", "pariah"):
-        rep_mod = -elites
+    rep_mod = elites * pack.reputation.get(f"elite_strength_{rep_tier}", 0)
     if rep_tier == "honorable":
-        # Every levy except the default type fights a quarter better.
-        rep_mod += round((basic_units - counts[pack.default_levy]) * 0.25)
+        # Every levy except the default type.
+        others = basic_units - counts[pack.default_levy]
+        rep_mod += round(others * pack.reputation["levy_strength_honorable"])
 
     units_cs = round(units_cs + support + rep_mod)
 
@@ -670,10 +668,17 @@ def _distribute_side_damage(
 
 
 def _leader_death_chance(pct: float) -> float:
-    """Escalating death probability: 0% below 30%, 10% at 30%, 50% at 100% casualties."""
-    if pct < 0.30:
+    """Chance of a leader's death, rising with the share of their army lost.
+
+    None below combat.leader_risk_from, leader_death_min there, leader_death_max at 100%.
+    """
+    rules = game().combat
+    start, low = rules["leader_risk_from"], rules["leader_death_min"]
+    if pct < start:
         return 0.0
-    return 0.10 + 0.40 * ((pct - 0.30) / 0.70) ** 2
+    if start >= 1:
+        return low
+    return low + (rules["leader_death_max"] - low) * ((pct - start) / (1 - start)) ** 2
 
 
 def _bfs_retreat(
@@ -796,7 +801,7 @@ async def _leader_death_check(
         if original == 0:
             continue
         checked.add(army_name)
-        if casualties / original < 0.30:
+        if casualties / original < game().combat["leader_risk_from"]:
             continue
 
         leader_id = (army.get("leader_id") or "").strip()
@@ -807,8 +812,9 @@ async def _leader_death_check(
         p = _leader_death_chance(pct)
         r = random.random()
 
-        lower = max(p - 0.1, 0.0)
-        in_capture_zone = lower <= r < p + 0.1
+        band = game().combat["leader_capture_band"]
+        lower = max(p - band, 0.0)
+        in_capture_zone = lower <= r < p + band
         dies = r < lower
 
         if not dies and not in_capture_zone:
@@ -821,6 +827,8 @@ async def _leader_death_check(
             continue
 
         if in_capture_zone:
+            if not game().has("captivity"):
+                continue
             # Victorious armies (those that held the field) cannot be captured —
             # the opposing side already fled.  Treat the roll as a pass.
             if not army.get("retreated"):
@@ -911,8 +919,8 @@ async def _apply_capture_reputation(
 ) -> None:
     """Reputation consequences of a province changing control (battle or occupation).
 
-    - −5 to the captor if no ``at_war`` relation exists with the previous controller.
-    - −[Mon seized] to the previous controller when the capture pillaged the
+    - undeclared_capture to the captor if no ``at_war`` relation exists with the previous controller.
+    - pillage_per_money × Mon seized to the previous controller when the capture pillaged the
       tax stockpile (same "Province Pillaged" rule as ``_check_pillage``).
     - Counts the capture toward the captor's pending war-declaration reputation
       tally. A declarer who loses a province is not penalized for it.
@@ -929,7 +937,7 @@ async def _apply_capture_reputation(
         await _update_rep_notify(
             cog,
             winner_clan,
-            -5,
+            game().rep("undeclared_capture"),
             state=state,
             reason=f"Captured {province} without declaration of war",
         )
@@ -938,7 +946,7 @@ async def _apply_capture_reputation(
         await _update_rep_notify(
             cog,
             controller,
-            -mon_seized,
+            mon_seized * game().rep("pillage_per_money"),
             state=state,
             reason=f"Province pillaged (−{mon_seized} Mon seized from {province})",
         )
@@ -1074,7 +1082,8 @@ async def _award_battle_authority(
 ) -> None:
     """Award authority for winning a battle.
 
-    The selected battle leader gets +5; each winning faction's daimyo gets +2.
+    How much the battle leader and each winning faction's daimyo get is in the pack's
+    `authority` settings.
     Characters in affected_leaders (dead/captured this battle) are skipped.
     """
     updates: dict[str, int] = {}
@@ -1084,7 +1093,8 @@ async def _award_battle_authority(
         leader_id = leader.get("discord_id", "")
         if leader_id and leader_id not in affected_leaders:
             updates[leader_id] = (
-                updates.get(leader_id, int(leader.get("authority") or 0)) + 5
+                updates.get(leader_id, int(leader.get("authority") or 0))
+                + game().authority["battle_leader"]
             )
 
     winning_factions = {a.get("clan", "") for a in winning_armies if a.get("clan")}
@@ -1103,7 +1113,9 @@ async def _award_battle_authority(
             did = daimyo.get("discord_id", "")
             if did and did not in affected_leaders:
                 base = int(daimyo.get("authority") or 0)
-                updates[did] = updates.get(did, base) + 2
+                updates[did] = (
+                    updates.get(did, base) + game().authority["battle_faction_leader"]
+                )
 
     for char_id, new_authority in updates.items():
         await char_queries.update_character(db, char_id, authority=new_authority)
@@ -1316,7 +1328,7 @@ async def resolve_battles(cog: "ResolversCog", state: "GameState") -> None:
         )
         if not province_row:
             continue
-        terrain = province_row.get("province_terrain", "Plains")
+        terrain = province_row.get("province_terrain", "")
         umpire = cog._get_named_channel("umpire")
 
         # Active siege path: garrison is inside fortress (not a field army), so
@@ -1727,7 +1739,7 @@ async def _handle_assault(
     The siege timer is NOT decremented regardless of outcome.
     """
     current_controller = province_row.get("controlled_by", "")
-    province_terrain = province_row.get("province_terrain", "Plains")
+    province_terrain = province_row.get("province_terrain", "")
     fortress_level = int(fortress_row.get("fortress_level") or 1)
     terrain_key = "Fortress" if fortress_level == 1 else f"Fortress {fortress_level}"
     levels = game().fortress_levels
@@ -1825,7 +1837,7 @@ async def _handle_assault(
     attacker_routed = (
         bool(besieger_armies)
         and _attacker_original > 0
-        and _attacker_casualties / _attacker_original >= 0.50
+        and _attacker_casualties / _attacker_original >= game().combat["rout_share"]
     )
 
     if garrison_routed:
@@ -1856,11 +1868,12 @@ async def _handle_assault(
         retreat_updates: list[tuple[str, dict]] = []
         npc_armies_to_delete: list[str] = []
         armies_to_delete: list[str] = []
+        rout = game().combat["rout_share"]
         for army in besieger_armies:
             army_name_a = army.get("army_name", "")
             original = army_original_totals.get(army_name_a, 0)
             casualties = army_casualties.get(army_name_a, 0)
-            if original == 0 or (casualties / original) < 0.50:
+            if original == 0 or (casualties / original) < rout:
                 continue
             clan = army.get("clan", "")
             if clan == "NPC":
@@ -1948,9 +1961,9 @@ async def _handle_assault(
     assault_log_line = (
         f"🏯 **Assault at {province}** | Terrain: {terrain_key}\n"
         f"  **{attacker_side_label}** (Attacker) — "
-        f"CS {attacker_cs} | Roll {attacker_roll}/10 | Terrain +{atk_mod} → **{dmg_to_garrison} casualties dealt**\n"
+        f"CS {attacker_cs} | Roll {attacker_roll}/{game().combat['die']} | Terrain +{atk_mod} → **{dmg_to_garrison} casualties dealt**\n"
         f"  **{defender_side_label}** (Defender/Garrison) — "
-        f"CS {garrison_cs} | Roll {garrison_roll}/10 | Terrain +{def_mod} → **{dmg_to_attackers} casualties dealt**"
+        f"CS {garrison_cs} | Roll {garrison_roll}/{game().combat['die']} | Terrain +{def_mod} → **{dmg_to_attackers} casualties dealt**"
     )
     await cog._post_to_channel(umpire_channel, assault_log_line)
     involved_clans_assault = attacker_clans.copy()
@@ -2270,7 +2283,7 @@ async def _bombard_fortress(
             {current_controller},
             {a.get("clan", "") for a in besieger_armies if a.get("clan")},
         ]
-        terrain_c3 = province_row.get("province_terrain", "Plains")
+        terrain_c3 = province_row.get("province_terrain", "")
         await _resolve_open_battle(
             cog,
             province,
@@ -2725,9 +2738,9 @@ async def _resolve_open_battle(
                 battle_log_lines.append(
                     f"⚔️ **Battle at {province}** | Terrain: {terrain}\n"
                     f"  **{side_i_label}** ({'Attacker' if i_is_attacker_log else 'Defender'}) — "
-                    f"CS {side_cs_values[i]} | Roll {rolls[i]}/10 | Terrain +{atk_mod_i_log}{i_river_str} → **{dmg_i_to_j_log} casualties dealt**\n"
+                    f"CS {side_cs_values[i]} | Roll {rolls[i]}/{game().combat['die']} | Terrain +{atk_mod_i_log}{i_river_str} → **{dmg_i_to_j_log} casualties dealt**\n"
                     f"  **{side_j_label}** ({'Defender' if i_is_attacker_log else 'Attacker'}) — "
-                    f"CS {side_cs_values[j]} | Roll {rolls[j]}/10 | Terrain +{atk_mod_j_log}{j_river_str} → **{dmg_j_to_i_log} casualties dealt**"
+                    f"CS {side_cs_values[j]} | Roll {rolls[j]}/{game().combat['die']} | Terrain +{atk_mod_j_log}{j_river_str} → **{dmg_j_to_i_log} casualties dealt**"
                 )
 
     # --- Step 7: Apply casualties proportionally per side ---
@@ -2834,7 +2847,7 @@ async def _resolve_open_battle(
             side_total_casualties / side_total_units if side_total_units > 0 else 0.0
         )
 
-        if side_pct < 0.50:
+        if side_pct < game().combat["rout_share"]:
             sides_retreated[side_idx] = False
             continue  # side holds — no retreats
 
@@ -3358,14 +3371,15 @@ async def _resolve_open_battle(
                         cog, "_mutual_war_declarers", set()
                     )
                     if only_defender_declared:
-                        surprise_penalty = -5
+                        surprise_penalty = game().rep("undeclared_battle")
                         reason = (
                             f"Attacked {defender_clan} without declaration of war "
                             "(they declared war this turn)"
                         )
                     else:
-                        surprise_penalty = {"honorable": -35, "respected": -25}.get(
-                            defender_tier, -15
+                        known = defender_tier in ("honorable", "respected")
+                        surprise_penalty = game().rep(
+                            f"surprise_{defender_tier if known else 'other'}"
                         )
                         reason = (
                             f"Surprise attack on {defender_tier} clan ({defender_clan})"
@@ -3394,7 +3408,7 @@ async def _resolve_open_battle(
             for defender_clan in sides[defender_idx]:
                 if not defender_clan or defender_clan == "NPC":
                     continue
-                # Keyed per battle (province) so each battle costs −5, while a
+                # Keyed per battle (province) so each battle costs its own, while a
                 # re-run of the same battle cannot double-apply.
                 battle_key = (attacker_clan, defender_clan, province)
                 if battle_key in cog._undeclared_war_applied:
@@ -3418,7 +3432,7 @@ async def _resolve_open_battle(
                     await _update_rep_notify(
                         cog,
                         attacker_clan,
-                        -5,
+                        game().rep("undeclared_battle"),
                         state=state,
                         reason=f"Attacked {defender_clan} without declaration of war",
                     )
@@ -3527,7 +3541,7 @@ async def _resolve_open_battle(
                     )
 
     # --- Step 14: Ally reputation bonus ---
-    # Each clan on a side with ≥ 2 different clans earns +1 reputation for fighting alongside allies.
+    # Each clan on a side with ≥ 2 different clans earns reputation for fighting alongside allies.
     for side_armies_list in side_armies:
         side_clans = {a.get("clan") for a in side_armies_list if a.get("clan")}
         if len(side_clans) >= 2:
@@ -3536,7 +3550,7 @@ async def _resolve_open_battle(
                     await _update_rep_notify(
                         cog,
                         clan_name,
-                        1,
+                        game().rep("fight_beside_ally"),
                         state=state,
                         reason="Fought alongside allies in battle",
                     )

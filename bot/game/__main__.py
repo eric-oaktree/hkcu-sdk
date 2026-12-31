@@ -10,6 +10,7 @@ import sys
 
 from bot.game import effects
 from bot.game.orders import orders_markdown
+from bot.game.settings import settings_markdown
 from bot.game.pack import GAMES_DIR, REPO_ROOT, PackError, load_pack, pack_path
 from bot.game.validate import validate
 
@@ -77,13 +78,14 @@ def main() -> None:
         "--apply", action="store_true", help="make the changes instead of listing them"
     )
     sub.add_parser("new", help="start a pack from the example").add_argument("pack")
-    sub.add_parser("docs", help="regenerate docs/effects.md and docs/orders.md")
+    sub.add_parser("docs", help="regenerate docs/effects.md, orders.md and settings.md")
     args = parser.parse_args()
 
     try:
         if args.command == "docs":
             (REPO_ROOT / "docs" / "effects.md").write_text(effects_markdown())
             (REPO_ROOT / "docs" / "orders.md").write_text(orders_markdown())
+            (REPO_ROOT / "docs" / "settings.md").write_text(settings_markdown())
         elif args.command == "new":
             target = pack_path(args.pack)
             if target.exists():

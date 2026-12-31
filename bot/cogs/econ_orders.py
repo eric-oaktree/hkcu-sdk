@@ -1023,8 +1023,9 @@ class EconOrdersCog(OrderBase):
                 return
 
             gs = await game_state.get_game_state(self.bot.db)
-            shogun_clan = (gs.get("shogun_clan") or "") if gs else ""
-            from bot.cogs.resolvers import _reputation_tier
+            from bot.cogs.resolvers import _reputation_tier, _shogun_clan
+
+            shogun_clan = _shogun_clan(gs)
 
             from bot.services.queries import clans as clan_queries
 
@@ -1127,11 +1128,8 @@ class EconOrdersCog(OrderBase):
                     )
                 return message + (f"\n{warning}" if warning else "")
 
-            cost = (
-                0
-                if _reputation_tier(int((clan_rec or {}).get("reputation_score") or 0))
-                == "honorable"
-                else game().characters["recruit_cost"]
+            cost = game().recruit_cost(
+                _reputation_tier(int((clan_rec or {}).get("reputation_score") or 0))
             )
             view = RecruitView(
                 panel_owner.id, dead_players=dead_players, on_choice=_choose

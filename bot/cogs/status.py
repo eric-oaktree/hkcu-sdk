@@ -1371,9 +1371,12 @@ class StatusCog(OrderBase):
         )
         if refusal:
             return refusal
-        step = _jail.GUARD_MON_PER_STEP
-        if mon < 0 or mon > _jail.GUARD_MAX_MON or mon % step:
-            return f"Guards cost multiples of {step} Mon, up to {_jail.GUARD_MAX_MON}."
+        if mon not in _jail.guard_levels():
+            rules = game().captivity
+            return (
+                f"Guards cost multiples of {rules['guard_cost']} Mon, up to "
+                f"{rules['guard_max_cost']}."
+            )
         name = prisoner.get("character_name", prisoner["discord_id"])
         faction = character.get("faction", "")
         paid = int(prisoner.get("escape_guard_paid") or 0)

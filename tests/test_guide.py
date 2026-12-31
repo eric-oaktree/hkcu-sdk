@@ -75,7 +75,8 @@ def test_links_and_tables(name):
 @pytest.mark.parametrize("name", PACKS)
 async def test_guides_name_real_commands(name, tree):
     guides = _guides(name)
-    with use_pack(name):
+    with use_pack(name) as pack:
+        vocab.remove_commands(tree, pack)
         vocab.rename_commands(tree)
         vocab._command_paths.clear()
     real = {c.qualified_name for c in tree.walk_commands()}

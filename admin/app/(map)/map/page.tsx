@@ -25,7 +25,7 @@ export default async function MapPage() {
       id: p.province_name as string,
       owner: (p.province_owner as string) ?? "",
       controller: (p.controlled_by as string) ?? "",
-      terrain: (p.province_terrain as string) ?? "Plains",
+      terrain: (p.province_terrain as string) ?? "",
       fortress: fortressByProvince.get(p.province_name as string) ?? 0,
       position:
         p.map_x == null || p.map_y == null ? null : [Number(p.map_x), Number(p.map_y)],

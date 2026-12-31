@@ -28,6 +28,8 @@ Then edit the files, validating as you go:
 - [docs/game-pack.md](docs/game-pack.md): every file and setting
 - [docs/map-format.md](docs/map-format.md): the map
 - [docs/effects.md](docs/effects.md): what techs, buildings, titles and seasons can do
+- [docs/settings.md](docs/settings.md): every rule number and on/off switch, with its default
+- [docs/orders.md](docs/orders.md): what each order gains and costs
 - [docs/limits.md](docs/limits.md): what a pack can't change yet
 
 ## Run it

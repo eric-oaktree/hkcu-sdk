@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logout } from "@/lib/actions/auth";
+import { usePack } from "@/components/ui/Pack";
+
+// Pages that only matter with a system of the pack turned on.
+const PAGE_SYSTEMS: Record<string, string> = { "/rally-peasants": "rebellion" };
 
 const navGroups = [
   {
@@ -67,6 +71,7 @@ export default function Sidebar({
   isSuperAdmin: boolean;
 }) {
   const pathname = usePathname();
+  const { t, has } = usePack();
 
   return (
     <aside className="w-56 bg-mantle border-r border-surface0 flex flex-col h-screen sticky top-0 overflow-y-auto">
@@ -81,7 +86,7 @@ export default function Sidebar({
             <p className="px-2 mb-1 text-overlay0 text-xs font-medium uppercase tracking-wider">
               {group.label}
             </p>
-            {group.items.map((item) => {
+            {group.items.filter((i) => !PAGE_SYSTEMS[i.href] || has(PAGE_SYSTEMS[i.href])).map((item) => {
               const active = pathname === item.href || pathname.startsWith(item.href.split("#")[0] + "/");
               return (
                 <Link
@@ -93,7 +98,7 @@ export default function Sidebar({
                       : "text-subtext1 hover:text-text hover:bg-surface0/50"
                   }`}
                 >
-                  {item.label}
+                  {t(item.label)}
                 </Link>
               );
             })}

@@ -10,6 +10,8 @@ orders:
   travel: {mon: -1, range: 3}
 ```
 
+`false` removes an order from the game, command included: `slander_opponent: false`. [Systems](settings.md) remove several at once.
+
 Every order takes these four. They apply when the order succeeds:
 
 | Setting | Meaning |

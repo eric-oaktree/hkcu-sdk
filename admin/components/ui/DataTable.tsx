@@ -1,5 +1,6 @@
 "use client";
 import { useState, useMemo } from "react";
+import { usePack } from "./Pack";
 
 export type Column<T> = {
   key: keyof T | string;
@@ -21,6 +22,7 @@ export default function DataTable<T extends Record<string, unknown>>({
   actions?: (row: T) => React.ReactNode;
   emptyMessage?: string;
 }) {
+  const { t } = usePack();
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -80,7 +82,7 @@ export default function DataTable<T extends Record<string, unknown>>({
                     col.sortable ? "cursor-pointer hover:text-text" : ""
                   }`}
                 >
-                  {col.label}
+                  {t(col.label)}
                   {sortKey === String(col.key) && (
                     <span className="ml-1">{sortDir === "asc" ? "↑" : "↓"}</span>
                   )}
@@ -100,7 +102,7 @@ export default function DataTable<T extends Record<string, unknown>>({
                   colSpan={columns.length + (actions ? 1 : 0)}
                   className="px-4 py-8 text-center text-subtext0"
                 >
-                  {emptyMessage}
+                  {t(emptyMessage)}
                 </td>
               </tr>
             ) : (

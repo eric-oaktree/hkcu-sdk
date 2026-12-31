@@ -97,7 +97,7 @@ def test_pack_overrides_one_setting_and_keeps_the_rest():
     [
         ({"tax_provinces": {"authority": 1}}, "tax_provinces is not an order"),
         ({"tax_province": {"honour": 1}}, "tax_province.honour is not a setting"),
-        ({"tax_province": 2}, "must list settings"),
+        ({"tax_province": 2}, "must be false or list settings"),
         ({"tax_province": {"authority": 1.5}}, "whole number"),
         ({"tax_province": {"authority": True}}, "whole number"),
         ({"tax_province": {"authority": "unlimited"}}, "whole number"),

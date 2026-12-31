@@ -177,9 +177,9 @@ On success, the target's status is set to `"captured"`. They keep their Title, F
 ---
 
 ### `/hold execute`
-**Jarl only. Free action.** Opens an execution panel. It lists the executions you have queued this turn and every valid target, with prisoners you hold first (🔒). Pick a target, set **Secret**, and press **Queue execution**. Executions resolve at end-of-turn. Picking a target you have already queued (⏳) offers **Update order** (to change the Secret setting) and **Cancel queued execution**. Valid targets are any member of your own hold (wherever they are), any foreign character at your capital, and any prisoner your hold has. As with capture, the odds shown are a minimum because the target's Authority is hidden.
+**Jarl only. Free action.** Opens an execution panel. It lists the executions you have queued this turn and every valid target, with prisoners you hold first (🔒). Pick a target, set **Secret**, and press **Queue execution**. Executions resolve at end-of-turn. Picking a target you have already queued (⏳) offers **Update order** (to change the Secret setting) and **Cancel queued execution**. Valid targets are any member of your own hold (wherever they are), any prisoner your hold has and any foreign character at your capital. The odds shown are a minimum because the target's Authority is hidden.
 
-> **Reputation warning:** A public successful execution costs your hold −10 Reputation. A failed execution (public or secret) also costs −10 Reputation. A secret success is silent — no reputation penalty. Make sure the kill is worth it before committing.
+> **Reputation warning:** A public execution gives your hold −10 Reputation, and a failed one (public or secret) −10. A secret success is silent and changes nothing. Make sure the kill is worth it before committing.
 
 **On failure:** Your hold's orders channel is notified (even if the order was secret). If the order was not secret, the target's orders channel is also notified. A notice is also posted to the **target's colocation channel** (if one exists), visible to anyone sharing that province. The **target is moved to their hold capital**.
 
@@ -190,18 +190,18 @@ On success, the target's status is set to `"captured"`. They keep their Title, F
 
 - **Release** frees them immediately, and cancels any execution you had queued for them.
 - **Transfer…** hands them to another hold immediately. The receiving hold doesn't need to accept. The prisoner moves to the new captor's capital, keeps the same jail thread, and the thread's members switch to the new captors. Any execution you had queued for them is cancelled. You can't transfer a prisoner to their own hold; release them instead.
-- **Guard…** posts guards on them: every **2 Silver per turn cuts their escape chance by 5%** (up to 40 Silver, −100%). Setting or raising a guard pays this turn's cost straight away; lowering it gives no refund. Each resolve charges the next turn automatically. If your hold can't afford every guard, guards are lowered to what it can pay for and you are told. Guards end when the prisoner leaves your hands.
+- **Guard…** posts guards on them: every **2 Silver per turn cuts their escape chance by 5%** (up to 40 Silver). Setting or raising a guard pays this turn's cost straight away; lowering it gives no refund. Each resolve charges the next turn automatically. If your hold can't afford every guard, guards are lowered to what it can pay for and you are told. Guards end when the prisoner leaves your hands.
 - **Execute…** opens the execution panel with that prisoner selected.
 - **Open jail thread** links straight to their thread.
 
-**Members other than the Jarl** can instead **betray their hold** by secretly helping one of its prisoners escape (**Assist escape**). It is a free action and stays on, turn after turn, until you stop it or the prisoner leaves your hold's hands. Your Jarl isn't told: only you see the 🤝 marker. Your help adds **Authority × 0.4%** to their escape chance (+20% at 50 Authority). All assists together add at most **+20%**, which can take the chance to 100%. The risk: if they escape, each helper has a **(100 − Authority)% chance of being exposed** in your hold's orders channel (100% at 0 Authority, 50% at 50, none at 100+). A failed escape never exposes anyone.
+**Members other than the Jarl** can instead **betray their hold** by secretly helping one of its prisoners escape (**Assist escape**). It is a free action and stays on, turn after turn, until you stop it or the prisoner leaves your hold's hands. Your Jarl isn't told: only you see the 🤝 marker. Your help raises their escape chance, more the more Authority you have, up to **+20%** at 50 Authority. All assists together add at most **+20%**. The risk: if they escape, each helper has a **(100 − Authority)% chance of being exposed** in your hold's orders channel. A failed escape never exposes anyone.
 
 If you are a prisoner yourself, this shows your captive's view instead (see `/player escape`).
 
 ---
 
 ### `/player escape`
-**Prisoners only.** Shows who holds you, where you are held, a link to your jail thread, and your escape chance. For every resolve you spend captured, your chance rises by **5%, plus 1% for every 10 Authority you have**, up to **80%**. For example, at 200 Authority you gain 25% per resolve and reach the cap after 4 resolves. Members of your captors' hold secretly helping you add up to **+20%**, and a hold member with a pending `/social infiltrate-province` order on the province where you're held adds **25% + 2% per point of their Authority, up to +75%** at 25 Authority (so 100% is possible). Only the best infiltrator counts. Your captors' guards subtract **5% per 2 Silver** they pay each turn (down to 0%). If you escape with a hold member's help this way, they come home with you and their infiltration ends. The panel shows each part. You get **one attempt per game year**, and a failed attempt uses it up. The attempt resolves immediately. If you escape, you go to your hold capital, unless your captors control it; then you go to the nearest province they don't control. Your captors and your hold are told, and the escape is announced in `#world-declarations`. `/player status` shows the same view while you are captured.
+**Prisoners only.** Shows who holds you, where you are held, a link to your jail thread, and your escape chance. For every resolve you spend captured, your chance rises by **5%, plus 1% for every 10 Authority you have**, up to **80%**. Members of your captors' hold secretly helping you add up to **+20%**, and a hold member with a pending `/social infiltrate-province` order on the province where you're held adds **25% + 2% per point of their Authority, up to +75%**. Only the best infiltrator counts. Your captors' guards subtract **5% per 2 Silver** they pay each turn (down to 0%). If you escape with a hold member's help this way, they come home with you and their infiltration ends. The panel shows each part. You get **one attempt per game year**, and a failed attempt uses it up. The attempt resolves immediately. If you escape, you go to your hold capital, unless your captors control it; then you go to the nearest province they don't control. Your captors and your hold are told, and the escape is announced in `#world-declarations`. `/player status` shows the same view while you are captured.
 
 ---
 
@@ -213,7 +213,7 @@ If you are a prisoner yourself, this shows your captive's view instead (see `/pl
 - **Revoke title** takes a title away and leaves it vacant.
 - **Abdicate** hands the Jarl title to another player in your hold.
 
-NPC retainers can hold titles. Prisoners keep their titles but can't be granted new ones. Your hold's orders channel is told of every change, and Discord title roles are updated automatically.
+NPC retainers can hold titles. Prisoners keep their titles but can't be granted new ones.  Your hold's orders channel is told of every change, and Discord title roles are updated automatically.
 
 ---
 
@@ -230,33 +230,33 @@ NPC retainers can hold titles. Prisoners keep their titles but can't be granted 
 ### `/diplo declare-war [target_hold]`
 **Jarl only. Free action.** Queue a war declaration against another hold. Takes effect at turn resolution.
 
-**Reputation penalty is proportional to actual fighting.** Declaring war on an Honorable or Respected target sets a per-instance rate (−10 or −5) but you are only charged for battle/capture instances that occur **between you and that specific target the same turn**. Declare war and don't fight that turn — no penalty. Win or lose three battles against them that turn — −30 or −15. Combat against other holds doesn't count, and the penalty is applied once, after battles resolve.
+**The Reputation penalty depends on actual fighting.** Declaring war on an Honorable or Respected target sets a rate (−10 or −5) for each battle or capture **between you and that specific target the same turn**. Declare war and don't fight that turn — no penalty. Combat against other holds doesn't count, and the penalty is applied once, after battles resolve.
 
-**Third parties get an opt-in choice, not a forced cascade.** Nobody is automatically dragged into your war. Instead, your **direct (1st-order) allies**, the defender's **direct allies**, and the defender's **defensive pact partners** each get a one-turn **war opportunity**: they may declare war on the opposing principal before next turn resolves at **no reputation cost** (and with immediate freedom to move against them). Their orders channel is notified when this opportunity opens. If they let it lapse, their alliance/pact with their bonded hold is automatically broken — at **double** the normal reputation penalty (−20 if 6+ turns old). This does not chain past 1st order, and a hold allied to both sides can freely pick one without extra penalty.
+**Third parties get an opt-in choice, not a forced cascade.** Nobody is automatically dragged into your war. Instead, your **direct (1st-order) allies**, the defender's **direct allies**, and the defender's **defensive pact partners** each get a **war opportunity**: they may declare war on the opposing principal before next turn resolves, at **no reputation cost** and with immediate freedom to move against them. Their orders channel is notified when this opportunity opens. If they let it lapse, their alliance/pact with their bonded hold is automatically broken (−20 Reputation if 6+ turns old). This does not chain past 1st order, and a hold allied to both sides can freely pick one without extra penalty.
 
 ---
 
 ### `/diplo propose-alliance [target_hold]`
 **Jarl only. Free action.** Propose a formal alliance. **Both holds must submit this command targeting each other in the same turn** for the alliance to form. A one-sided proposal does nothing. Once formed, the two holds are mutual allies: their armies may share provinces, and fight on the same side, with no battle, no pillage, and no penalty.
 
-To break an alliance, use `/diplo break-alliance [target_hold]`. This is unilateral — only one hold needs to submit. Breaking an alliance that has stood for a full year (6 turns) costs your hold −10 Reputation.
+To break an alliance, use `/diplo break-alliance [target_hold]`. This is unilateral — only one hold needs to submit. Breaking an alliance that has stood for a full year (6 turns) means −10 Reputation for your hold.
 
 ---
 
 ### `/diplo break-alliance [target_hold]`
-**Jarl only. Free action.** Unilaterally break an existing alliance. Only one hold needs to submit. It takes effect at the next resolution. If the alliance has stood for a full year (6 turns), your hold loses −10 Reputation. Set `downgrade: True` to turn it into a defensive pact instead (−5 Reputation for an alliance that old).
+**Jarl only. Free action.** Unilaterally break an existing alliance. Only one hold needs to submit. It takes effect at the next resolution. If the alliance has stood for a full year (6 turns), your hold gets −10 Reputation. Set `downgrade: True` to turn it into a defensive pact instead (−5 Reputation for an alliance that old).
 
 ---
 
 ### `/diplo declare-peace [target_hold]`
-**Jarl only. Free action.** Propose an end to an active war. **Both holds must submit this command targeting each other in the same turn** for peace to take effect. One-sided proposals do nothing. On success, the `at_war` state is removed and each hold gains **+5 Reputation (Peace of Honour)** — **provided the war lasted at least 4 turns and saw at least 2 battles** between the two holds. Wars that fall short of either threshold grant no Reputation bonus.
+**Jarl only. Free action.** Propose an end to an active war. **Both holds must submit this command targeting each other in the same turn** for peace to take effect. One-sided proposals do nothing. On success, the `at_war` state is removed and each hold gets **+5 Reputation (Peace of Honour)** — **provided the war lasted at least 4 turns and saw at least 2 battles** between the two holds. Wars that fall short of either grant no Reputation bonus.
 
-> **Defender's Honour:** If one hold clearly initiated the war (they declared war first) and the other did not, the non-initiating side receives an additional **+5 Reputation** on top of the Peace of Honour bonus. Playing defensively pays off. Subject to the same 4-turn / 2-battle minimum.
+> **Defender's Honour:** If one hold clearly initiated the war (they declared war first) and the other did not, the non-initiating side gets an additional **+5 Reputation** on top of the Peace of Honour bonus. The same minimums apply.
 
 ---
 
 ### `/diplo propose-defensive-pact [target_hold]`
-**Jarl only. Free action.** Propose a defensive pact. **Both holds must submit this command targeting each other in the same turn** for the pact to form. Pact partners share provinces and fight on the same side, as allies do. When a hold is declared war upon, its pact partner gets a one-turn **war opportunity** to join in on the defender's side. If it lets that lapse, the pact is broken.
+**Jarl only. Free action.** Propose a defensive pact. **Both holds must submit this command targeting each other in the same turn** for the pact to form. Pact partners share provinces and fight on the same side, as allies do. When a hold is declared war upon, its pact partner gets a **war opportunity** to join in on the defender's side. If it lets that lapse, the pact is broken.
 
 ---
 
@@ -303,8 +303,8 @@ Command one of your hold's armies to move up to 1 province, or further through f
 
 > **You can move into any province.** The consequences depend on your relationship with its controller at resolution:
 > - **Allied:** No battle, no pillage, no penalty.
-> - **Not allied, no opposing army present:** No battle. You pillage the tax stockpile and take control of the province. If you haven't declared war on the controller, you also lose −5 Reputation.
-> - **Not allied, opposing army present:** Battle. If you haven't declared war, you lose −5 Reputation per battle, and −5 more if you capture the province.
+> - **Not allied, no opposing army present:** No battle. You pillage the tax stockpile and take control of the province. If you haven't declared war on the controller, you also get −5 Reputation.
+> - **Not allied, opposing army present:** Battle. If you haven't declared war, you get −5 Reputation per battle, and −5 more if you capture the province.
 
 > **Range:** Your army may move **1 province** through any territory. Tech adds to that: Seafaring 1 (+1). Every province past the usual range must be controlled by your hold, a mutual ally or a defensive-pact partner.
 
@@ -380,7 +380,7 @@ Some armies can't be bribed, such as those of the hold that controls a Ringfort 
 ### Social Orders (`/social`)
 
 #### `/social move [province] [target_player]`
-Move your character to any province. Be cautious: moving into a province controlled by an enemy hold risks capture or death.
+Move your character to any province. Be cautious: moving into a province controlled by an enemy hold is risky.
 
 **Follow a player:** Instead of naming a province, you can name a **`target_player`** character. You move to where that character was at the start of the turn, not to where they go this turn.
 
@@ -455,7 +455,7 @@ Send your character on a spy mission into any province. At resolution:
 
 1. The target province's **Tax Stockpile** and **Manpower Stockpile** each drop by 1 (floored at 0). Multiple hold members infiltrating the same province stack. **Set `sabotage: False` to skip the stockpile drain entirely** — this stealth mode still delivers the intel report but leaves no material trace.
 2. A full **province intelligence report** is posted to your hold's orders channel: terrain, resource, province type, buildings, stockpile levels, and the composition of any armies present.
-3. A **risk roll** determines your fate. Base odds are 3% capture + 3% kill. The highest Authority among the leaders of armies in the province is added to both.
+3. A **risk roll** determines your fate. Base odds are 3% capture + 3% kill. The highest Authority among the leaders of armies in the province is added.
    - **Captured:** Status set to `"captured"` (the order's costs still apply). A brief public notice is posted to `#world-declarations` (province not revealed). Your orders channel and the province controller's orders channel each receive a detailed notification.
    - **Killed:** Removed from the roster, title/hold/Discord roles stripped. Announced in the graveyard.
    - **Escaped:** No further consequence beyond the costs below.
@@ -478,9 +478,9 @@ Set your character to watch for enemy spies infiltrating your controlled territo
 
 Your character catches **one** enemy character running `infiltrate-province` whose target province is currently **Controlled by** your hold. The caught spy has their status set to `"captured"`; the catch is announced in your faction orders channel only.
 
-If multiple enemy spies are eligible, one is selected at random. If no eligible spies are present, the mission completes with no capture. Multiple hold members may run Counterspy simultaneously — each catches one spy independently (so two counterspies can catch two spies).
+If multiple enemy spies are eligible, one is selected at random. If no eligible spies are present, the mission completes with no catch. Multiple hold members may run Counterspy simultaneously — each catches one spy independently (so two counterspies can catch two spies).
 
-> **No capture is announced in `#world-declarations`.** Only your faction orders channel receives the notification.
+> **No catch is announced in `#world-declarations`.** Only your faction orders channel receives the notification.
 
 > **Movement:** Your character moves to your hold's capital.
 
@@ -505,8 +505,8 @@ Your character does not move.
 **Outlaw only. Once per game.** Agitate the people where you stand, to found a new hold. Enter the new hold's name in the `hold_name` field.
 
 - Your **Authority must exceed the controlling Jarl's**.
-- The controlling hold must be Neutral, Dishonorable or Pariah, or the province uncontrolled.
-- It takes 1 to 3 successful turns in the same province, depending on that hold's Reputation. The bot tells you how far along you are. The hold is warned each time, and can catch you with Counterspy.
+- The controlling hold must be **Neutral**, **Dishonorable** or **Pariah**, or the province uncontrolled.
+- It can take several successful turns in the same province, depending on that hold's Reputation. The bot tells you how far along you are. The hold is warned each time, and can catch you with Counterspy.
 - It never works in a province with a Mead Hall.
 
 On success you become Jarl of a new hold that owns the province, with a rebel army, and are at war with the hold that controlled it. Your army must still win control. Discord roles and channels are set up automatically. The [Rules Guide](/) has the full rules.
@@ -518,7 +518,7 @@ If the Authority check fails, you lose the turn but nothing else. `/social promo
 ---
 
 #### `/social claim-jarl`
-Attempt to seize the Jarl position within your hold. Only works if you are not already the Jarl. The loser faces a three-way outcome: flee (lose their title and hold affiliation), **capture** (imprisoned, faction and Authority retained, title lost), or death — depending on a d20 roll against a flee threshold. See the Rules Guide for full succession mechanics.
+Attempt to seize the Jarl position within your hold. Only works if you are not already the Jarl. The loser may flee (losing their title and hold affiliation), be **captured** (imprisoned, faction and Authority retained, title lost) or die — depending on a d20 roll against a flee threshold. See the Rules Guide for full succession mechanics.
 
 > **Movement:** Your character operates from your own hold's capital.
 
@@ -557,7 +557,7 @@ Use the optional **attach** field to add the new units to an existing army in th
 
 ---
 
-#### `/econ lead-trade-mission [province] [trade_target] [guns (optional)]`
+#### `/econ lead-trade-mission [province] [trade_target]`
 Conduct a trade mission from a coastal province your hold owns and controls. Pick a **trade target** from autocomplete: a trade partner off the map, or another player's hold.
 
 **Base yield:** 2 Silver and 1 Knowledge, plus bonuses from the province's buildings and the trade partner.
@@ -568,8 +568,6 @@ Conduct a trade mission from a coastal province your hold owns and controls. Pic
 | Miklagard | +3 | — | −2 |
 
 **Trading with a hold:** Your own yield is unchanged. The target hold receives **+1 Silver and +1 Knowledge**, but only if it has a character running `/econ facilitate-foreign-trade` the same turn, so arrange it with them first. The target hold must own a coastal province and must not be at war with you, and your hold can trade with each hold once per turn.
-
-Leave the `guns` field alone: nobody sells guns in this game.
 
 > **High Seat tribute:** If another hold has the High Seat, it receives a bonus worth 10% of the Silver that holds earn from trade. This is new Silver and isn't taken from your earnings.
 
@@ -734,7 +732,7 @@ Every hold has a **Reputation Score** from −100 to +100. It changes with your 
 | **Dishonorable** | −61 to −21 |
 | **Pariah** | −100 to −62 |
 
-Your tier affects how well your Huscarls fight, what you may recruit and how easily Outlaw can rebel against you. A hold at peace gains +1 per turn. See [Reputation](/#section-11-reputation) in the Rules Guide for every effect and every change.
+Your tier affects how well your Huscarls fight, what you may recruit and how easily Outlaw can rebel against you. A hold at peace gets +1 per turn. See [Reputation](/#section-11-reputation) in the Rules Guide for every effect and every change.
 
 ---
 
@@ -760,7 +758,7 @@ Your tier affects how well your Huscarls fight, what you may recruit and how eas
 
 **Tax before it overflows.** Tax and Manpower Stockpiles are capped. If you don't collect them before the cap is hit, the excess is lost permanently. Watch your regen rates and don't let provinces sit untaxed for multiple turns.
 
-**A Mead Hall pays for itself.** It gives Silver every turn equal to half the provinces you own (rounded down), with no order needed. It also protects the province from bribes and Rally Peasants. Building one moves your capital there.
+**A Mead Hall pays for itself.** Every turn it gives 1 Silver for every 2 provinces you own, with no order needed. It also protects the province from bribes and Rally Peasants. Building one moves your capital there.
 
 **Administrate Province saves orders.** One character does the work of two. Once your hold has Runes 2, use it on your richest provinces.
 
@@ -772,19 +770,19 @@ Your tier affects how well your Huscarls fight, what you may recruit and how eas
 
 **Promote Hold builds Reputation directly.** It requires no special buildings, no tech, and no combat — just +3 Reputation per use, announced publicly. If your hold is below Honorable and wants to climb, use it regularly.
 
-**Executing characters is expensive reputationally.** A public successful execution costs −10 Reputation, and any failed attempt also costs −10. Holds that routinely attempt executions will slide toward Pariah status quickly. Make sure the elimination of a target is worth more than the diplomatic cost.
+**Executing characters is expensive reputationally.** A public execution means −10 Reputation, and a failed attempt −10. Holds that routinely attempt executions will slide toward Pariah status quickly. Make sure the elimination of a target is worth more than the diplomatic cost.
 
-**Watch who you ally with.** If your ally falls to Dishonorable, you take −1 Reputation per turn just for being allied. Pariah allies cost −2 per turn. A long-standing friendship can become a liability.
+**Watch who you ally with.** An ally who falls to Dishonorable means −1 Reputation per turn just for being allied, and a Pariah one −2. A long-standing friendship can become a liability.
 
 **Declare war carefully.** It costs Reputation to fight an Honorable or Respected hold on the turn you declare war, and more to surprise any hold but a Pariah one. Declaring a turn before you attack avoids both.
 
-**Staying at peace compounds.** On top of +1 per turn, every 6 turns in a row without a war gives an extra +3.
+**Staying at peace compounds.** Every 6 turns in a row without a war gives an extra +3.
 
-**Long alliances pay, but only between neighbours.** Once an alliance has stood for a full year (6 turns) and the two holds share a border, each earns +1 Reputation per turn from it, plus a one-time +5. From then on, breaking it costs −10.
+**Long alliances pay, but only between neighbours.** Once an alliance has stood for a full year (6 turns) and the two holds share a border, each gets +1 Reputation per turn from it, plus a one-time +5. From then on, breaking it means −10.
 
-**The High Seat generates passive reputation.** Holding the High Seat earns +1 Reputation per turn, stacking with the peace passive and any alliance bonuses.
+**The High Seat generates passive reputation.** Holding it gives +1 Reputation per turn, on top of peace and alliance bonuses.
 
-**Defend to prosper.** When peace is declared after a war of at least 4 turns and 2 battles, both sides receive +5 Reputation. If you didn't start the war, you also receive the Defender's Honour bonus (+5 additional) — a total of +10 for the non-initiating side. Fighting back a determined aggressor and then making peace is one of the most reliable ways to gain Reputation quickly.
+**Defend to prosper.** When peace is declared after a war of at least 4 turns and 2 battles, both sides get +5 Reputation. If you didn't start the war, you also get +5 for Defender's Honour. Fighting back a determined aggressor and then making peace is one of the most reliable ways to gain Reputation quickly.
 
 ---
 
@@ -814,19 +812,19 @@ Your tier affects how well your Huscarls fight, what you may recruit and how eas
 
 **Counterspy catches one spy at a time.** If you suspect multiple enemies are infiltrating your province, multiple hold members can each run `/social counterspy` independently. Each catches one spy. They don't share the catch — run as many as you expect threats.
 
-**Breaking an old alliance is costly.** Ending one that has stood for a full year (6 turns) costs −10 Reputation.
+**Breaking an old alliance is costly.** Ending one that has stood for a full year (6 turns) means −10 Reputation.
 
 **A declared war costs nothing until someone fights.** The Reputation penalty for war on an Honorable or Respected hold is charged for each battle or capture against that hold on the turn you declare, and not at all if you don't fight that turn.
 
-**Watch your orders channel after an ally goes to war.** If your ally or pact partner declares (or is declared upon), you may get a one-turn "war opportunity" — the right to join them for free, reputation-wise. Act on it before the next resolution or your bond with them auto-breaks at double the usual penalty. Nobody gets pulled into a war without this notice and a turn to respond.
+**Watch your orders channel after an ally goes to war.** If your ally or pact partner declares (or is declared upon), you may get a "war opportunity" — the right to join them for free, reputation-wise. Use it before next turn resolves, or your bond with them breaks (−20 Reputation if it is a year old). Nobody gets pulled into a war without this notice and a turn to respond.
 
 ---
 
 ### Authority and Power
 
-**Authority is secret but influential.** You don't know your rivals' exact scores, but Authority decides executions, captures, spying, power struggles and High Seat claims. Promote Self (+10) is announced publicly.
+**Authority is secret but influential.** You don't know your rivals' exact scores, but Authority decides executions, captures, High Seat claims, spying and power struggles. Promote Self (+10) is announced publicly.
 
-**A Jarl leading an army is harder to execute.** The −3 modifier on the execution threshold for a target leading an army means that if you want to protect a key character, keeping them in command of an army is a passive defense against assassination.
+**A Jarl leading an army is harder to execute.** The execution threshold drops by 3 for a target leading an army, so keeping a key character in command of one is a passive defense against assassination.
 
 **Outlaw need Authority before rallying.** `/social rally-peasants` requires more Authority than the controlling Jarl has. Spend some turns on `/social promote-self` first.
 
@@ -850,7 +848,7 @@ Use `/hold holdings` to see which provinces you own.
 
 **Resolution order is fixed and public.** See Section 7. Knowing the sequence helps you time captures, moves and attacks.
 
-**Losing Reputation to pillage scales with the loot.** When a non-allied army seizes a province's taxes, the hold that controlled it loses Reputation equal to the Silver taken. Protect rich provinces, and don't leave large stockpiles in exposed ones.
+**Losing Reputation to pillage scales with the loot.** When a non-allied army seizes a province's taxes, the hold that controlled it gets −1 Reputation for each Silver taken. Protect rich provinces, and don't leave large stockpiles in exposed ones.
 
 ---
 
@@ -890,7 +888,7 @@ Use `/hold holdings` to see which provinces you own.
 
 | Command | Description |
 |---|---|
-| `/hold execute` | Panel: queue, update or cancel executions of own hold members, foreigners at your capital, or your prisoners (resolves end-of-turn) |
+| `/hold execute` | Panel: queue, update or cancel executions of own hold members, your prisoners or foreigners at your capital (resolves end-of-turn) |
 | `/hold capture` | Panel: immediately attempt to imprison own hold members (anywhere) or foreigners at your capital |
 | `/hold titles` | See who holds your hold's titles; the Jarl can grant, revoke or abdicate |
 | `/hold invite` | Invite players at your capital (Outlaw or members of other holds) to join; invitations last until the next resolve |
@@ -955,13 +953,12 @@ Use `/hold holdings` to see which provinces you own.
 | `/econ research` | Gain Knowledge; +1 Reputation |
 | `/econ administrate-province` | Requires Runes 2: tax and recruit in one order; +1 Authority; +1 Reputation |
 | `/econ transfer` | Send Silver to another hold |
-| `/econ recruit-character` | Requires Runes 2: recruit a character (3 Silver; free for Honorable holds) |
+| `/econ recruit-character` | Requires Runes 2: recruit a character for 3 Silver (free for Honorable holds) |
 
 ### Not Used in This Game
 
 Discord lists these commands, but nothing in Winter Kings makes them work:
 
-- `/army firearm-drill` and `/army count-guns`
 - `/econ conduct-experiments`
 
 ---

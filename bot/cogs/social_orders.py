@@ -374,6 +374,8 @@ class SocialOrdersCog(OrderBase):
         except Exception as e:
             await interaction.followup.send(f"Error: {e}", ephemeral=True)
 
+    # The advice in this description is sound: trying to coup Athens when you are in the
+    # Adriatic is ill advised.
     @social_group.command(
         name="claim-daimyo",
         description="Attempt to seize the Daimyo position. Pro tip, don't do this while on the other side of Greece.",
@@ -612,22 +614,26 @@ class SocialOrdersCog(OrderBase):
                     (controlling_clan_row or {}).get("reputation_score") or 0
                 )
                 controlling_tier = _reputation_tier(rep_score)
-                if controlling_tier not in ("neutral", "dishonorable", "pariah"):
+                if not game().rally_attempts(controlling_tier):
+                    allowed = [
+                        tier
+                        for tier, _ in game().reputation_tiers
+                        if game().rally_attempts(tier)
+                    ]
                     await interaction.followup.send(
                         f"**Rally Peasants** cannot target **{controlling_clan}** — "
-                        f"they are {controlling_tier}. You may only rally peasants against neutral, dishonorable, or pariah clans.",
+                        f"they are {controlling_tier}. You may only rally peasants "
+                        f"against these clans: {', '.join(allowed) or 'none'}.",
                         ephemeral=True,
                     )
                     return
 
             # Look up current attempt progress for feedback
-            from bot.cogs._resolvers_social import _RALLY_TIER_THRESHOLD
-
             progress_row = await self.bot.db.fetchrow(
                 "SELECT province, attempt_count FROM rally_peasants_progress WHERE discord_id = $1",
                 char.get("discord_id"),
             )
-            threshold = _RALLY_TIER_THRESHOLD.get(controlling_tier, 1)
+            threshold = game().rally_attempts(controlling_tier)
             prior_count = 0
             if progress_row and progress_row["province"] == current_location:
                 prior_count = progress_row["attempt_count"] or 0

@@ -28,7 +28,7 @@ async def character_slots(db, faction: str) -> tuple[int, int]:
 
     Dead and captured members don't count.
     """
-    from bot.cogs.resolvers import _reputation_tier
+    from bot.cogs.resolvers import _reputation_tier, _shogun_clan
     from bot.services.queries import characters, clans, game_state, knowledge
 
     clan_knowledge = await knowledge.get_clan_knowledge(db, faction) or {}
@@ -36,7 +36,7 @@ async def character_slots(db, faction: str) -> tuple[int, int]:
     clan_rec = await clans.get_clan(db, faction) or {}
     limit = game().character_limit(
         clan_knowledge,
-        supreme=(gs.get("shogun_clan") or "") == faction,
+        supreme=_shogun_clan(gs) == faction,
         pariah=_reputation_tier(int(clan_rec.get("reputation_score") or 0)) == "pariah",
     )
     used = sum(

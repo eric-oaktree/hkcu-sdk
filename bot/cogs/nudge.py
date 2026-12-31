@@ -22,6 +22,7 @@ import discord
 from discord.ext import commands, tasks
 from zoneinfo import ZoneInfo
 
+from bot.game import game
 from bot.services.railway_backup import create_backup
 
 logger = logging.getLogger(__name__)
@@ -372,10 +373,9 @@ async def _check_deadline_lock(bot: commands.Bot) -> bool:
 
 
 def _next_deadline_ts() -> int:
-    """Current time + 2 days, at 19:00 America/New_York."""
-    et = ZoneInfo("America/New_York")
-    now_et = datetime.datetime.now(tz=et)
-    next_dt = (now_et + datetime.timedelta(days=2)).replace(
+    """Current time + 2 days, at 19:00 in the pack's time zone."""
+    now = datetime.datetime.now(tz=ZoneInfo(game().timezone))
+    next_dt = (now + datetime.timedelta(days=2)).replace(
         hour=19, minute=0, second=0, microsecond=0
     )
     return int(next_dt.timestamp())

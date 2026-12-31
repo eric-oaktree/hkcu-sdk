@@ -12,19 +12,18 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.checks import require_admin
+from bot.game import game
 from bot.services.railway_backup import create_backup
 
 logger = logging.getLogger(__name__)
 
 ADMIN_CLEAR_ORDERS_MISSION = "admin_clear_clan_orders"
 
-_ET = ZoneInfo("America/New_York")
-
 
 def _parse_deadline_ts(date_str: str, time_str: str) -> int:
-    """Parse YYYY-MM-DD and HH:MM strings in America/New_York; return Unix timestamp."""
+    """Parse YYYY-MM-DD and HH:MM strings in the pack's time zone; return Unix timestamp."""
     dt = datetime.datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
-    dt = dt.replace(tzinfo=_ET)
+    dt = dt.replace(tzinfo=ZoneInfo(game().timezone))
     return int(dt.timestamp())
 
 

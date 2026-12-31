@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import { updateGameState } from "@/lib/actions/game-state";
 import Badge from "@/components/ui/Badge";
+import { T, usePack } from "@/components/ui/Pack";
 
 type GameState = {
   current_turn: number;
@@ -11,6 +12,7 @@ type GameState = {
 };
 
 export default function GameStateClient({ state }: { state: GameState }) {
+  const { has } = usePack();
   const [result, action, pending] = useActionState(updateGameState, undefined);
 
   const f = "w-full bg-surface0 border border-surface1 rounded-lg px-3 py-2 text-text text-sm focus:outline-none focus:border-mauve";
@@ -49,8 +51,8 @@ export default function GameStateClient({ state }: { state: GameState }) {
             </div>
           </div>
 
-          <div>
-            <label className={l}>Shogun Clan</label>
+          <div className={has("supreme") ? undefined : "hidden"}>
+            <label className={l}><T>Shogun Clan</T></label>
             <input
               name="shogun_clan"
               defaultValue={state.shogun_clan}

@@ -1,19 +1,37 @@
+import type { StrengthRules } from "@/lib/pack";
 import type { UnitCounts, UnitType } from "@/lib/units";
 
-export type ReputationTier = "honorable" | "respected" | "neutral" | "dishonorable" | "pariah";
+export type TechLevels = Record<string, number>;
 
-export function reputationTier(score: number): ReputationTier {
-  if (score >= 80) return "honorable";
-  if (score >= 30) return "respected";
-  if (score >= -20) return "neutral";
-  if (score >= -61) return "dishonorable";
-  return "pariah";
+// The same sums as _calculate_army_cs and _calc_leader_cs in bot/cogs/_resolvers_battles.py.
+
+export function reputationTier(score: number, tiers: StrengthRules["tiers"]) {
+  return tiers.find((t) => score >= t.from) ?? tiers[tiers.length - 1];
+}
+
+/** Total of a tech effect at a faction's levels. */
+function tech(rules: StrengthRules, effect: keyof StrengthRules["techs"], levels: TechLevels): number {
+  let total = 0;
+  for (const [tree, gains] of Object.entries(rules.techs[effect])) {
+    for (const [level, amount] of Object.entries(gains)) {
+      if (Number(levels[tree] ?? 0) >= Number(level)) total += amount;
+    }
+  }
+  return total;
+}
+
+/** Python's round(): halves go to the even number. */
+function round(value: number): number {
+  const floor = Math.floor(value);
+  if (value - floor !== 0.5) return Math.round(value);
+  return floor % 2 === 0 ? floor : floor + 1;
 }
 
 export function calcArmyCS(
   units: UnitCounts,
   unitTypes: UnitType[],
-  piety: number,
+  rules: StrengthRules,
+  levels: TechLevels,
   terrain: string,
   reputationScore = 0
 ): number {
@@ -22,43 +40,30 @@ export function calcArmyCS(
   const levies = unitTypes.filter((u) => u.role === "levy");
   const fighters = unitTypes.filter((u) => u.role !== "siege");
   const elites = total(unitTypes.filter((u) => u.role === "elite"));
-  const basic_units = total(levies);
 
-  let units_cs = 0;
+  let strength = 0;
   for (const u of fighters) {
-    units_cs += count(u.unit_key) * (u.terrain_strength[terrain] ?? u.strength);
-    if (u.paired_with) units_cs += Math.min(count(u.unit_key), count(u.paired_with));
+    strength += count(u.unit_key) * (u.terrain_strength[terrain] ?? u.strength);
+    if (u.paired_with) strength += Math.min(count(u.unit_key), count(u.paired_with));
   }
 
-  let bonus_rate: number;
-  let elite_cap: number;
-  if (piety >= 6) {
-    bonus_rate = 2;
-    elite_cap = 6;
-  } else if (piety >= 5) {
-    bonus_rate = 1;
-    elite_cap = 5;
-  } else {
-    bonus_rate = 1;
-    elite_cap = 3;
-  }
-  const elite_bonus = Math.min(Math.floor(basic_units / 3) * bonus_rate, elites * elite_cap);
+  const rate = rules.combat.elite_support_rate + tech(rules, "elite_support_rate", levels);
+  const cap = rules.combat.elite_support_cap + tech(rules, "elite_support_cap", levels);
+  const groups = Math.floor(total(levies) / rules.combat.levies_per_support);
+  const support = Math.min(groups * rate, elites * cap);
 
-  const tier = reputationTier(reputationScore);
-  let rep_mod = 0;
-  if (tier === "honorable" || tier === "respected") rep_mod = elites;
-  else if (tier === "dishonorable" || tier === "pariah") rep_mod = -elites;
-  if (tier === "honorable") {
-    // Every levy except the default (first) one fights a quarter better.
-    rep_mod += Math.round(total(levies.slice(1)) * 0.25);
-  }
+  const tier = reputationTier(reputationScore, rules.tiers);
+  // The levy bonus leaves out the default (first) levy.
+  const reputation =
+    elites * tier.elite_strength + round(total(levies.slice(1)) * tier.levy_strength);
 
-  return Math.round(units_cs + elite_bonus + rep_mod);
+  return round(strength + support + reputation);
 }
 
-export function calcLeaderCS(warfare: number, title: string | null): number {
-  let cs = 3;
-  if (warfare >= 5) cs += 5;
-  if ((title ?? "").trim() === "Hyobu Kyo") cs += 4;
-  return cs;
+export function calcLeaderCS(rules: StrengthRules, levels: TechLevels, title: string | null): number {
+  return (
+    rules.combat.leader_strength +
+    tech(rules, "leader_strength", levels) +
+    (rules.officers[(title ?? "").trim()] ?? 0)
+  );
 }
