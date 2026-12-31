@@ -253,7 +253,13 @@ The commands below submit your character's order for the current turn. **You can
 
 When you submit an order, the bot confirms what you set. You can check your current order at any time using `/player status`.
 
+{% if g.letters %}
+Orders **don't move** your character. Your character can act in the province they are in, or send an order **by letter** to a province {% if g.pack.letter_range %}up to {{ count(g.pack.letter_range, 'province') }} away, counting every border{% else %}any distance away{% endif %}. The bot does this for you: give the order as usual. Some orders must be given in person, so travel there first with `/social move`, which takes a turn. Each command says which kind it is.
+{% elif g.pack.require_presence %}
+Orders **don't move** your character to a province. Travel there first with `/social move`, which takes a turn, then give the order. Where your character must be is noted under each command.
+{% else %}
 Each order also determines where your character **moves** during resolution — this is noted under each command.
+{% endif %}
 
 > **Daimyo: Setting orders for clan members**
 > Every mission command has an optional `set_for` parameter. When used, the Daimyo can submit a mission on behalf of a clan member who has not yet acted this turn. The `set_for` field autocompletes to clan members without an active mission. All normal command requirements still apply to the target — if a command requires a specific province, tech level, or title, the target must meet those requirements. The command will fail if the target already has a mission set. Use `/clan mission-status` to see who still needs an order before submitting.
@@ -269,7 +275,7 @@ The new army carries a **no-retreat flag**: it cannot fall back into the fortres
 
 This mission resolves **before all other missions** — the new field army is present and eligible for battle resolution the same turn it is created.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('sally_out') }}> **Movement:** {{ g.movement("moves to", "the selected province", True) }}
 
 ---
 
@@ -291,28 +297,28 @@ Command one of your clan's armies to move up to {{ count(combat.move_range, 'pro
 > **Pinning:** An army cannot move to a province your clan doesn't control if its current province holds a hostile (non-allied) army, or if its current province has a Fortress and isn't controlled by your clan. Moving to your own territory is always permitted.
 
 {% if g.season_with('winter') %}
-> **Winter:** Armies cannot move. Your character still travels to the ordered province.
+> **Winter:** Armies cannot move. {% if g.pack.require_presence %}Your character stays with the army.{% else %}Your character still travels to the ordered province.{% endif %}
 
 {% endif %}
-> **Movement:** Your character moves to the destination province along with the army.
+{{ g.gains_line('lead_army') }}> **Movement:** {% if g.pack.require_presence %}Your character must already be with the army, and moves with it.{% else %}Your character moves to the destination province along with the army.{% endif %}
 
 ---
 
 #### `/army hire-samurai [province] [count]{% if g.pack.elites | length > 1 %} [unit (optional)]{% endif %} [attach (optional)]`
-Recruit 1–3 Samurai at a province your clan owns, for {{ g.cost(g.pack.elites) }} Mon each before discounts. If the treasury can't afford the full count, the bot recruits as many as it can.{% if g.pack.elites | length > 1 %} Pick which kind with **unit**; prices are in the Rules Guide's [Unit Types](/#unit-types) table.{% endif %}
+Recruit 1–{{ g.order('hire_samurai', 'max_units') }} Samurai at a province your clan owns, for {{ g.cost(g.pack.elites) }} Mon each before discounts. If the treasury can't afford the full count, the bot recruits as many as it can.{% if g.pack.elites | length > 1 %} Pick which kind with **unit**; prices are in the Rules Guide's [Unit Types](/#unit-types) table.{% endif %}
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one. If that army is gone at resolution, a new army is created.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('hire_samurai') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
 #### `/army rally-samurai [province] [count]{% if g.pack.elites | length > 1 %} [unit (optional)]{% endif %} [attach (optional)]`
-**Shogunate only.** Recruit 1–5 Samurai at a province your clan owns, for {{ g.cost(g.pack.elites, supreme=True) }} Mon each before discounts.
+**Shogunate only.** Recruit 1–{{ g.order('rally_samurai', 'max_units') }} Samurai at a province your clan owns, for {{ g.cost(g.pack.elites, supreme=True) }} Mon each before discounts.
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('rally_samurai') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
@@ -322,7 +328,7 @@ Use the optional **attach** field to add the new units to an existing army in th
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('produce_siege_weapons') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
@@ -331,7 +337,7 @@ Use the optional **attach** field to add the new units to an existing army in th
 #### `/army firearm-drill [army] {{ g.drill_options() }}{% if g.pack.gun_units | length > 1 %} [into (optional)]{% endif %}`
 Convert levies in one of your armies into Firearm Levies, using 1 gun each from your clan's stockpile. Enter how many of each type to convert (all default to 0; at least one is needed). Check your stockpile first with `/army count-guns`. If you have too few levies or guns, the bot converts as many as it can.
 
-> **Movement:** Your character moves to the army's current location.
+{{ g.gains_line('firearm_drill') }}> **Movement:** {{ g.movement("moves to", "the army's current location", True) }}
 
 ---
 
@@ -348,19 +354,19 @@ Give orders to an army that is besieging a Fortress. Autocomplete shows only arm
 
 If hostile field armies are also in the province, a field battle follows. The garrison takes no part in it.
 
-> **Movement:** Your character moves to the army's current province.
+{{ g.gains_line('assault_management') }}> **Movement:** {{ g.movement("moves to", "the army's current province", True) }}
 
 ---
 
 {% if g.tech('bribe_army') %}
 #### `/army bribe-hostile-army [province] [bribe_amount]`
-**Requires {{ g.req('bribe_army') }}.** Bid Mon to take over every eligible hostile army in a province. If your bid exceeds their **combined** Combat Strength (leaders don't count), they all join your clan. **The Mon is spent whether or not it works.** The province must be within 2 provinces of one you control or of one of your armies.
+**Requires {{ g.req('bribe_army') }}.** Bid Mon to take over every eligible hostile army in a province. If your bid exceeds their **combined** Combat Strength (leaders don't count), they all join your clan. **The Mon is spent whether or not it works.** The province must be within {{ count(g.pack.order('bribe_hostile_army', 'range'), 'province') }} of one you control or of one of your armies.
 
 Some armies can't be bribed, such as those of the clan that controls a Fortress in the province. See [the Rules Guide](/) for the full list.
 
-> **Cost:** Always −1 Authority. A successful bribe also costs your clan −10 Reputation.
+> **Gains and costs:** {{ g.change('bribe_hostile_army', 'authority') }} Authority, whatever happens.{% if g.gains('bribe_hostile_army', ('authority',)) %} If the bribe works: {{ g.gains('bribe_hostile_army', ('authority',)) }}.{% endif %}
 
-> **Movement:** Your character moves to the target province.
+> **Movement:** {{ g.movement("moves to", "the target province") }}
 {% endif %}
 
 ---
@@ -368,82 +374,82 @@ Some armies can't be bribed, such as those of the clan that controls a Fortress 
 ### Social Orders (`/social`)
 
 #### `/social move [province] [target_player]`
-Move your character to any province. Your clan gains **+1 Knowledge** when this order resolves, but your character loses **−1 Authority**. Be cautious: moving into a province controlled by an enemy clan risks capture or death.
+Move your character to any province{% if g.order('travel', 'range') %} within {{ count(g.pack.order('travel', 'range'), 'province') }} of where they are, counting every border{% endif %}. Be cautious: moving into a province controlled by an enemy clan risks capture or death.
 
-**Follow a player:** Instead of naming a province, you can name a **`target_player`** character. You move to where that character was at the start of the turn, not to where they go this turn.
+**Follow a player:** Instead of naming a province, you can name a **`target_player`** character. You move to where that character was at the start of the turn, not to where they go this turn.{% if g.order('travel', 'range') %} If that is out of range, you stay where you are.{% endif %}
 
 > Provide either `province` or `target_player`, not both.
 
-> **Movement:** Your character moves to the selected province (or the target character's location).
+{{ g.gains_line('travel') }}> **Movement:** Your character moves to the selected province (or the target character's location).
 
 ---
 
 #### `/social establish-relations [target_clan]`
 Open a private diplomatic channel between your clan and the target clan. At resolution, a new Discord channel is created (named "Your Clan - Target Clan") visible only to both clan roles, with a 2-hour slowmode. If a channel already exists between the two clans, the mission still completes with no duplicate created.
 
-> **Movement:** Your character does not move.
+{{ g.gains_line('establish_relations') }}> **Movement:** Your character does not move.
 
 ---
 
 #### `/social slander-opponent [target]`
-Reduce another character's Authority by 5. This is a political attack that weakens a rival's standing in their clan. **The action is announced publicly in #world-declarations** (the target's name is mentioned but not the attacker's). Your own Authority drops by −2.
+Change another character's Authority by {{ g.change('slander_opponent', 'target_authority') }}. This is a political attack that weakens a rival's standing in their clan. **The action is announced publicly in #world-declarations** (the target's name is mentioned but not the attacker's).
 
-> **Ronin:** If you have no clan, the target loses only 1 Authority. You still lose 2.
+> **Ronin:** If you have no clan, the target's Authority changes by {{ g.change('slander_opponent', 'target_authority_ronin') }} instead.
 
-> **Movement:** Your character stays at their current location.
+{{ g.gains_line('slander_opponent') }}> **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social bestow-praises [target]`
-Increase another character's Authority by 2. A goodwill gesture that boosts an ally's standing. **The action is announced publicly in #world-declarations** (the target's name is mentioned). This action does not affect clan Reputation.
+Change another character's Authority by {{ g.change('bestow_praises', 'target_authority') }}. A goodwill gesture that boosts an ally's standing. **The action is announced publicly in #world-declarations** (the target's name is mentioned).
 
-> **Ronin:** If you have no clan, the Authority gain is reduced to 1/4 (rounded down): target gains 0 Authority.
+> **Ronin:** If you have no clan, the target's Authority changes by {{ g.change('bestow_praises', 'target_authority_ronin') }} instead.
 
-> **Movement:** Your character stays at their current location.
+{{ g.gains_line('bestow_praises') }}> **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social promote-self`
-Increase your own Authority by 10. No additional options needed. **The action is announced publicly in #world-declarations** (your character's name is mentioned). This action does not affect clan Reputation.
+Proclaim your own greatness to change your Authority. No additional options needed. **The action is announced publicly in #world-declarations** (your character's name is mentioned).
 
-> **Ronin:** If you have no clan, the Authority gain is reduced to 1/4 (rounded down): you gain 2 Authority.
+> **Ronin:** If you have no clan, your Authority changes by {{ g.change('promote_self', 'authority_ronin') }} instead.
 
-> **Movement:** Your character stays at their current location.
+{{ g.gains_line('promote_self') }}> **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social promote-clan`
-Your clan's Reputation increases by **+3**. The action is announced publicly in #world-declarations. No authority change.
+Raise your clan's standing. The action is announced publicly in #world-declarations.
 
-> **Movement:** Your character stays at their current location.
+{{ g.gains_line('promote_clan') }}> **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social infamize-clan`
-Your clan's Reputation decreases by **−3**. The action is announced publicly in #world-declarations. No authority change.
+Shame your own clan. The action is announced publicly in #world-declarations.
 
-> **Movement:** Your character stays at their current location.
+{{ g.gains_line('infamize_clan') }}> **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social infiltrate-province [province] [sabotage (optional)]`
 Send your character on a spy mission into any province. At resolution:
 
-1. The target province's **Tax Stockpile** and **Manpower Stockpile** each drop by 1 (floored at 0). Multiple clan members infiltrating the same province stack — two spies drain 2 from each. **Set `sabotage: False` to skip the stockpile drain entirely** — this stealth mode still delivers the intel report but leaves no material trace.
+1. The target province's **Tax Stockpile** and **Manpower Stockpile** each drop by {{ g.order('infiltrate_province', 'stockpile_drain') }} (floored at 0). Multiple clan members infiltrating the same province stack. **Set `sabotage: False` to skip the stockpile drain entirely** — this stealth mode still delivers the intel report but leaves no material trace.
 2. A full **province intelligence report** is posted to your clan's orders channel: terrain, resource, province type, buildings, stockpile levels, and the composition of any armies present.
-3. A **risk roll** determines your fate. Base odds are 3% capture + 3% kill. The highest Authority among the leaders of armies in the province is added to both.
-   - **Captured:** Status set to `"captured"` (Authority still takes the usual −2). A brief public notice is posted to `#world-declarations` (province not revealed). Your orders channel and the province controller's orders channel each receive a detailed notification.
+3. A **risk roll** determines your fate. Base odds are {{ g.order('infiltrate_province', 'capture_chance') }}% capture + {{ g.order('infiltrate_province', 'kill_chance') }}% kill. The highest Authority among the leaders of armies in the province is added to both.
+   - **Captured:** Status set to `"captured"` (the order's costs still apply). A brief public notice is posted to `#world-declarations` (province not revealed). Your orders channel and the province controller's orders channel each receive a detailed notification.
    - **Killed:** Removed from the roster, title/clan/Discord roles stripped. Announced in the graveyard.
-   - **Escaped:** No further consequence beyond the Authority loss below.
-4. Your character always loses **−2 Authority**, regardless of outcome.
+   - **Escaped:** No further consequence beyond the costs below.
+4. The order's gains and costs apply whatever the outcome.
 
-**Counterspy interaction:** Counterspy resolves before Infiltrate Province. If an enemy Counterspy catches you this turn, your intel is still delivered but you automatically skip the capture/kill risk roll. You still lose −2 Authority, and your character is imprisoned (moved to the counterspy's capital).
+**Counterspy interaction:** Counterspy resolves before Infiltrate Province. If an enemy Counterspy catches you this turn, your intel is still delivered but you automatically skip the capture/kill risk roll. The order's costs still apply, and your character is imprisoned (moved to the counterspy's capital).
 
 Multiple clan members may each run this mission against different provinces simultaneously. Two spies from the same clan may also target the same province — each drains stockpiles independently.
 
-> **Stealth tip:** Set `sabotage: False` when you want pure intelligence without alerting the target. A province whose stockpiles drop by 1 is a clear sign someone infiltrated it. Omitting the drain leaves no material trace, making it much harder for the owner to know they were watched.
+> **Stealth tip:** Set `sabotage: False` when you want pure intelligence without alerting the target. A province whose stockpiles suddenly drop is a clear sign someone infiltrated it. Omitting the drain leaves no material trace, making it much harder for the owner to know they were watched.
 
-> **Movement:** Your character moves to the target province.
+{{ g.gains_line('infiltrate_province') }}> **Movement:** {{ g.movement("moves to", "the target province", True) }}
 
 ---
 
@@ -456,7 +462,7 @@ If multiple enemy spies are eligible, one is selected at random. If no eligible 
 
 > **No capture is announced in `#world-declarations`.** Only your faction orders channel receives the notification.
 
-> **Movement:** Your character moves to your clan's capital.
+{{ g.gains_line('counterspy') }}> **Movement:** {{ g.movement("moves to", "your clan's capital", True) }}
 
 ---
 
@@ -467,11 +473,11 @@ Locate a named character. Always succeeds. At resolution, a report is posted to 
 - Active mission this turn
 - End-of-turn destination (where they will be after resolution)
 
-No Authority change. Your character does not move.
+Your character does not move.
 
 > **Use case:** Before an execution or capture attempt, send a character on Track Down to confirm the target is still at your capital. Track Down resolves last — the end-of-turn destination it reports is accurate, so you'll know whether the target submitted a Travel order before wasting an attempt.
 
-> **Movement:** Your character stays at their current location.
+{{ g.gains_line('track_down') }}> **Movement:** Your character stays at their current location.
 
 ---
 
@@ -487,23 +493,23 @@ No Authority change. Your character does not move.
 
 On success you become Daimyo of a new clan that owns the province, with a rebel army, and are at war with the clan that controlled it. Your army must still win control. Discord roles and channels are set up automatically. The [Rules Guide](/) has the full rules.
 
-If the Authority check fails, you lose the turn but nothing else. `/social promote-self` is the fastest way to build Authority.
+If the Authority check fails, you lose the turn but nothing else. `/social promote-self` is one way to build Authority.
 
-> **Movement:** Your character stays at their current location.
+{{ g.gains_line('rally_peasants') }}> **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social claim-daimyo`
 Attempt to seize the Daimyo position within your clan. Only works if you are not already the Daimyo. The loser faces a three-way outcome: flee (lose their title and clan affiliation), **capture** (imprisoned, faction and Authority retained, title lost), or death — depending on a d20 roll against a flee threshold. See the Rules Guide for full succession mechanics.
 
-> **Movement:** Your character operates from your own clan's capital.
+{{ g.gains_line('claim_daimyo') }}> **Movement:** {{ g.movement("operates from", "your own clan's capital", True) }}
 
 ---
 
 #### `/social claim-shogunate`
-**Daimyo only.** Attempt to claim the Shogunate. Requires your clan to have at least 25% more provinces and units than the current Shogun, AND higher Authority than the Shogun.
+**Daimyo only.** Attempt to claim the Shogunate. Requires your clan to have at least {{ g.order('claim_shogunate', 'lead_percent') }}% more provinces and units than the current Shogun, AND higher Authority than the Shogun.
 
-> **Movement:** Your character operates from your own clan's capital.
+{{ g.gains_line('claim_shogunate') }}> **Movement:** {{ g.movement("operates from", "your own clan's capital") }}
 
 ---
 
@@ -518,7 +524,7 @@ Convert a province's tax stockpile into Mon (spendable currency). Only one chara
 > **Tip:** Uncollected tax above the stockpile's cap is lost.
 {% endif %}
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('tax_province') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
@@ -527,7 +533,7 @@ Convert a province's manpower stockpile into units. The province's buildings dec
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('recruit_levies') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
@@ -540,7 +546,7 @@ Conduct a trade mission from a coastal province your clan owns and controls. Pic
 {{ g.trade_table() }}
 
 {% endif %}
-**Trading with a clan:** Your own yield is unchanged. The target clan receives **+1 Mon and +1 Knowledge**, but only if it has a character running `/econ facilitate-foreign-trade` the same turn, so arrange it with them first. The target clan must own a coastal province and must not be at war with you, and your clan can trade with each clan once per turn.
+**Trading with a clan:** Your own yield is unchanged. The target clan receives **{{ g.change('lead_trade_mission', 'partner_mon') }} Mon and {{ g.change('lead_trade_mission', 'partner_knowledge') }} Knowledge**, but only if it has a character running `/econ facilitate-foreign-trade` the same turn, so arrange it with them first. The target clan must own a coastal province and must not be at war with you, and your clan can trade with each clan once per turn.
 
 {% if g.guns and g.pack.gun_traders() and g.tech('buy_guns') %}
 **Buying guns:** Requires {{ g.req('buy_guns') }} and a partner that sells them. Set the `guns` field to the number you want, at {{ economy.gun_cost }} Mon each.
@@ -549,31 +555,28 @@ Conduct a trade mission from a coastal province your clan owns and controls. Pic
 Leave the `guns` field alone: nobody sells guns in this game.
 
 {% endif %}
-> **Shogunate tribute:** If another clan has the Shogunate, it receives a bonus worth 10% of the Mon that clans earn from trade. This is new Mon and isn't taken from your earnings.
+> **Shogunate tribute:** If another clan has the Shogunate, it receives a bonus worth {{ g.order('lead_trade_mission', 'tribute_percent') }}% of the Mon that clans earn from trade. This is new Mon and isn't taken from your earnings.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('lead_trade_mission') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
 #### `/econ facilitate-foreign-trade [province]`
-Open your clan's ports to incoming domestic trade partners. This order does not generate Mon or Knowledge directly — it is a **prerequisite** that allows partner clans trading with you this turn to deliver their bonus.
+Open your clan's ports to incoming domestic trade partners. This order is a **prerequisite** that allows partner clans trading with you this turn to deliver their bonus.
 
 **What it does:**
-- Allows any clan running `/econ lead-trade-mission` targeting your clan to deliver **+1 Mon and +1 Knowledge** to your treasury and knowledge pool.
-- Costs your character **−1 Authority**.
-- Earns your clan **+1 Reputation** (your character is publicly opening trade — a politically positive act).
+- Allows any clan running `/econ lead-trade-mission` targeting your clan to deliver **{{ g.change('lead_trade_mission', 'partner_mon') }} Mon and {{ g.change('lead_trade_mission', 'partner_knowledge') }} Knowledge** to your treasury and knowledge pool.
 
 **What it does NOT do:**
-- It does not earn Mon or Knowledge on its own.
 - It does not guarantee anyone will trade with you. You are opening the port; it is up to other clans to route their trade missions your way.
 
 **Province requirement:** Must be a coastal province that your clan both **owns and controls**. Only eligible provinces appear in autocomplete.
 
 **One per clan per turn:** Only one character per clan may facilitate trade in a given turn. If someone already submitted this order, the bot will block a second submission.
 
-> **How to use this effectively:** Coordinate with allied clans. Tell them "I will facilitate this turn, please target me with your trade mission." If they do, you receive +1 Mon and +1 Knowledge at the cost of one character's order. If multiple allied clans are willing to trade with you, one facilitate order covers all of them — a single submission gates all incoming trades for your clan.
+> **How to use this effectively:** Coordinate with allied clans. Tell them "I will facilitate this turn, please target me with your trade mission." If they do, you receive {{ g.change('lead_trade_mission', 'partner_mon') }} Mon and {{ g.change('lead_trade_mission', 'partner_knowledge') }} Knowledge at the cost of one character's order. If multiple allied clans are willing to trade with you, one facilitate order covers all of them — a single submission gates all incoming trades for your clan.
 
-> **Movement:** Your character stays at the selected province.
+{{ g.gains_line('facilitate_foreign_trade') }}> **Movement:** {{ g.movement("stays at", "the selected province") }}
 
 ---
 
@@ -584,38 +587,38 @@ Build a structure in one of your provinces. Select the province, then the buildi
 
 > **Fortress upgrades:** If the province already has a Fortress, choosing it again **upgrades** it one level. Upgrades cost **{{ economy.fortress_points_per_level }} Fortress Points** and no Mon. The highest level is {{ g.pack.fortress_levels | max }}.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('oversee_construction') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
 #### `/econ remove-building [province]`
 Demolish one building from an owned and controlled province at no Mon cost. Select the province, then choose a building from the dropdown that appears — every building except a Fortress is listed. Only one character per faction may submit this order in a given province per turn.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('remove_building') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
 #### `/econ research [province]`
-Gain {{ count(economy.research_knowledge, 'Knowledge') | replace('Knowledges', 'Knowledge') }} and **+1 Reputation**, at a province you own and control. Use it when you need Knowledge but have no coast to trade from.{% if g.built('research_knowledge') %} Buildings add Knowledge: {{ g.buildings('research_knowledge') }}.{% endif %}{% if g.built('research_income') %} Buildings add Mon: {{ g.buildings('research_income') }}.{% endif %}{% if g.officers('research_income') %} Titles add Mon: {{ g.officers('research_income') }}.{% endif %}
+Gain {{ count(economy.research_knowledge, 'Knowledge') | replace('Knowledges', 'Knowledge') }} at a province you own and control. Use it when you need Knowledge but have no coast to trade from.{% if g.built('research_knowledge') %} Buildings add Knowledge: {{ g.buildings('research_knowledge') }}.{% endif %}{% if g.built('research_income') %} Buildings add Mon: {{ g.buildings('research_income') }}.{% endif %}{% if g.officers('research_income') %} Titles add Mon: {{ g.officers('research_income') }}.{% endif %}
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('research') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
 {% if g.tech('administrate_province') %}
 #### `/econ administrate-province [province] [attach (optional)]`
-**Requires {{ g.req('administrate_province') }}.** Collect a province's taxes *and* raise its levies in one order, doing the work of both `/econ tax-province` and `/econ recruit-levies`. Your clan also gains **+1 Reputation**.
+**Requires {{ g.req('administrate_province') }}.** Collect a province's taxes *and* raise its levies in one order, doing the work of both `/econ tax-province` and `/econ recruit-levies`.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('administrate_province') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
 {% endif %}
 {% if g.built('laboratory') %}
 #### `/econ conduct-experiments [province] [mon]`
-**Requires {{ g.building_names('laboratory') }}** in the province. Enter the Mon to spend, in multiples of 3: every 3 Mon gives 1 Knowledge.
+**Requires {{ g.building_names('laboratory') }}** in the province. Enter the Mon to spend, in multiples of {{ g.order('conduct_experiments', 'mon_per_knowledge') }}: every {{ g.order('conduct_experiments', 'mon_per_knowledge') }} Mon gives 1 Knowledge.
 
-> **Movement:** Your character moves to the selected province.
+{{ g.gains_line('conduct_experiments') }}> **Movement:** {{ g.movement("moves to", "the selected province") }}
 
 ---
 
@@ -629,7 +632,7 @@ The bot checks your balance when you submit and rejects the order if your clan c
 
 > **Resolution:** If the resource balance is insufficient when resolution runs (e.g., another order drained it first), the transfer is cancelled and the resource stays with your clan.
 
-> **Movement:** Your character does not move.
+{{ g.gains_line('transfer') }}> **Movement:** Your character does not move.
 
 {% if g.tech('recruit_character') %}
 ---
@@ -639,7 +642,7 @@ The bot checks your balance when you submit and rejects the order if your clan c
 
 If any players are dead, the command asks who should join: **Recruit new NPC**, or **Revive a fallen player** from the list. A revived player rejoins as a member of your clan at your capital, with no title and Authority 0. Their clan role is switched for them. The player does not need to agree. If two clans revive the same player in one turn, the first order resolved wins and the other clan isn't charged.
 
-> **Movement:** Your character stays at your clan's capital.
+{{ g.gains_line('recruit_character') }}> **Movement:** {{ g.movement("stays at", "your clan's capital") }}
 
 {% endif %}
 ---
@@ -756,7 +759,9 @@ Your tier affects how well your Samurai fight, what you may recruit and how easi
 
 **Being at peace is profitable.** Every turn you are not at war gives your clan +1 Reputation passively. A clan that avoids conflict entirely still slowly climbs the reputation ladder over time.
 
-**Promote Clan is the most efficient direct action for building Reputation.** It requires no special buildings, no tech, and no combat — just +3 Reputation per use, announced publicly. If your clan is below Honorable and wants to climb, Promote Clan should be a regular part of your rotation.
+{% if g.pack.order('promote_clan', 'reputation') > 0 %}
+**Promote Clan builds Reputation directly.** It requires no special buildings, no tech, and no combat — just {{ g.change('promote_clan', 'reputation') }} Reputation per use, announced publicly. If your clan is below Honorable and wants to climb, use it regularly.
+{% endif %}
 
 **Executing characters is expensive reputationally.** A public successful execution costs −10 Reputation, and any failed attempt also costs −10. Clans that routinely attempt executions will slide toward Pariah status quickly. Make sure the elimination of a target is worth more than the diplomatic cost.
 
@@ -798,7 +803,7 @@ Your tier affects how well your Samurai fight, what you may recruit and how easi
 
 **Use Track Down before executing.** Before `/clan execute`, send someone on `/social track-down` to see whether the target is about to leave your capital.
 
-**Infiltrate with `sabotage: False` for pure intel.** The default sabotage drains the target's stockpiles by 1 each, which tells them they've been infiltrated. Setting `sabotage: False` delivers the same full province report but leaves no trace — useful when you want to know the state of a province without tipping off the owner.
+**Infiltrate with `sabotage: False` for pure intel.** The default sabotage drains the target's stockpiles, which tells them they've been infiltrated. Setting `sabotage: False` delivers the same full province report but leaves no trace — useful when you want to know the state of a province without tipping off the owner.
 
 **Counterspy catches one spy at a time.** If you suspect multiple enemies are infiltrating your province, multiple clan members can each run `/social counterspy` independently. Each catches one spy. They don't share the catch — run as many as you expect threats.
 
@@ -812,7 +817,7 @@ Your tier affects how well your Samurai fight, what you may recruit and how easi
 
 ### Authority and Power
 
-**Authority is secret but influential.** You don't know your rivals' exact scores, but Authority decides executions, captures, spying, power struggles and Shogunate claims. Promote Self (+10) is the largest jump, but it is announced publicly.
+**Authority is secret but influential.** You don't know your rivals' exact scores, but Authority decides executions, captures, spying, power struggles and Shogunate claims. Promote Self ({{ g.change('promote_self', 'authority') }}) is announced publicly.
 
 **A Daimyo leading an army is harder to execute.** The −3 modifier on the execution threshold for a target leading an army means that if you want to protect a key character, keeping them in command of an army is a passive defense against assassination.
 
@@ -912,8 +917,8 @@ Use `/clan holdings` to see which provinces you own.
 | `/army sally-out` | Order a besieged garrison to form a field army (garrison empties; no-retreat flag set) |
 | `/army lead-army` | Move an army |
 | `/army assault-management` | Assault a besieged Fortress{% if g.siege_weapons %} or fire siege weapons at it{% endif %} |
-| `/army hire-samurai` | Recruit 1–3 Samurai ({{ g.cost(g.pack.elites) }} Mon each) |
-| `/army rally-samurai` | Shogunate only: recruit 1–5 Samurai ({{ g.cost(g.pack.elites, supreme=True) }} Mon each) |
+| `/army hire-samurai` | Recruit 1–{{ g.order('hire_samurai', 'max_units') }} Samurai ({{ g.cost(g.pack.elites) }} Mon each) |
+| `/army rally-samurai` | Shogunate only: recruit 1–{{ g.order('rally_samurai', 'max_units') }} Samurai ({{ g.cost(g.pack.elites, supreme=True) }} Mon each) |
 {% if g.siege_weapons %}
 | `/army produce-siege-weapons` | Requires {{ g.building_names('siege_works') }}: produce one Siege Weapons unit ({{ g.cost(g.pack.siege_units) }} Mon) |
 {% endif %}
@@ -928,13 +933,13 @@ Use `/clan holdings` to see which provinces you own.
 
 | Command | Description |
 |---|---|
-| `/social move` | Move your character to any province |
+| `/social move` | Move your character to {% if g.order('travel', 'range') %}a province in range{% else %}any province{% endif %} |
 | `/social establish-relations` | Open a diplomatic channel with another clan |
-| `/social slander-opponent` | Decrease a character's Authority by 5 (1 if ronin); your own Authority drops by −2 |
-| `/social bestow-praises` | Increase a character's Authority by 2 (0 if ronin); no reputation effect |
-| `/social promote-self` | Increase your own Authority by 10 (2 if ronin); no reputation effect |
-| `/social promote-clan` | +3 clan reputation; announced publicly |
-| `/social infamize-clan` | −3 clan reputation; announced publicly |
+| `/social slander-opponent` | Change a character's Authority by {{ g.change('slander_opponent', 'target_authority') }} ({{ g.change('slander_opponent', 'target_authority_ronin') }} if ronin){% if g.gains('slander_opponent') %}; {{ g.gains('slander_opponent') }} for you{% endif %} |
+| `/social bestow-praises` | Change a character's Authority by {{ g.change('bestow_praises', 'target_authority') }} ({{ g.change('bestow_praises', 'target_authority_ronin') }} if ronin) |
+| `/social promote-self` | Change your own Authority by {{ g.change('promote_self', 'authority') }} ({{ g.change('promote_self', 'authority_ronin') }} if ronin) |
+| `/social promote-clan` | {{ g.gains('promote_clan') or 'No change' }}; announced publicly |
+| `/social infamize-clan` | {{ g.gains('infamize_clan') or 'No change' }}; announced publicly |
 | `/social infiltrate-province` | Gather intel; optionally drain target province stockpiles (sabotage: True/False); risk capture/death |
 | `/social counterspy` | Catch one enemy spy running Infiltrate Province in your controlled territory |
 | `/social track-down` | Reveal a character's location, mission, and end-of-turn destination |
@@ -949,15 +954,15 @@ Use `/clan holdings` to see which provinces you own.
 | `/econ tax-province` | Convert tax stockpile to Mon |
 | `/econ recruit-levies` | Convert manpower stockpile to units |
 | `/econ lead-trade-mission` | Trade from a coastal province with a trade partner or another clan |
-| `/econ facilitate-foreign-trade` | Let clans trading with you deliver their bonus; −1 Authority, +1 Reputation |
+| `/econ facilitate-foreign-trade` | Let clans trading with you deliver their bonus{{ g.also('facilitate_foreign_trade') }} |
 | `/econ oversee-construction` | Build or upgrade a building |
 | `/econ remove-building` | Demolish a building other than a Fortress (free) |
-| `/econ research` | Gain Knowledge and +1 Reputation |
+| `/econ research` | Gain Knowledge{{ g.also('research') }} |
 {% if g.tech('administrate_province') %}
-| `/econ administrate-province` | Requires {{ g.req('administrate_province') }}: tax and recruit in one order; +1 Reputation |
+| `/econ administrate-province` | Requires {{ g.req('administrate_province') }}: tax and recruit in one order{{ g.also('administrate_province') }} |
 {% endif %}
 {% if g.built('laboratory') %}
-| `/econ conduct-experiments` | Requires {{ g.building_names('laboratory') }}: convert Mon to Knowledge (3:1) |
+| `/econ conduct-experiments` | Requires {{ g.building_names('laboratory') }}: convert Mon to Knowledge ({{ g.order('conduct_experiments', 'mon_per_knowledge') }}:1) |
 {% endif %}
 | `/econ transfer` | Send Mon{% if g.guns %} or guns{% endif %} to another clan |
 {% if g.tech('recruit_character') %}

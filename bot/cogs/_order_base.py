@@ -76,6 +76,53 @@ def replace_warning(
     )
 
 
+def missing_from(
+    character: dict, province: str, mission: str, connections: list[dict]
+) -> bool:
+    """True if the pack makes characters be where they act, and this one isn't.
+
+    Packs that allow letters accept anyone within range of the province, for the
+    orders that can be given that way.
+    """
+    pack = game()
+    if not pack.require_presence:
+        return False
+    here = (character.get("current_location") or "").strip()
+    if here.lower() == (province or "").strip().lower():
+        return False
+    if not pack.by_letter(mission) or not province:
+        return True
+    if pack.letter_range is None:
+        return False
+    from bot.cogs._resolvers_social import within_reach
+
+    return not here or not within_reach(here, province, connections, pack.letter_range)
+
+
+def absence(mission: str, province: str) -> str:
+    """What missing_from found, to follow "they are"."""
+    place = f"**{province or 'the clan capital'}**"
+    reach = game().letter_range
+    if game().by_letter(mission) and reach is not None:
+        return f"more than {reach} province(s) from {place}, too far for a letter"
+    return f"not in {place}"
+
+
+def order_site(character: dict, armies: list[dict]) -> str | None:
+    """Where a character must be to carry out their stored order. None: anywhere.
+
+    Leading an army starts from the army, not from the province it is sent to.
+    """
+    mission = character.get("mission") or ""
+    if not mission or mission == "move":
+        return None
+    if mission == "move_army":
+        name = character.get("order_meta") or ""
+        army = next((a for a in armies if a.get("army_name") == name), None)
+        return army.get("location", "") if army else None
+    return character.get("location") or ""
+
+
 class OrderBase(commands.Cog):
     """Shared helpers for order cogs. Not loaded directly as a cog."""
 
@@ -130,6 +177,30 @@ class OrderBase(commands.Cog):
             for c in all_chars
         )
 
+    async def _require_presence(
+        self, character: dict, province: str, mission: str
+    ) -> None:
+        """Refuse an order the character is in the wrong place for, if the pack says so.
+
+        Call it before opening a panel. _set_character_mission checks the rest.
+        """
+        connections = []
+        if game().by_letter(mission) and game().letter_range is not None:
+            from bot.services.queries import provinces
+
+            connections = await provinces.get_all_connections(self.bot.db)
+        if not missing_from(character, province, mission, connections):
+            return
+        name = character.get("character_name") or "This character"
+        here = character.get("current_location")
+        reach = game().letter_range if game().by_letter(mission) else None
+        near = f"within {reach} province(s) of" if reach else "in"
+        raise RuntimeError(
+            f"**{name}** must be {near} **{province or 'the clan capital'}** to do this, "
+            + (f"but is in **{here}**. " if here else "but isn't in any province yet. ")
+            + "Use `/social move` to travel there first. Travelling takes the turn."
+        )
+
     async def _set_character_mission(
         self,
         discord_id: str,
@@ -149,6 +220,10 @@ class OrderBase(commands.Cog):
         one (e.g. View callbacks) must show the returned warning themselves.
         """
         from bot.services.queries import characters, game_state, logs
+
+        # lead_army checks against the army's location; location is its destination.
+        if character is not None and mission not in ("move", "move_army"):
+            await self._require_presence(character, location, mission)
 
         warning = replace_warning(character, mission, location, order_meta)
         if warning:
@@ -714,6 +789,33 @@ class OrderBase(commands.Cog):
             app_commands.Choice(name=p["province_name"], value=p["province_name"])
             for p in all_provinces
             if p.get("province_name") and current.lower() in p["province_name"].lower()
+        ][:25]
+
+    async def _travel_autocomplete(
+        self,
+        interaction: discord.Interaction,
+        current: str,
+    ) -> list[app_commands.Choice[str]]:
+        """Provinces the travelling character can reach this turn."""
+        reach = game().order("travel", "range")
+        if reach is None:
+            return await self._all_provinces_autocomplete(interaction, current)
+        from bot.cogs._resolvers_social import within_reach
+        from bot.services.queries import characters, provinces
+
+        who = getattr(interaction.namespace, "set_for", None) or interaction.user.id
+        character, all_provinces, connections = await asyncio.gather(
+            characters.get_character(self.bot.db, str(who)),
+            provinces.get_all_provinces(self.bot.db),
+            provinces.get_all_connections(self.bot.db),
+        )
+        start = (character or {}).get("current_location") or ""
+        return [
+            app_commands.Choice(name=p["province_name"], value=p["province_name"])
+            for p in all_provinces
+            if p.get("province_name")
+            and current.lower() in p["province_name"].lower()
+            and within_reach(start, p["province_name"], connections, reach)
         ][:25]
 
     async def _buildings_autocomplete(

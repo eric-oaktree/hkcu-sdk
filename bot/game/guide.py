@@ -14,6 +14,7 @@ import re
 from jinja2 import Environment, StrictUndefined
 
 from bot.game import vocab
+from bot.game.orders import COMMON, LETTER, ORDERS, signed
 from bot.game.pack import REPO_ROOT, GamePack
 
 TEMPLATES = REPO_ROOT / "bot" / "game" / "guides"
@@ -132,6 +133,79 @@ class _Facts:
 
     def restore(self, text: str) -> str:
         return re.sub("\ue000(\\d+)\ue001", lambda m: self.names[int(m[1])], text)
+
+    # -- orders ---------------------------------------------------------------
+
+    def order(self, name: str, key: str):
+        """An order's setting as a plain number: 5 for −5. None is unlimited."""
+        value = self.pack.order(name, key)
+        return None if value is None else f"{abs(value):g}"
+
+    def change(self, name: str, key: str = "authority") -> str:
+        """An order's setting with its sign: +1, −2 or 0."""
+        return signed(self.pack.order(name, key))
+
+    def moves(self, name: str, key: str, up: str, down: str) -> str:
+        """``up`` or ``down``, by the sign of a setting."""
+        return down if self.pack.order(name, key) < 0 else up
+
+    def gains(self, name: str, skip: tuple[str, ...] = ()) -> str:
+        """e.g. "+1 Authority; −2 Mon". Empty when the order changes nothing."""
+        return "; ".join(
+            f"{self.change(name, key)} {key.capitalize()}"
+            for key in COMMON
+            if key not in skip and self.pack.order(name, key)
+        )
+
+    def also(self, name: str, *skip: str) -> str:
+        """gains(), to follow other text in a table cell."""
+        gains = self.gains(name, skip)
+        return f"; {gains}" if gains else ""
+
+    def gains_line(self, name: str) -> str:
+        gains = self.gains(name).replace("; ", ", ")
+        return f"> **Gains and costs:** {gains}.\n\n" if gains else ""
+
+    def reputation_rows(self) -> str:
+        """Rows for every order in this game that changes Reputation."""
+        absent = {
+            "administrate_province": not self.tech("administrate_province"),
+            "bribe_hostile_army": not self.tech("bribe_army"),
+            "recruit_character": not self.tech("recruit_character"),
+            "conduct_experiments": not self.built("laboratory"),
+            "produce_siege_weapons": not self.siege_weapons,
+            "firearm_drill": not self.guns,
+        }
+        return "\n".join(
+            f"| {name.replace('_', ' ').title()}"
+            f"{' (success)' if name == 'bribe_hostile_army' else ''} | "
+            f"{self.change(name, 'reputation')} |"
+            for name in ORDERS
+            if self.pack.order(name, "reputation") and not absent.get(name)
+        )
+
+    @property
+    def letters(self) -> bool:
+        """Can some orders be given by letter?"""
+        return self.pack.orders.get("require_presence") == LETTER
+
+    def reach_text(self) -> str:
+        """Where an order by letter can be sent from."""
+        reach = self.pack.letter_range
+        if reach is None:
+            return "any province"
+        return f"up to {_count(reach, 'province')} away"
+
+    def movement(self, verb: str, place: str, in_person: bool = False) -> str:
+        """What an order does to its character's location."""
+        if self.letters and not in_person:
+            return (
+                f"Your character stays where they are. They can give this order at "
+                f"{place}, or by letter from {self.reach_text()}."
+            )
+        if self.pack.require_presence:
+            return f"Your character must already be at {place}."
+        return f"Your character {verb} {place}."
 
     # -- techs --------------------------------------------------------------
 

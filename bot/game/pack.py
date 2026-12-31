@@ -14,6 +14,8 @@ from pathlib import Path
 
 import yaml
 
+from bot.game.orders import IN_PERSON, LETTER, ORDERS, UNLIMITED
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GAMES_DIR = REPO_ROOT / "games"
 DEFAULT_PACK = "norse"
@@ -155,6 +157,7 @@ class GamePack:
     combat: dict
     economy: dict
     characters: dict
+    orders: dict  # the pack's changes to bot/game/orders.py; read with order()
     reputation_tiers: list[tuple[str, int]]
     trade_partners: dict[str, dict]
     start_units: dict[str, dict[str, int]]
@@ -280,6 +283,33 @@ class GamePack:
         if self.province_type(province_type).urban:
             slots += self.tech(knowledge, "urban_building_slots")
         return min(slots, 5)
+
+    @property
+    def require_presence(self) -> bool:
+        """Orders don't move characters: they must be there already, or send a letter."""
+        return self.orders.get("require_presence") in (True, LETTER)
+
+    @property
+    def letter_range(self) -> int | None:
+        """How many provinces away an order by letter reaches. None means unlimited."""
+        value = self.orders.get("letter_range", UNLIMITED)
+        return None if value == UNLIMITED else value
+
+    def by_letter(self, mission: str | None) -> bool:
+        """Can this order be given by letter, leaving the character where they are?"""
+        return (
+            self.orders.get("require_presence") == LETTER
+            and bool(mission)
+            and mission != "move"
+            and mission not in IN_PERSON
+        )
+
+    def order(self, name: str, key: str, *, ronin: bool = False) -> int | float | None:
+        """A setting of an order (bot/game/orders.py). None means unlimited."""
+        if ronin and f"{key}_ronin" in ORDERS[name]:
+            key = f"{key}_ronin"
+        value = (self.orders.get(name) or {}).get(key, ORDERS[name][key].default)
+        return None if value == UNLIMITED else value
 
     def move_range(self, knowledge: dict | None) -> int:
         """Provinces per move order. Past combat.move_range, friendly ones only."""
@@ -587,6 +617,7 @@ def _build(path: Path) -> GamePack:
         combat=r["combat"],
         economy=r["economy"],
         characters=r["characters"],
+        orders=r.get("orders") or {},
         reputation_tiers=sorted(
             r["reputation_tiers"].items(), key=lambda kv: -int(kv[1])
         ),

@@ -167,7 +167,7 @@ Missions marked with ✦ have prerequisites.
 | Tax Province | Collect the province's Tax Stockpile as Silver; +1 Authority | Owned and controlled province |
 | Recruit Levies | Convert the province's Manpower Stockpile into units; +1 Authority; no levies can be raised in Long Night | Owned and controlled province |
 | Oversee Construction | Build a building in the province, paying its Silver cost; +1 Authority | Owned and controlled province |
-| Remove Building | Demolish one building other than a Ringfort, at no cost | Owned and controlled province |
+| Remove Building | Demolish one building other than a Ringfort | Owned and controlled province |
 | Lead Trade Mission | Earn 2 Silver and 1 Knowledge, plus bonuses from buildings and the trade partner (below); −1 Authority | Coastal, owned and controlled province |
 | Facilitate Foreign Trade | Open your ports, so holds trading with you this turn deliver their bonus (+1 Silver and +1 Knowledge) to you; −1 Authority; +1 Reputation; one per hold per turn | Coastal, owned and controlled province |
 | Transfer | Send Silver from your hold to another; your character does not move | — |
@@ -204,7 +204,7 @@ You may also trade with another player's hold. Your own yield has no bonus, and 
 
 #### Bribing armies
 
-The province must be within 2 provinces of one you control or of one of your armies. Your bid must **exceed the combined CS** of every eligible hostile army there; leaders don't add to it. If it does, all of them join your hold and you lose 10 Reputation. If it doesn't, nothing changes. **The Silver is spent either way.**
+The province must be within 2 provinces of one you control or of one of your armies. Your bid must **exceed the combined CS** of every eligible hostile army there; leaders don't add to it. If it does, all of them join your hold (−10 Reputation). If it doesn't, nothing changes. **The Silver is spent either way.**
 
 Some armies are not eligible:
 
@@ -217,14 +217,14 @@ Some armies are not eligible:
 | Mission | Effect | Requirement |
 |---|---|---|
 | Research | Gain 1 Knowledge, plus extra with Grove (+1); +1 Reputation | Owned and controlled province |
-| Travel | Move character to any province, or follow another character to the location they occupied at the start of the turn; −1 Authority; hold gains +1 Knowledge | — |
-| Slander Opponent | Target character loses 5 Authority (1 if actor is Outlaw); actor loses 2 Authority; announced publicly in #world-declarations (attacker's name not revealed) | — |
-| Bestow Praises | Target character gains 2 Authority (0 if actor is Outlaw); announced publicly in #world-declarations; no hold Reputation effect | — |
-| Promote Self | Gain 10 Authority (2 if Outlaw); announced publicly in #world-declarations; no hold Reputation effect | — |
+| Travel | Move character to any province, or follow another character to the location they occupied at the start of the turn; −1 Authority; +1 Knowledge | — |
+| Slander Opponent | Target character: −5 Authority (−1 if actor is Outlaw); actor: −2 Authority; announced publicly in #world-declarations (attacker's name not revealed) | — |
+| Bestow Praises | Target character: +2 Authority (0 if actor is Outlaw); announced publicly in #world-declarations | — |
+| Promote Self | +10 Authority (+2 if Outlaw); announced publicly in #world-declarations | — |
 | Establish Relations | Create a private Discord channel with a target hold; +1 Authority | — |
-| Promote Hold | Your hold's Reputation increases by +3. Announced publicly in #world-declarations. Character does not move | — |
-| Infamize Hold | Your hold's Reputation decreases by −3. Announced publicly in #world-declarations. Character does not move | — |
-| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by 1 each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; 3% capture chance + 3% kill chance, each raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any hold); Authority −2 (also if captured); a sabotaged province does not regenerate either stockpile that turn | — |
+| Promote Hold | Raises your hold's standing: +3 Reputation. Announced publicly in #world-declarations. Character does not move | — |
+| Infamize Hold | Shames your own hold: −3 Reputation. Announced publicly in #world-declarations. Character does not move | — |
+| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by 1 each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; 3% capture chance + 3% kill chance, each raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any hold); −2 Authority (also if captured); a sabotaged province does not regenerate either stockpile that turn | — |
 | Counterspy | The character moves to the hold capital. One enemy spy is picked at random from those running **Infiltrate Province** or an Outlaw running **Rally Peasants** in a province you **Control**. Capture chance = 50% + 2.5% per point your Authority exceeds the spy's (clamped 0–100%); the player does not choose the target. On a miss the spy's province (but not faction) is revealed. Targeted spies deliver intel first before the capture roll is applied. Capturing an Outlaw doing Rally Peasants resets their agitation progress | — |
 | Track Down | Reveal a named character's current location, active mission and end-of-turn destination. Always succeeds. The report is posted to your orders channel. Your character does not move | — |
 | Rally Peasants ✦ | Found a new hold where you stand (see below) | No hold (Outlaw); Authority above the controlling Jarl's; once per game |
@@ -761,6 +761,10 @@ Authority changes with every mission:
 | Establish Relations | +1 | |
 | Infiltrate Province | −2 | Whatever the outcome |
 | Assault Management | +3 | |
+| Facilitate Foreign Trade | −1 | |
+| Remove Building | 0 | |
+| Sally Out | 0 | |
+| Claim Jarl | 0 | Only for a challenger who wins |
 | End of every turn | −1 | Every character loses 1 Authority (minimum 0) |
 | Counterspy | 0 | |
 | Claim High Seat | +12 | Only for the winner |
@@ -775,13 +779,13 @@ Authority changes with every mission:
 | Lead Trade Mission | −1 | |
 | Hire Huscarls | −1 | Only on successful hire |
 | Bribe Hostile Army | −1 | Regardless of success or failure |
-| Travel | −1 | Hold gains +1 Knowledge |
-| Slander Opponent | −2 | Target also loses 5 Authority separately; outcome announced in #world-declarations (attacker's name not revealed) |
-| Bestow Praises | 0 | Target gains +2 Authority; outcome announced in #world-declarations |
-| Promote Hold | 0 | Hold gains +3 Reputation; announced in #world-declarations |
-| Infamize Hold | 0 | Hold loses −3 Reputation; announced in #world-declarations |
-| Track Down | 0 | Intel delivered to orders channel; no authority change |
-| Rally Peasants | 0 | Founds a new hold on success; no authority change |
+| Travel | −1 | Hold: +1 Knowledge |
+| Slander Opponent | −2 | Target: −5 Authority; outcome announced in #world-declarations (attacker's name not revealed) |
+| Bestow Praises | 0 | Target: +2 Authority; outcome announced in #world-declarations |
+| Promote Hold | 0 | Hold: +3 Reputation; announced in #world-declarations |
+| Infamize Hold | 0 | Hold: −3 Reputation; announced in #world-declarations |
+| Track Down | 0 | Intel delivered to orders channel |
+| Rally Peasants | 0 | Founds a new hold on success |
 
 ### Claim Jarl (Power Struggle)
 
@@ -909,7 +913,7 @@ The `/social establish-relations` order creates a private Discord text channel b
 - Both hold roles are mentioned in the channel on creation
 - Both holds' orders channels receive a notification that relations have been established
 
-**If a channel for this pair already exists** (in either name order), no new channel is created. The mission still completes and Authority is still awarded.
+**If a channel for this pair already exists** (in either name order), no new channel is created. The mission still completes, with the same gains and costs.
 
 ### Breaking an Alliance
 
@@ -968,13 +972,13 @@ Use `/hold reputation` to see your hold's current score and tier.
 |---|---|
 | Promote Hold | +3 |
 | Infamize Hold | −3 |
-| Bribe Hostile Army (success) | −10 |
-| Oversee Construction (Grove) | +1 |
+| Administrate Province | +1 |
 | Research | +1 |
 | Facilitate Foreign Trade | +1 |
+| Bribe Hostile Army (success) | −10 |
+| Oversee Construction (Grove) | +1 |
 | Lead Trade Mission with a partner off the map | See [Economic Missions](#economic-missions) |
 | Downgrade an alliance (6+ turns) | −5 |
-| Administrate Province | +1 |
 | Execute (public success, or any failure) | −10 |
 | Province Pillaged | −[Silver seized] to the hold controlling the pillaged province (applies to uncontested pillage and to the stockpile seized when a province is captured) |
 | Fight alongside allies in a battle | +1 (to each allied hold on all allied sides) |

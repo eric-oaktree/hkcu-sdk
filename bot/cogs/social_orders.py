@@ -5,8 +5,14 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.game import game
+from bot.game.orders import signed
 from bot.checks import require_unlocked
 from bot.cogs._order_base import OrderBase
+
+
+def _order_value(order: str, key: str) -> str:
+    """A setting for a command description, e.g. "+10"."""
+    return signed(game().order(order, key))
 
 
 class SocialOrdersCog(OrderBase):
@@ -30,7 +36,7 @@ class SocialOrdersCog(OrderBase):
         set_for="Daimyo only: set this mission for a clan member who has not submitted one.",
     )
     @app_commands.autocomplete(
-        province=OrderBase._all_provinces_autocomplete,
+        province=OrderBase._travel_autocomplete,
         target_player=OrderBase._characters_autocomplete,
         set_for=OrderBase._clan_members_without_mission_autocomplete,
     )
@@ -63,6 +69,12 @@ class SocialOrdersCog(OrderBase):
                         "Character not found.", ephemeral=True
                     )
                     return
+                reach = game().order("travel", "range")
+                limit = (
+                    f" You won't move if that is more than {reach} province(s) away."
+                    if reach is not None
+                    else ""
+                )
                 await self._set_character_mission(
                     character.get("discord_id"),
                     "move",
@@ -72,7 +84,7 @@ class SocialOrdersCog(OrderBase):
                     character=character,
                 )
                 await interaction.followup.send(
-                    f"Action set: **Move** to follow **{follow_char.get('character_name', target_player)}** (will move to their location at turn start).",
+                    f"Action set: **Move** to follow **{follow_char.get('character_name', target_player)}** (will move to their location at turn start).{limit}",
                     ephemeral=True,
                 )
                 return
@@ -84,6 +96,21 @@ class SocialOrdersCog(OrderBase):
                 return
 
             province = (await self._canonical_province_name(province)) or province
+            reach = game().order("travel", "range")
+            if reach is not None:
+                from bot.cogs._resolvers_social import within_reach
+                from bot.services.queries import provinces as prov_queries
+
+                start = character.get("current_location") or ""
+                connections = await prov_queries.get_all_connections(self.bot.db)
+                if not within_reach(start, province, connections, reach):
+                    await interaction.followup.send(
+                        f"**{province}** is too far from **{start}**: characters can "
+                        f"travel up to {reach} province(s) a turn.",
+                        ephemeral=True,
+                    )
+                    return
+
             await self._set_character_mission(
                 character.get("discord_id"),
                 "move",
@@ -164,7 +191,8 @@ class SocialOrdersCog(OrderBase):
 
     @social_group.command(
         name="slander-opponent",
-        description="Decrease another Character's Authority by 5.",
+        description="Slander another Character. Their Authority: "
+        f"{_order_value('slander_opponent', 'target_authority')}.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -202,7 +230,8 @@ class SocialOrdersCog(OrderBase):
 
     @social_group.command(
         name="bestow-praises",
-        description="Increase another Character's Authority by 2.",
+        description="Praise another Character. Their Authority: "
+        f"{_order_value('bestow_praises', 'target_authority')}.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -238,7 +267,9 @@ class SocialOrdersCog(OrderBase):
             await interaction.followup.send(f"Error: {e}", ephemeral=True)
 
     @social_group.command(
-        name="promote-self", description="Increase your Character's Authority by 10."
+        name="promote-self",
+        description="Proclaim your Character's greatness. Authority: "
+        f"{_order_value('promote_self', 'authority')}.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -273,7 +304,8 @@ class SocialOrdersCog(OrderBase):
 
     @social_group.command(
         name="infamize-clan",
-        description="Spread shame upon your own clan. −3 reputation. Character stays in place.",
+        description="Spread shame upon your own clan. Reputation: "
+        f"{_order_value('infamize_clan', 'reputation')}. Character stays in place.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -308,7 +340,8 @@ class SocialOrdersCog(OrderBase):
 
     @social_group.command(
         name="promote-clan",
-        description="Promote your clan's reputation. +3 reputation. Character stays in place.",
+        description="Promote your clan's honour. Reputation: "
+        f"{_order_value('promote_clan', 'reputation')}. Character stays in place.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -384,7 +417,9 @@ class SocialOrdersCog(OrderBase):
 
     @social_group.command(
         name="claim-shogunate",
-        description="Daimyo only. Claim Shogunate with 25%+ more provinces/units and higher Authority than the Shogun.",
+        description="Daimyo only. Claim Shogunate with "
+        f"{game().order('claim_shogunate', 'lead_percent')}%+ more provinces/units "
+        "and higher Authority than the Shogun.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -425,7 +460,7 @@ class SocialOrdersCog(OrderBase):
 
     @social_group.command(
         name="infiltrate-province",
-        description="Reduce a province's stockpiles and gather intel. 5% capture/kill chance (scales with Authority).",
+        description="Reduce a province's stockpiles and gather intel. Risks capture and death.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -471,7 +506,7 @@ class SocialOrdersCog(OrderBase):
 
     @social_group.command(
         name="counterspy",
-        description="Capture enemy characters running Infiltrate Province in your territory. Authority change: 0.",
+        description="Capture enemy characters running Infiltrate Province in your territory.",
     )
     @require_unlocked()
     @app_commands.describe(

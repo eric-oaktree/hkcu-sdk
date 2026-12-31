@@ -316,6 +316,8 @@ Command one of your hold's armies to move up to 1 province, or further through f
 
 > **Long Night:** Armies cannot move. Your character still travels to the ordered province.
 
+> **Gains and costs:** +3 Authority.
+
 > **Movement:** Your character moves to the destination province along with the army.
 
 ---
@@ -324,6 +326,8 @@ Command one of your hold's armies to move up to 1 province, or further through f
 Recruit 1–3 Huscarls at a province your hold owns, for 5 Silver each before discounts. If the treasury can't afford the full count, the bot recruits as many as it can.
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one. If that army is gone at resolution, a new army is created.
+
+> **Gains and costs:** −1 Authority.
 
 > **Movement:** Your character moves to the selected province.
 
@@ -356,6 +360,8 @@ Give orders to an army that is besieging a Ringfort. Autocomplete shows only arm
 
 If hostile field armies are also in the province, a field battle follows. The garrison takes no part in it.
 
+> **Gains and costs:** +3 Authority.
+
 > **Movement:** Your character moves to the army's current province.
 
 ---
@@ -365,7 +371,7 @@ If hostile field armies are also in the province, a field battle follows. The ga
 
 Some armies can't be bribed, such as those of the hold that controls a Ringfort in the province. See [the Rules Guide](/) for the full list.
 
-> **Cost:** Always −1 Authority. A successful bribe also costs your hold −10 Reputation.
+> **Gains and costs:** −1 Authority, whatever happens. If the bribe works: −10 Reputation.
 
 > **Movement:** Your character moves to the target province.
 
@@ -374,11 +380,13 @@ Some armies can't be bribed, such as those of the hold that controls a Ringfort 
 ### Social Orders (`/social`)
 
 #### `/social move [province] [target_player]`
-Move your character to any province. Your hold gains **+1 Knowledge** when this order resolves, but your character loses **−1 Authority**. Be cautious: moving into a province controlled by an enemy hold risks capture or death.
+Move your character to any province. Be cautious: moving into a province controlled by an enemy hold risks capture or death.
 
 **Follow a player:** Instead of naming a province, you can name a **`target_player`** character. You move to where that character was at the start of the turn, not to where they go this turn.
 
 > Provide either `province` or `target_player`, not both.
+
+> **Gains and costs:** −1 Authority, +1 Knowledge.
 
 > **Movement:** Your character moves to the selected province (or the target character's location).
 
@@ -387,46 +395,56 @@ Move your character to any province. Your hold gains **+1 Knowledge** when this 
 #### `/social establish-relations [target_hold]`
 Open a private diplomatic channel between your hold and the target hold. At resolution, a new Discord channel is created (named "Your Hold - Target Hold") visible only to both hold roles, with a 2-hour slowmode. If a channel already exists between the two holds, the mission still completes with no duplicate created.
 
+> **Gains and costs:** +1 Authority.
+
 > **Movement:** Your character does not move.
 
 ---
 
 #### `/social slander-opponent [target]`
-Reduce another character's Authority by 5. This is a political attack that weakens a rival's standing in their hold. **The action is announced publicly in #world-declarations** (the target's name is mentioned but not the attacker's). Your own Authority drops by −2.
+Change another character's Authority by −5. This is a political attack that weakens a rival's standing in their hold. **The action is announced publicly in #world-declarations** (the target's name is mentioned but not the attacker's).
 
-> **Outlaw:** If you have no hold, the target loses only 1 Authority. You still lose 2.
+> **Outlaw:** If you have no hold, the target's Authority changes by −1 instead.
+
+> **Gains and costs:** −2 Authority.
 
 > **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social bestow-praises [target]`
-Increase another character's Authority by 2. A goodwill gesture that boosts an ally's standing. **The action is announced publicly in #world-declarations** (the target's name is mentioned). This action does not affect hold Reputation.
+Change another character's Authority by +2. A goodwill gesture that boosts an ally's standing. **The action is announced publicly in #world-declarations** (the target's name is mentioned).
 
-> **Outlaw:** If you have no hold, the Authority gain is reduced to 1/4 (rounded down): target gains 0 Authority.
+> **Outlaw:** If you have no hold, the target's Authority changes by 0 instead.
 
 > **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social promote-self`
-Increase your own Authority by 10. No additional options needed. **The action is announced publicly in #world-declarations** (your character's name is mentioned). This action does not affect hold Reputation.
+Proclaim your own greatness to change your Authority. No additional options needed. **The action is announced publicly in #world-declarations** (your character's name is mentioned).
 
-> **Outlaw:** If you have no hold, the Authority gain is reduced to 1/4 (rounded down): you gain 2 Authority.
+> **Outlaw:** If you have no hold, your Authority changes by +2 instead.
+
+> **Gains and costs:** +10 Authority.
 
 > **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social promote-hold`
-Your hold's Reputation increases by **+3**. The action is announced publicly in #world-declarations. No authority change.
+Raise your hold's standing. The action is announced publicly in #world-declarations.
+
+> **Gains and costs:** +3 Reputation.
 
 > **Movement:** Your character stays at their current location.
 
 ---
 
 #### `/social infamize-hold`
-Your hold's Reputation decreases by **−3**. The action is announced publicly in #world-declarations. No authority change.
+Shame your own hold. The action is announced publicly in #world-declarations.
+
+> **Gains and costs:** −3 Reputation.
 
 > **Movement:** Your character stays at their current location.
 
@@ -435,19 +453,21 @@ Your hold's Reputation decreases by **−3**. The action is announced publicly i
 #### `/social infiltrate-province [province] [sabotage (optional)]`
 Send your character on a spy mission into any province. At resolution:
 
-1. The target province's **Tax Stockpile** and **Manpower Stockpile** each drop by 1 (floored at 0). Multiple hold members infiltrating the same province stack — two spies drain 2 from each. **Set `sabotage: False` to skip the stockpile drain entirely** — this stealth mode still delivers the intel report but leaves no material trace.
+1. The target province's **Tax Stockpile** and **Manpower Stockpile** each drop by 1 (floored at 0). Multiple hold members infiltrating the same province stack. **Set `sabotage: False` to skip the stockpile drain entirely** — this stealth mode still delivers the intel report but leaves no material trace.
 2. A full **province intelligence report** is posted to your hold's orders channel: terrain, resource, province type, buildings, stockpile levels, and the composition of any armies present.
 3. A **risk roll** determines your fate. Base odds are 3% capture + 3% kill. The highest Authority among the leaders of armies in the province is added to both.
-   - **Captured:** Status set to `"captured"` (Authority still takes the usual −2). A brief public notice is posted to `#world-declarations` (province not revealed). Your orders channel and the province controller's orders channel each receive a detailed notification.
+   - **Captured:** Status set to `"captured"` (the order's costs still apply). A brief public notice is posted to `#world-declarations` (province not revealed). Your orders channel and the province controller's orders channel each receive a detailed notification.
    - **Killed:** Removed from the roster, title/hold/Discord roles stripped. Announced in the graveyard.
-   - **Escaped:** No further consequence beyond the Authority loss below.
-4. Your character always loses **−2 Authority**, regardless of outcome.
+   - **Escaped:** No further consequence beyond the costs below.
+4. The order's gains and costs apply whatever the outcome.
 
-**Counterspy interaction:** Counterspy resolves before Infiltrate Province. If an enemy Counterspy catches you this turn, your intel is still delivered but you automatically skip the capture/kill risk roll. You still lose −2 Authority, and your character is imprisoned (moved to the counterspy's capital).
+**Counterspy interaction:** Counterspy resolves before Infiltrate Province. If an enemy Counterspy catches you this turn, your intel is still delivered but you automatically skip the capture/kill risk roll. The order's costs still apply, and your character is imprisoned (moved to the counterspy's capital).
 
 Multiple hold members may each run this mission against different provinces simultaneously. Two spies from the same hold may also target the same province — each drains stockpiles independently.
 
-> **Stealth tip:** Set `sabotage: False` when you want pure intelligence without alerting the target. A province whose stockpiles drop by 1 is a clear sign someone infiltrated it. Omitting the drain leaves no material trace, making it much harder for the owner to know they were watched.
+> **Stealth tip:** Set `sabotage: False` when you want pure intelligence without alerting the target. A province whose stockpiles suddenly drop is a clear sign someone infiltrated it. Omitting the drain leaves no material trace, making it much harder for the owner to know they were watched.
+
+> **Gains and costs:** −2 Authority.
 
 > **Movement:** Your character moves to the target province.
 
@@ -473,7 +493,7 @@ Locate a named character. Always succeeds. At resolution, a report is posted to 
 - Active mission this turn
 - End-of-turn destination (where they will be after resolution)
 
-No Authority change. Your character does not move.
+Your character does not move.
 
 > **Use case:** Before an execution or capture attempt, send a character on Track Down to confirm the target is still at your capital. Track Down resolves last — the end-of-turn destination it reports is accurate, so you'll know whether the target submitted a Travel order before wasting an attempt.
 
@@ -491,7 +511,7 @@ No Authority change. Your character does not move.
 
 On success you become Jarl of a new hold that owns the province, with a rebel army, and are at war with the hold that controlled it. Your army must still win control. Discord roles and channels are set up automatically. The [Rules Guide](/) has the full rules.
 
-If the Authority check fails, you lose the turn but nothing else. `/social promote-self` is the fastest way to build Authority.
+If the Authority check fails, you lose the turn but nothing else. `/social promote-self` is one way to build Authority.
 
 > **Movement:** Your character stays at their current location.
 
@@ -507,6 +527,8 @@ Attempt to seize the Jarl position within your hold. Only works if you are not a
 #### `/social claim-high-seat`
 **Jarl only.** Attempt to claim the High Seat. Requires your hold to have at least 25% more provinces and units than the current High King, AND higher Authority than the High King.
 
+> **Gains and costs:** +12 Authority.
+
 > **Movement:** Your character operates from your own hold's capital.
 
 ---
@@ -518,6 +540,8 @@ Convert a province's tax stockpile into Silver (spendable currency). Only one ch
 
 > **Titles:** Some give extra Knowledge when taxing: Lawspeaker (+1).
 
+> **Gains and costs:** +1 Authority.
+
 > **Movement:** Your character moves to the selected province.
 
 ---
@@ -526,6 +550,8 @@ Convert a province's tax stockpile into Silver (spendable currency). Only one ch
 Convert a province's manpower stockpile into units. The province's buildings decide the unit type. Only one character per hold can recruit in a given province per turn. Check the province first with `/hold province-detail`.
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one.
+
+> **Gains and costs:** +1 Authority.
 
 > **Movement:** Your character moves to the selected province.
 
@@ -547,20 +573,19 @@ Leave the `guns` field alone: nobody sells guns in this game.
 
 > **High Seat tribute:** If another hold has the High Seat, it receives a bonus worth 10% of the Silver that holds earn from trade. This is new Silver and isn't taken from your earnings.
 
+> **Gains and costs:** −1 Authority.
+
 > **Movement:** Your character moves to the selected province.
 
 ---
 
 #### `/econ facilitate-foreign-trade [province]`
-Open your hold's ports to incoming domestic trade partners. This order does not generate Silver or Knowledge directly — it is a **prerequisite** that allows partner holds trading with you this turn to deliver their bonus.
+Open your hold's ports to incoming domestic trade partners. This order is a **prerequisite** that allows partner holds trading with you this turn to deliver their bonus.
 
 **What it does:**
 - Allows any hold running `/econ lead-trade-mission` targeting your hold to deliver **+1 Silver and +1 Knowledge** to your treasury and knowledge pool.
-- Costs your character **−1 Authority**.
-- Earns your hold **+1 Reputation** (your character is publicly opening trade — a politically positive act).
 
 **What it does NOT do:**
-- It does not earn Silver or Knowledge on its own.
 - It does not guarantee anyone will trade with you. You are opening the port; it is up to other holds to route their trade missions your way.
 
 **Province requirement:** Must be a coastal province that your hold both **owns and controls**. Only eligible provinces appear in autocomplete.
@@ -568,6 +593,8 @@ Open your hold's ports to incoming domestic trade partners. This order does not 
 **One per hold per turn:** Only one character per hold may facilitate trade in a given turn. If someone already submitted this order, the bot will block a second submission.
 
 > **How to use this effectively:** Coordinate with allied holds. Tell them "I will facilitate this turn, please target me with your trade mission." If they do, you receive +1 Silver and +1 Knowledge at the cost of one character's order. If multiple allied holds are willing to trade with you, one facilitate order covers all of them — a single submission gates all incoming trades for your hold.
+
+> **Gains and costs:** −1 Authority, +1 Reputation.
 
 > **Movement:** Your character stays at the selected province.
 
@@ -579,6 +606,8 @@ Build a structure in one of your provinces. Select the province, then the buildi
 > **Full building slots:** If every slot is taken, the bot shows a **dropdown menu** asking which building to replace. The old building is destroyed.
 
 > **Ringfort upgrades:** If the province already has a Ringfort, choosing it again **upgrades** it one level. Upgrades cost **2 Ringfort Points** and no Silver. The highest level is 2.
+
+> **Gains and costs:** +1 Authority.
 
 > **Movement:** Your character moves to the selected province.
 
@@ -592,14 +621,18 @@ Demolish one building from an owned and controlled province at no Silver cost. S
 ---
 
 #### `/econ research [province]`
-Gain 1 Knowledge and **+1 Reputation**, at a province you own and control. Use it when you need Knowledge but have no coast to trade from. Buildings add Knowledge: Grove (+1).
+Gain 1 Knowledge at a province you own and control. Use it when you need Knowledge but have no coast to trade from. Buildings add Knowledge: Grove (+1).
+
+> **Gains and costs:** +1 Reputation.
 
 > **Movement:** Your character moves to the selected province.
 
 ---
 
 #### `/econ administrate-province [province] [attach (optional)]`
-**Requires Runes 2.** Collect a province's taxes *and* raise its levies in one order, doing the work of both `/econ tax-province` and `/econ recruit-levies`. Your hold also gains **+1 Reputation**.
+**Requires Runes 2.** Collect a province's taxes *and* raise its levies in one order, doing the work of both `/econ tax-province` and `/econ recruit-levies`.
+
+> **Gains and costs:** +1 Authority, +1 Reputation.
 
 > **Movement:** Your character moves to the selected province.
 
@@ -737,7 +770,7 @@ Your tier affects how well your Huscarls fight, what you may recruit and how eas
 
 **Being at peace is profitable.** Every turn you are not at war gives your hold +1 Reputation passively. A hold that avoids conflict entirely still slowly climbs the reputation ladder over time.
 
-**Promote Hold is the most efficient direct action for building Reputation.** It requires no special buildings, no tech, and no combat — just +3 Reputation per use, announced publicly. If your hold is below Honorable and wants to climb, Promote Hold should be a regular part of your rotation.
+**Promote Hold builds Reputation directly.** It requires no special buildings, no tech, and no combat — just +3 Reputation per use, announced publicly. If your hold is below Honorable and wants to climb, use it regularly.
 
 **Executing characters is expensive reputationally.** A public successful execution costs −10 Reputation, and any failed attempt also costs −10. Holds that routinely attempt executions will slide toward Pariah status quickly. Make sure the elimination of a target is worth more than the diplomatic cost.
 
@@ -777,7 +810,7 @@ Your tier affects how well your Huscarls fight, what you may recruit and how eas
 
 **Use Track Down before executing.** Before `/hold execute`, send someone on `/social track-down` to see whether the target is about to leave your capital.
 
-**Infiltrate with `sabotage: False` for pure intel.** The default sabotage drains the target's stockpiles by 1 each, which tells them they've been infiltrated. Setting `sabotage: False` delivers the same full province report but leaves no trace — useful when you want to know the state of a province without tipping off the owner.
+**Infiltrate with `sabotage: False` for pure intel.** The default sabotage drains the target's stockpiles, which tells them they've been infiltrated. Setting `sabotage: False` delivers the same full province report but leaves no trace — useful when you want to know the state of a province without tipping off the owner.
 
 **Counterspy catches one spy at a time.** If you suspect multiple enemies are infiltrating your province, multiple hold members can each run `/social counterspy` independently. Each catches one spy. They don't share the catch — run as many as you expect threats.
 
@@ -791,7 +824,7 @@ Your tier affects how well your Huscarls fight, what you may recruit and how eas
 
 ### Authority and Power
 
-**Authority is secret but influential.** You don't know your rivals' exact scores, but Authority decides executions, captures, spying, power struggles and High Seat claims. Promote Self (+10) is the largest jump, but it is announced publicly.
+**Authority is secret but influential.** You don't know your rivals' exact scores, but Authority decides executions, captures, spying, power struggles and High Seat claims. Promote Self (+10) is announced publicly.
 
 **A Jarl leading an army is harder to execute.** The −3 modifier on the execution threshold for a target leading an army means that if you want to protect a key character, keeping them in command of an army is a passive defense against assassination.
 
@@ -897,11 +930,11 @@ Use `/hold holdings` to see which provinces you own.
 |---|---|
 | `/social move` | Move your character to any province |
 | `/social establish-relations` | Open a diplomatic channel with another hold |
-| `/social slander-opponent` | Decrease a character's Authority by 5 (1 if outlaw); your own Authority drops by −2 |
-| `/social bestow-praises` | Increase a character's Authority by 2 (0 if outlaw); no reputation effect |
-| `/social promote-self` | Increase your own Authority by 10 (2 if outlaw); no reputation effect |
-| `/social promote-hold` | +3 hold reputation; announced publicly |
-| `/social infamize-hold` | −3 hold reputation; announced publicly |
+| `/social slander-opponent` | Change a character's Authority by −5 (−1 if outlaw); −2 Authority for you |
+| `/social bestow-praises` | Change a character's Authority by +2 (0 if outlaw) |
+| `/social promote-self` | Change your own Authority by +10 (+2 if outlaw) |
+| `/social promote-hold` | +3 Reputation; announced publicly |
+| `/social infamize-hold` | −3 Reputation; announced publicly |
 | `/social infiltrate-province` | Gather intel; optionally drain target province stockpiles (sabotage: True/False); risk capture/death |
 | `/social counterspy` | Catch one enemy spy running Infiltrate Province in your controlled territory |
 | `/social track-down` | Reveal a character's location, mission, and end-of-turn destination |
@@ -916,11 +949,11 @@ Use `/hold holdings` to see which provinces you own.
 | `/econ tax-province` | Convert tax stockpile to Silver |
 | `/econ recruit-levies` | Convert manpower stockpile to units |
 | `/econ lead-trade-mission` | Trade from a coastal province with a trade partner or another hold |
-| `/econ facilitate-foreign-trade` | Let holds trading with you deliver their bonus; −1 Authority, +1 Reputation |
+| `/econ facilitate-foreign-trade` | Let holds trading with you deliver their bonus; −1 Authority; +1 Reputation |
 | `/econ oversee-construction` | Build or upgrade a building |
 | `/econ remove-building` | Demolish a building other than a Ringfort (free) |
-| `/econ research` | Gain Knowledge and +1 Reputation |
-| `/econ administrate-province` | Requires Runes 2: tax and recruit in one order; +1 Reputation |
+| `/econ research` | Gain Knowledge; +1 Reputation |
+| `/econ administrate-province` | Requires Runes 2: tax and recruit in one order; +1 Authority; +1 Reputation |
 | `/econ transfer` | Send Silver to another hold |
 | `/econ recruit-character` | Requires Runes 2: recruit a character (3 Silver; free for Honorable holds) |
 
