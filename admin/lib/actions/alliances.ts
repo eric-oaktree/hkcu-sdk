@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -14,12 +15,14 @@ const RelationSchema = z.object({
 const UpdateRelationSchema = RelationSchema.omit({ clan_a: true, clan_b: true });
 
 export async function listAlliances() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM clan_relations ORDER BY clan_a, clan_b`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createAlliance(data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = RelationSchema.safeParse(raw);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -42,6 +45,7 @@ export async function createAlliance(data: FormData) {
 }
 
 export async function updateAlliance(pk: string, data: FormData) {
+  await requireRole("protected");
   const [clan_a, clan_b] = pk.split("|");
   const raw = Object.fromEntries(data);
   const parsed = UpdateRelationSchema.safeParse(raw);
@@ -63,6 +67,7 @@ export async function updateAlliance(pk: string, data: FormData) {
 }
 
 export async function deleteAlliance(pk: string) {
+  await requireRole("protected");
   const [clan_a, clan_b] = pk.split("|");
   const sql = getDb();
   try {

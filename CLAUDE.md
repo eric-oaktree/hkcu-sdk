@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-**hegemon-sdk** — engine for play-by-Discord strategy games (Python 3.13, discord.py 2.4, PostgreSQL/asyncpg), extracted from sengoku-jidae. Single Discord guild, slash commands only.
+**HKCU SDK** — engine for play-by-Discord strategy games (Python 3.13, discord.py 2.4, PostgreSQL/asyncpg), extracted from sengoku-jidae. Single Discord guild, slash commands only.
 
 ## Game packs (read this first)
 
@@ -21,9 +21,10 @@ Everything specific to one game lives in `games/<name>/` and is read through `bo
 - Tests run on `tests/packs/reference`, which holds the rule numbers they assert; use `use_pack("norse")` to prove a rule follows the pack.
 - Sections below that quote numbers or names describe the reference pack.
 
+- Every admin site server action (`admin/lib/actions/`) must start with `await requireRole("protected")` (or `"admin"` for accounts): actions are public endpoints. `admin/tests/actions-guard.test.ts` checks them all.
 - The admin site's guides (`admin/content/rules_guide.md`, `user_guide.md`) are generated. Edit the templates in `bot/game/guides/` when a rule or command changes, then run `python -m bot.game guides`.
 
-`python -m bot.game validate|info|preview|battle|simulate|seed|discord|new|guides|docs`
+`python -m bot.game validate|info|preview|battle|simulate|seed|discord|new|guides|admin-invite|docs`
 
 ## Git Branching
 

@@ -3,7 +3,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/ui/Toast";
 
 export const metadata: Metadata = {
-  title: "Hegemon Admin",
+  title: "HKCU SDK Admin",
   description: "Game administration panel",
 };
 

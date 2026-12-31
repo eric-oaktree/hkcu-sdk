@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -12,12 +13,14 @@ const TerrainSchema = z.object({
 const UpdateTerrainSchema = TerrainSchema.omit({ terrain_name: true });
 
 export async function listTerrain() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM terrain_types ORDER BY terrain_name`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createTerrain(data: FormData) {
+  await requireRole("protected");
   const parsed = TerrainSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -31,6 +34,7 @@ export async function createTerrain(data: FormData) {
 }
 
 export async function updateTerrain(pk: string, data: FormData) {
+  await requireRole("protected");
   const parsed = UpdateTerrainSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -44,6 +48,7 @@ export async function updateTerrain(pk: string, data: FormData) {
 }
 
 export async function deleteTerrain(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM terrain_types WHERE terrain_name=${pk}`;

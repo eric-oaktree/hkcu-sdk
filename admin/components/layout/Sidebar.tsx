@@ -76,7 +76,7 @@ export default function Sidebar({
   return (
     <aside className="w-56 bg-mantle border-r border-surface0 flex flex-col h-screen sticky top-0 overflow-y-auto">
       <Link href="/admin/" className="px-4 py-5 border-b border-surface0 block hover:bg-surface0/50 transition-colors">
-        <p className="text-text font-semibold text-sm tracking-wide">HEGEMON</p>
+        <p className="text-text font-semibold text-sm tracking-wide">HKCU SDK</p>
         <p className="text-overlay0 text-xs">Admin Panel</p>
       </Link>
 

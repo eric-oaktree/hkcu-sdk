@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -20,12 +21,14 @@ const CharacterSchema = z.object({
 const UpdateCharacterSchema = CharacterSchema.omit({ discord_id: true });
 
 export async function listCharacters() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM characters ORDER BY character_name`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createCharacter(data: FormData) {
+  await requireRole("protected");
   const parsed = CharacterSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -42,6 +45,7 @@ export async function createCharacter(data: FormData) {
 }
 
 export async function updateCharacter(pk: string, data: FormData) {
+  await requireRole("protected");
   const parsed = UpdateCharacterSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -70,6 +74,7 @@ export async function updateCharacter(pk: string, data: FormData) {
 }
 
 export async function deleteCharacter(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM characters WHERE discord_id = ${pk}`;

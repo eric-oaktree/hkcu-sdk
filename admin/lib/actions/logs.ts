@@ -1,7 +1,9 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 
 export async function listMissionLog() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`
     SELECT id, discord_id, character_name, faction, location, mission, title, order_meta, year, turn, logged_at
@@ -13,6 +15,7 @@ export async function listMissionLog() {
 }
 
 export async function listCharacterLog() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`
     SELECT id, discord_id, character_name, year, turn,
@@ -26,6 +29,7 @@ export async function listCharacterLog() {
 }
 
 export async function listClanLog() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`
     SELECT id, clan, year, turn, mon, provinces, armies, units,

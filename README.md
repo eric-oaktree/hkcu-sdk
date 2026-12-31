@@ -1,5 +1,10 @@
 # HKCU SDK
 
+> **This is an alpha.** Settings, pack files and database tables can change between versions
+> without an upgrade path, so finish a running game on the version you started it with.
+> Please report bugs and rough edges in
+> [GitHub issues](https://github.com/eric-oaktree/hkcu-sdk/issues).
+
 An engine for play-by-Discord strategy games: factions of players share a map, give
 orders in slash commands, and a turn resolves on a deadline.
 
@@ -52,7 +57,7 @@ uv run python main.py
 `seed` only works on a database with no game in it. It never overwrites one. A pack is
 read when the bot starts, so restart after editing. Editing the map, factions or
 building prices after seeding has no effect on a running game; change those in the
-admin site (`admin/`).
+[admin site](#admin-site).
 
 ### Discord setup
 
@@ -82,11 +87,52 @@ To set a server up by hand instead, create:
 - **Categories**: one for each region in `game.yaml`, under the key the pack gives it, and
   one for diplomacy channels in `diplo_category_ids`.
 
+### Admin site
+
+A website where umpires view and correct the running game, and players read the rules and
+see the map. It needs a seeded database, and [Node.js](https://nodejs.org) 22. From the
+repository's folder:
+
+```bash
+export DATABASE_URL=postgresql://user:pass@host/db    # the same database as the bot
+export JWT_SECRET=$(openssl rand -hex 32)             # signs logins: keep it secret, and reuse it
+uv run python -m bot.game admin-invite                # prints a code for your first account
+cd admin
+npm ci
+npm run dev                                           # http://localhost:3000
+```
+
+Register at `/register` with the code. That account is a super admin, who can invite others
+under **Admin → Invites**:
+
+- **super_admin** can do everything, including managing accounts.
+- **admin** can view and edit the game.
+- **player** can only change their own password.
+
+The rules, bot guide and map are public: anyone who can reach the site can read them. Before
+you put it on the internet, build it (`npm run build`) and serve it over HTTPS, because
+login cookies are only sent over HTTPS in production.
+
+### With Docker
+
+Docker Compose runs the database, bot and admin site together. In `.env`, set
+`DISCORD_BOT_TOKEN`, `POSTGRES_PASSWORD` (letters and digits only) and `JWT_SECRET`, and
+`GAME_PACK` if it isn't `norse`. Fill in `config.yaml` as under
+[Discord setup](#discord-setup). Then:
+
+```bash
+docker compose build
+docker compose run --rm bot uv run python -m bot.game seed
+docker compose run --rm bot uv run python -m bot.game admin-invite
+docker compose up -d
+```
+
 ## Develop
 
 ```bash
 uv run pytest                      # unit tests
 uv run pytest tests/integration    # against a real Postgres
+cd admin && npm test               # the admin site
 ```
 
 The integration tests start a throwaway Postgres container and remove it when they finish,

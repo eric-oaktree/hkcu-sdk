@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -32,12 +33,14 @@ const ProvinceSchema = z.object({
 const UpdateProvinceSchema = ProvinceSchema.omit({ province_name: true });
 
 export async function listProvinces() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM provinces ORDER BY province_name`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createProvince(data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = ProvinceSchema.safeParse({ ...raw, coastal: raw.coastal === "on", fortress_no_retreat: raw.fortress_no_retreat === "on" });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -55,6 +58,7 @@ export async function createProvince(data: FormData) {
 }
 
 export async function updateProvince(pk: string, data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = UpdateProvinceSchema.safeParse({ ...raw, coastal: raw.coastal === "on", fortress_no_retreat: raw.fortress_no_retreat === "on" });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -94,6 +98,7 @@ export async function updateProvince(pk: string, data: FormData) {
 }
 
 export async function deleteProvince(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM provinces WHERE province_name = ${pk}`;

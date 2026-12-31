@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -18,12 +19,14 @@ function normalize(a: string, b: string): [string, string] {
 }
 
 export async function listProvinceConnections() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM province_connections ORDER BY province_a, province_b`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createProvinceConnection(data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = ConnectionSchema.safeParse({
     ...raw,
@@ -48,6 +51,7 @@ export async function createProvinceConnection(data: FormData) {
 }
 
 export async function updateProvinceConnection(province_a: string, province_b: string, data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = UpdateConnectionSchema.safeParse({
     mountain: raw.mountain === "on",
@@ -70,6 +74,7 @@ export async function updateProvinceConnection(province_a: string, province_b: s
 }
 
 export async function deleteProvinceConnection(province_a: string, province_b: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM province_connections WHERE province_a=${province_a} AND province_b=${province_b}`;

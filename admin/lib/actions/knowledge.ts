@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -23,12 +24,14 @@ function techLevels(data: FormData) {
 }
 
 export async function listKnowledge() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM clan_knowledge ORDER BY clan`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createKnowledge(data: FormData) {
+  await requireRole("protected");
   const parsed = KnowledgeSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const levels = techLevels(data);
@@ -45,6 +48,7 @@ export async function createKnowledge(data: FormData) {
 }
 
 export async function updateKnowledge(pk: string, data: FormData) {
+  await requireRole("protected");
   const parsed = UpdateKnowledgeSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const levels = techLevels(data);
@@ -60,6 +64,7 @@ export async function updateKnowledge(pk: string, data: FormData) {
 }
 
 export async function deleteKnowledge(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM clan_knowledge WHERE clan=${pk}`;

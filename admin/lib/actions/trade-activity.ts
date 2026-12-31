@@ -1,7 +1,9 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 
 export async function listTradeActivity() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`
     SELECT

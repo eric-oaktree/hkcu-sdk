@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -17,12 +18,14 @@ const BuildingSchema = z.object({
 const UpdateBuildingSchema = BuildingSchema.omit({ building_key: true });
 
 export async function listBuildings() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM building_types ORDER BY building_key`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createBuilding(data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = BuildingSchema.safeParse({
     ...raw,
@@ -44,6 +47,7 @@ export async function createBuilding(data: FormData) {
 }
 
 export async function updateBuilding(pk: string, data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = UpdateBuildingSchema.safeParse({
     ...raw,
@@ -68,6 +72,7 @@ export async function updateBuilding(pk: string, data: FormData) {
 }
 
 export async function deleteBuilding(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM building_types WHERE building_key=${pk}`;

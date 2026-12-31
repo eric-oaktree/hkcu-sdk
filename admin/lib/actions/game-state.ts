@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 
 export interface MissionLogEntry {
@@ -23,12 +24,14 @@ export interface ClanLogEntry {
 }
 
 export async function getGameState() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM game_state LIMIT 1`;
   return rows[0] ?? null;
 }
 
 export async function getDashboardStats() {
+  await requireRole("protected");
   const sql = getDb();
   const [
     gameState,
@@ -81,6 +84,7 @@ export async function updateGameState(
   _prev: { error?: string } | undefined,
   formData: FormData
 ) {
+  await requireRole("protected");
   const parsed = UpdateGameStateSchema.safeParse({
     current_turn: formData.get("current_turn"),
     current_year: formData.get("current_year"),

@@ -16,7 +16,7 @@ export default async function ChangePasswordPage() {
         <p className="text-subtext0 text-sm mb-6">
           You must set a new password before continuing.
         </p>
-        <ChangePasswordForm userId={session.userId} />
+        <ChangePasswordForm />
       </div>
     </div>
   );

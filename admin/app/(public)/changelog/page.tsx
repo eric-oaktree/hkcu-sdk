@@ -3,7 +3,7 @@ import path from "path";
 import { markedWithIds } from "@/lib/marked-with-ids";
 
 export const metadata = {
-  title: "Changelog — Hegemon",
+  title: "Changelog — HKCU SDK",
 };
 
 export default async function ChangelogPage() {

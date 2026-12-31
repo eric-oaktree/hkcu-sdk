@@ -2,7 +2,7 @@ import getDb from "@/lib/db";
 import MapClient from "./MapClient";
 import type { MapData } from "./types";
 
-export const metadata = { title: "Map — Hegemon" };
+export const metadata = { title: "Map — HKCU SDK" };
 export const dynamic = "force-dynamic";
 
 export default async function MapPage() {

@@ -3,7 +3,7 @@ import path from "path";
 import { markedWithIds } from "@/lib/marked-with-ids";
 
 export const metadata = {
-  title: "Bot Guide — Hegemon",
+  title: "Bot Guide — HKCU SDK",
 };
 
 export default async function BotGuidePage() {

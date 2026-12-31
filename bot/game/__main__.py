@@ -240,6 +240,11 @@ def main() -> None:
         "which are dropped again",
     )
     sub.add_parser(
+        "admin-invite",
+        help="make a code to register the admin site's first super admin, "
+        "in $DATABASE_URL",
+    )
+    sub.add_parser(
         "docs", help="regenerate docs/effects.md, orders.md, settings.md and schemas/"
     )
     args = parser.parse_args()
@@ -277,6 +282,21 @@ def main() -> None:
                 asyncio.run(setup(pack, token, REPO_ROOT / "config.yaml", args.apply))
             except SetupError as e:
                 sys.exit(str(e))
+        elif args.command == "admin-invite":
+            from bot.game.admin_invite import DAYS, InviteError, create_invite
+
+            url = os.environ.get("DATABASE_URL")
+            if not url:
+                sys.exit("Set DATABASE_URL first.")
+            try:
+                code = asyncio.run(create_invite(url))
+            except InviteError as e:
+                sys.exit(str(e))
+            print(f"Invite code: {code}")
+            print(
+                f"Register with it at /register on the admin site within {DAYS} days. "
+                "It works once and makes a super admin, so keep it private."
+            )
         elif args.command == "validate":
             print(f"{_check(args.pack).name}: OK")
         else:

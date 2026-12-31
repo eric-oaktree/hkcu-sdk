@@ -1,6 +1,6 @@
 # Database Schema
 
-PostgreSQL database for a Hegemon SDK game. All tables created by `migrations/versions/` in numbered order.
+PostgreSQL database for an HKCU SDK game. All tables created by `migrations/versions/` in numbered order.
 
 A new game's rows come from its pack: `python -m bot.game seed`. That also fills `provinces.map_x`, `provinces.map_y` (0–1 layout position), `clans.color` and `terrain_types.emoji`, which the admin map uses.
 

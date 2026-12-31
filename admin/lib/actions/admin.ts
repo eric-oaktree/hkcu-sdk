@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { generateTempPassword } from "@/lib/auth";
 import { hashPassword } from "@/lib/auth.server";
 import { ROLES, type Role } from "@/lib/roles";
 
 export async function listUsers() {
+  await requireRole("admin");
   const sql = getDb();
   return sql`
     SELECT id, username, role, must_change_pw, created_at
@@ -19,6 +21,7 @@ export async function listUsers() {
 export async function adminResetPassword(
   targetUserId: number
 ): Promise<{ tempPassword: string } | { error: string }> {
+  await requireRole("admin");
   const sql = getDb();
   const existing = await sql`SELECT id FROM admin_users WHERE id = ${targetUserId}`;
   if (existing.length === 0) return { error: "User not found" };
@@ -38,6 +41,7 @@ export async function adminChangeRole(
   targetUserId: number,
   newRole: Role
 ): Promise<{ error: string } | void> {
+  await requireRole("admin");
   const parsed = z.enum(ROLES).safeParse(newRole);
   if (!parsed.success) return { error: "Invalid role" };
 
@@ -51,6 +55,7 @@ export async function adminChangeRole(
 // ── Invite codes ──────────────────────────────────────────────────────────
 
 export async function listInviteCodes() {
+  await requireRole("admin");
   const sql = getDb();
   return sql`
     SELECT
@@ -67,12 +72,12 @@ export async function listInviteCodes() {
 const CreateInviteSchema = z.object({
   role: z.enum(ROLES),
   expiresInDays: z.coerce.number().int().min(1).max(365).optional(),
-  createdBy: z.number().int(),
 });
 
 export async function createInviteCode(
   params: z.infer<typeof CreateInviteSchema>
 ): Promise<{ code: string } | { error: string }> {
+  const user = await requireRole("admin");
   const parsed = CreateInviteSchema.safeParse(params);
   if (!parsed.success) return { error: "Invalid parameters" };
 
@@ -91,13 +96,14 @@ export async function createInviteCode(
   const sql = getDb();
   await sql`
     INSERT INTO invite_codes (code, role, created_by, expires_at)
-    VALUES (${code}, ${parsed.data.role}, ${parsed.data.createdBy}, ${expiresAt})
+    VALUES (${code}, ${parsed.data.role}, ${user.id}, ${expiresAt})
   `;
   revalidatePath("/admin/invites");
   return { code };
 }
 
 export async function revokeInviteCode(code: string): Promise<void> {
+  await requireRole("admin");
   const sql = getDb();
   await sql`
     DELETE FROM invite_codes WHERE code = ${code} AND used_at IS NULL
