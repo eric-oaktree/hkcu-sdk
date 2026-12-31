@@ -51,13 +51,22 @@ cp .env.example .env                        # set the token, database and GAME_P
 export GAME_PACK=mygame DATABASE_URL=postgresql://user:pass@host/db
 uv run playwright install chromium          # draws the map
 uv run python -m bot.game seed              # creates the tables and opening position
-uv run python main.py
+uv run --env-file .env python main.py
 ```
 
 `seed` only works on a database with no game in it. It never overwrites one. A pack is
 read when the bot starts, so restart after editing. Editing the map, factions or
 building prices after seeding has no effect on a running game; change those in the
 [admin site](#admin-site).
+
+### Turns
+
+An admin ends a turn with `/resolve`. Or set a deadline with `/admin set-deadline` and turn on
+`/admin auto-res`: the game locks at the deadline, resolves a few minutes later and sets the
+next deadline. This works on any host.
+
+A resolved turn can't be undone, so back up the database before each one, for example with
+`pg_dump`. On Railway the bot can do it before each automatic turn: set `RAILWAY_API_TOKEN`.
 
 ### Discord setup
 
