@@ -1,0 +1,152 @@
+# Game packs
+
+A pack is a folder in `games/`. `GAME_PACK` picks one by name, or by path if it contains
+a `/`. The default is `norse`.
+
+```
+games/mygame/
+  game.yaml          name, calendar, titles, regions, wording
+  rules.yaml         combat, prices, terrain, province types, trade partners
+  units.yaml         the seven unit slots
+  techs.yaml         up to five tech trees
+  buildings.yaml
+  factions.yaml
+  names.txt          words for army names, one per line, at least 20
+  rules.md           house rules for Umpire Assist
+  map/provinces.csv, map/connections.csv      see map-format.md
+```
+
+Run `python -m bot.game validate mygame` after every edit. It checks names across files,
+unknown settings, unreachable provinces and more.
+
+## Player guides
+
+`python -m bot.game guides mygame` writes the rules and bot guides that the admin site
+shows at `/` and `/bot`. Run it whenever the pack changes, then rebuild the site.
+
+The guides take their tables, prices, names and commands from the pack, and leave out
+rules it doesn't use. To change the wording, edit the templates in `bot/game/guides/`,
+not the files in `admin/content/`. Write them in the engine's words, as in bot messages.
+
+Umpire Assist reads the same rules guide, generated from the running pack, plus your
+`rules.md`. Put only house rules there: rulings, conduct, anything run by hand. They win
+where the two differ. Players don't see `rules.md`, so publish house rules yourself.
+
+## Effects
+
+Packs contain no code. Techs, buildings, titles and seasons carry **effects**: named
+rules with a number.
+
+```yaml
+3: {winter_loss_reduction: 0.15, cross_mountains: 1}
+```
+
+The engine adds up an effect from all its sources and applies it. If nothing in your
+pack grants an effect, that rule doesn't exist in your game. This is how you move a perk
+to another tree, split it over levels, or drop it. [effects.md](effects.md) lists them all.
+
+A second copy of a building in one province adds nothing, except for `guns_per_turn`.
+
+## game.yaml
+
+| Setting | Meaning |
+|---|---|
+| `name`, `setting` | Shown in the CLI and given to Umpire Assist |
+| `rules_guide` | Optional path from the repo root to the house rules. Default: `rules.md` in the pack |
+| `calendar.start_year` | First year |
+| `calendar.seasons` | In order: `name`, `turns`, `effects`. Their turns add up to a year |
+| `titles.leader`, `titles.supreme` | Faction leader, and the single ruler of the realm |
+| `titles.officers` | `name`, `requires` (one tech level), `effects` |
+| `regions` | Region name → the `config.yaml` channel key of its Discord category |
+| `npc_factions` | Factions hidden from player lists |
+| `terms` | Wording, below |
+
+A year's length also sets when an alliance counts as long-standing and how often peace
+streaks pay out. Give one season `consolidate`, or conquered provinces never become owned.
+
+### Wording
+
+The engine's messages use its own words (clan, Mon, Daimyo, Samurai and so on). The bot
+swaps in yours in messages, buttons,
+and command names and descriptions, so `/army hire-samurai` becomes `/army hire-huscarls`.
+What players write in letters is left alone.
+
+Titles, units, techs, the winter season and special buildings (fortress, seat, wharf,
+siege works, laboratory) are swapped automatically. List the rest under `terms`:
+
+```yaml
+terms:
+  Mon: Silver
+  clan: hold
+  Shogunate: High Seat
+```
+
+Case and a plural *-s* are handled for you. A replacement can't contain a word that is
+itself replaced. Matching is by whole word, so a character called "Clan Mac" would be
+changed too.
+
+## rules.yaml
+
+`combat`, `economy` and `characters` need every key shown in the example. The less
+obvious ones:
+
+| Setting | Meaning |
+|---|---|
+| `combat.die` | Both sides roll 1 to this |
+| `combat.retreat_recovery` | Share of its size a routed army needs in reinforcements |
+| `combat.elite_support_rate`, `_cap` | Strength per 3 basic units, up to the cap for each elite |
+| `combat.winter_loss_rate` | Share of units lost each winter turn |
+| `combat.move_range` | Provinces per move order through any territory |
+| `economy.building_slots` | Per province, before tech. The most is 5 |
+
+Battle damage is `round((terrain modifier + river modifier + roll) / 100 × strength)`, so
+a bigger die makes battles bloodier as well as more random.
+
+- `terrain`: `attack`, `defend` and `emoji` for each type.
+- `fortress_levels`: numbered from 1. `attack` and `defend` replace the terrain's in an assault.
+- `province_types`: `regen`, `cap`, `urban`, and `free_elite_at` (levy size that earns a free
+  elite, with the tech). `urban` types get the urban effects. Put the basic type last.
+- `start_units`: units per province type at the start. Unowned provinces get them as
+  neutral garrisons, hostile to everyone.
+- `trade_partners`: powers off the map, with `mon`, `knowledge`, `rep` and `guns_allowed`.
+- `reputation_tiers`: the lowest score for each. Keep the five names and relabel them in `terms`.
+
+## units.yaml
+
+There are seven slots with fixed roles. Rename them and set their strength:
+
+| Slot | Role |
+|---|---|
+| `spear_levies` | Raised where no building says otherwise. Required |
+| `sword_levies`, `archer_levies`, `cavalry` | Raised where a building has that `unit` |
+| `firearm_levies` | Made by spending guns on other levies |
+| `samurai` | The elite: bought, and paid 1 money each winter turn or lost. Required |
+| `siege_weapons` | Lower fortress levels. They don't fight |
+
+`terrain_strength` overrides `strength` on a terrain. `paired_with` gives +1 strength for
+each pair with another slot. Leave out slots you don't want, but `casualty_order` must
+still list all six fighting slots. Slots missing from `winter_order` survive winter.
+
+## techs.yaml
+
+The slots are `expansion`, `development`, `warfare`, `piety` and `learning`; their names and
+effects are yours. Number levels from 1, with `{}` for a level that only unlocks something.
+Buildings and titles state their own requirement, such as `requires: {learning: 1}`.
+`breakpoints` are the knowledge totals for the 1st, 2nd, 3rd... advance in any tree.
+
+## buildings.yaml
+
+| Setting | Meaning |
+|---|---|
+| `type` | `Universal` (default), a province type, or `RGO`: only where `resource` is found |
+| `cost` | Defaults to `default_cost` |
+| `requires` | One tech level |
+| `unit` | Levy slot the province raises. One such building fits in a province |
+| `effects`, `description` | What it does, and what players are told |
+
+Exactly one building needs the `fortress` effect. Fortresses don't use a building slot.
+
+## factions.yaml
+
+`color` as `#rrggbb`, `capital` (a province it owns) and `treasury`. Starting provinces are
+in the map file.

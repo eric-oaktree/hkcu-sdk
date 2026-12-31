@@ -1,0 +1,19 @@
+# The engine has seven unit slots, each with a fixed role:
+#   spear_levies    what a province raises without a unit building
+#   sword_/archer_levies, cavalry   raised where a building says so
+#   firearm_levies  made by spending guns on other levies
+#   samurai         the elite: bought, paid in winter, supported by levies
+#   siege_weapons   bombard fortresses; never fight
+units:
+  spear_levies: {name: Spear Levies, strength: 1}
+  sword_levies: {name: Sword Levies, strength: 1}
+  archer_levies: {name: Archer Levies, strength: 1, paired_with: sword_levies}
+  cavalry: {name: Cavalry, strength: 1, terrain_strength: {Plains: 2}}
+  firearm_levies: {name: Firearm Levies, strength: 2}
+  samurai: {name: Samurai, strength: 2}
+  siege_weapons: {name: Siege Weapons}
+
+# Who dies first in battle. Garrisons fill in the reverse order.
+casualty_order: [spear_levies, sword_levies, archer_levies, cavalry, firearm_levies, samurai]
+# Who dies first in winter. Units left out are safe.
+winter_order: [spear_levies, archer_levies, sword_levies, cavalry, firearm_levies]

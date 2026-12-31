@@ -1,0 +1,604 @@
+"""Game packs: load a game's rules, theme and map from ``games/<name>/``.
+
+The engine reads every themed name and tunable number through :func:`game`.
+See docs/game-pack.md for the file formats.
+"""
+
+from __future__ import annotations
+
+import csv
+import os
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+GAMES_DIR = REPO_ROOT / "games"
+DEFAULT_PACK = "norse"
+
+# The database stores units and techs in fixed columns. A pack names and tunes
+# these slots, and may leave some unused, but can't add new ones yet.
+LEVY_SLOTS = (
+    "spear_levies",
+    "sword_levies",
+    "archer_levies",
+    "cavalry",
+    "firearm_levies",
+)
+ELITE_SLOT = "samurai"
+SIEGE_SLOT = "siege_weapons"
+UNIT_SLOTS = (*LEVY_SLOTS, ELITE_SLOT, SIEGE_SLOT)
+# Clan of the armies guarding unowned provinces. The engine treats it as hostile to all.
+NEUTRAL_CLAN = "NPC"
+TECH_SLOTS = ("expansion", "development", "warfare", "piety", "learning")
+
+_TRUE = {"true", "yes", "y", "1", "x"}
+
+
+class PackError(ValueError):
+    """The pack can't be loaded. The message says which file and what to fix."""
+
+
+@dataclass(frozen=True)
+class Season:
+    name: str
+    turns: int
+    effects: dict[str, float]
+
+
+@dataclass(frozen=True)
+class Officer:
+    name: str
+    requires: dict[str, int]
+    effects: dict[str, float]
+
+
+@dataclass(frozen=True)
+class Unit:
+    slot: str
+    name: str
+    strength: float
+    terrain_strength: dict[str, float]
+    paired_with: str  # +1 strength per pair with this slot; "" = none
+
+
+@dataclass(frozen=True)
+class Tree:
+    slot: str
+    name: str
+    emoji: str
+    levels: dict[int, dict[str, float]]
+
+
+@dataclass(frozen=True)
+class Building:
+    name: str
+    type: str  # "Universal", "RGO", or a province type
+    resource: str
+    cost: int
+    description: str
+    requires: dict[str, int]
+    unit: str
+    effects: dict[str, float]
+
+
+@dataclass(frozen=True)
+class Terrain:
+    name: str
+    attack: int
+    defend: int
+    emoji: str = ""
+
+
+@dataclass(frozen=True)
+class FortressLevel:
+    capacity: int
+    attack: int
+    defend: int
+
+
+@dataclass(frozen=True)
+class ProvinceType:
+    name: str
+    regen: int
+    cap: int
+    urban: bool
+    free_elite_at: int  # levy size that earns a free elite, given the tech
+
+
+@dataclass(frozen=True)
+class Province:
+    name: str
+    x: float
+    y: float
+    terrain: str
+    type: str
+    resource: str
+    coastal: bool
+    region: str
+    owner: str
+    fortress: int
+    buildings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Connection:
+    a: str
+    b: str
+    river: bool
+    crossing: bool
+    mountain: bool
+
+
+@dataclass(frozen=True)
+class Faction:
+    name: str
+    color: str
+    capital: str
+    treasury: int
+
+
+@dataclass
+class GamePack:
+    path: Path
+    name: str
+    setting: str
+    rules_guide: Path
+    # game.yaml
+    start_year: int
+    seasons: list[Season]
+    leader_title: str
+    supreme_title: str
+    officers: list[Officer]
+    terms: dict[str, str]
+    regions: dict[str, str]
+    name_words: list[str]
+    npc_factions: list[str]
+    # rules.yaml
+    combat: dict
+    economy: dict
+    characters: dict
+    reputation_tiers: list[tuple[str, int]]
+    trade_partners: dict[str, dict]
+    start_units: dict[str, dict[str, int]]
+    terrain: dict[str, Terrain]
+    fortress_levels: dict[int, FortressLevel]
+    province_types: dict[str, ProvinceType]
+    # units.yaml, techs.yaml, buildings.yaml, factions.yaml, map/
+    units: dict[str, Unit]
+    casualty_order: tuple[str, ...]
+    winter_order: tuple[str, ...]
+    trees: dict[str, Tree]
+    breakpoints: list[int]
+    buildings: dict[str, Building]
+    factions: dict[str, Faction]
+    provinces: dict[str, Province]
+    connections: list[Connection]
+    _terrain_default: Terrain = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._terrain_default = Terrain("", 15, 15)
+
+    # -- calendar ---------------------------------------------------------
+
+    @property
+    def turns_per_year(self) -> int:
+        return sum(s.turns for s in self.seasons)
+
+    def season(self, turn: int | str | None) -> Season:
+        """Season of a turn, or by name. Unknown turns count as the last season."""
+        for season in self.seasons:
+            if season.name == turn:
+                return season
+        turn = int(turn or 0)
+        end = 0
+        for season in self.seasons:
+            end += season.turns
+            if 1 <= turn <= end:
+                return season
+        return self.seasons[-1]
+
+    def season_effect(self, turn: int | str, effect: str) -> int:
+        return self.season(turn).effects.get(effect, 0)
+
+    def is_winter(self, turn: int) -> bool:
+        return self.season_effect(turn, "winter") > 0
+
+    def is_consolidation_turn(self, turn: int) -> bool:
+        """True on the last turn of a season with the ``consolidate`` effect."""
+        end = 0
+        for season in self.seasons:
+            end += season.turns
+            if turn == end:
+                return season.effects.get("consolidate", 0) > 0
+        return False
+
+    def absolute_turn(self, year: int, turn: int) -> int:
+        return (year - self.start_year) * self.turns_per_year + turn
+
+    # -- techs ------------------------------------------------------------
+
+    def tech(self, knowledge: dict | None, effect: str) -> int | float:
+        """Total of a tech effect for a ``clan_knowledge`` row."""
+        total: int | float = 0
+        for tree in self.trees.values():
+            have = int((knowledge or {}).get(tree.slot) or 0)
+            for level, effects in tree.levels.items():
+                if have >= level:
+                    total += effects.get(effect, 0)
+        return total
+
+    def tech_note(self, knowledge: dict | None, effect: str) -> str:
+        """The tech level that gives a faction an effect, e.g. "Piety 2"."""
+        for tree in self.trees.values():
+            have = int((knowledge or {}).get(tree.slot) or 0)
+            for level, effects in tree.levels.items():
+                if have >= level and effects.get(effect):
+                    return f"{tree.name} {level}"
+        return ""
+
+    def requirement_gap(self, knowledge: dict | None, effect: str) -> str:
+        """Like requirement(), plus where the clan stands on that tree."""
+        need = self.requirement(effect)
+        tree = next((t for t in self.trees.values() if need.startswith(t.name)), None)
+        if tree is None:
+            return need
+        have = int((knowledge or {}).get(tree.slot) or 0)
+        return f"{need} (your clan has {tree.name} {have})"
+
+    def requirement(self, effect: str) -> str:
+        """Cheapest tech level giving an effect, e.g. "Learning 6", for messages."""
+        found = [
+            (level, tree.name)
+            for tree in self.trees.values()
+            for level, effects in tree.levels.items()
+            if effects.get(effect)
+        ]
+        if not found:
+            return "a technology this game does not have"
+        level, name = min(found)
+        return f"{name} {level}"
+
+    def meets(self, requires: dict[str, int], knowledge: dict | None) -> bool:
+        return all(
+            int((knowledge or {}).get(slot) or 0) >= level
+            for slot, level in requires.items()
+        )
+
+    def tree_name(self, slot: str) -> str:
+        return self.trees[slot].name if slot in self.trees else slot.title()
+
+    # -- rules shared by order commands and resolvers -----------------------
+
+    def character_limit(
+        self, knowledge: dict | None, *, supreme: bool, pariah: bool
+    ) -> int:
+        limit = self.characters["slots_supreme" if supreme else "slots"]
+        limit += self.tech(knowledge, "character_slots")
+        return limit + (self.characters["slots_pariah_bonus"] if pariah else 0)
+
+    def building_slots(self, province_type: str | None, knowledge: dict | None) -> int:
+        slots = self.economy["building_slots"]
+        if self.province_type(province_type).urban:
+            slots += self.tech(knowledge, "urban_building_slots")
+        return min(slots, 5)
+
+    def move_range(self, knowledge: dict | None) -> int:
+        """Provinces per move order. Past combat.move_range, friendly ones only."""
+        return self.combat["move_range"] + self.tech(knowledge, "friendly_move_range")
+
+    def gun_traders(self) -> list[str]:
+        return [n for n, d in self.trade_partners.items() if d.get("guns_allowed")]
+
+    # -- buildings, officers, units ----------------------------------------
+
+    def building(self, names, effect: str) -> int | float:
+        """Total of a building effect in a province. A second copy adds nothing."""
+        return sum(
+            self.buildings[n].effects.get(effect, 0)
+            for n in set(names)
+            if n in self.buildings
+        )
+
+    def buildings_with(self, effect: str) -> list[str]:
+        return [b.name for b in self.buildings.values() if b.effects.get(effect)]
+
+    def is_building(self, name: str | None, effect: str) -> bool:
+        return bool(name) and self.building((name,), effect) > 0
+
+    @property
+    def unit_buildings(self) -> set[str]:
+        return {b.name for b in self.buildings.values() if b.unit}
+
+    def unit_from(self, names) -> str:
+        """Levy slot raised by a province: first unit building in pack order."""
+        present = set(names)
+        for b in self.buildings.values():
+            if b.unit and b.name in present:
+                return b.unit
+        return LEVY_SLOTS[0]
+
+    def officer(self, title: str | None, effect: str) -> int | float:
+        title = (title or "").strip()
+        for o in self.officers:
+            if o.name == title:
+                return o.effects.get(effect, 0)
+        return 0
+
+    def unit_name(self, slot: str) -> str:
+        return self.units[slot].name if slot in self.units else slot
+
+    # -- lookups with defaults ----------------------------------------------
+
+    def terrain_mods(self, name: str) -> tuple[int, int]:
+        t = self.terrain.get(name, self._terrain_default)
+        return t.attack, t.defend
+
+    def province_type(self, name: str | None) -> ProvinceType:
+        """Case-insensitive. Unknown types act like the pack's last (basic) type."""
+        wanted = (name or "").lower()
+        types = list(self.province_types.values())
+        return next((t for t in types if t.name.lower() == wanted), types[-1])
+
+    def reputation_tier(self, score: int) -> str:
+        for tier, minimum in self.reputation_tiers:
+            if score >= minimum:
+                return tier
+        return self.reputation_tiers[-1][0]
+
+    def faction_color(self, name: str) -> str:
+        """Pack colour, or a stable generated one for factions founded mid-game."""
+        if name in self.factions:
+            return self.factions[name].color
+        return _FALLBACK_COLORS[sum(name.encode()) % len(_FALLBACK_COLORS)]
+
+
+_FALLBACK_COLORS = (
+    "#e07a5f",
+    "#81b29a",
+    "#f2cc8f",
+    "#9a8cff",
+    "#56b4c4",
+    "#d96fa8",
+    "#a3b18a",
+    "#c08552",
+)
+
+
+# ---------------------------------------------------------------------------
+# Loading
+# ---------------------------------------------------------------------------
+
+
+def _read_yaml(path: Path) -> dict:
+    if not path.exists():
+        raise PackError(f"{path}: file is missing")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as e:
+        raise PackError(f"{path}: not valid YAML: {e}") from e
+    if not isinstance(data, dict):
+        raise PackError(f"{path}: expected a mapping at the top level")
+    return data
+
+
+def _read_csv(path: Path, required: tuple[str, ...]) -> list[dict[str, str]]:
+    if not path.exists():
+        raise PackError(f"{path}: file is missing")
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        missing = [c for c in required if c not in (reader.fieldnames or [])]
+        if missing:
+            raise PackError(f"{path}: missing column(s): {', '.join(missing)}")
+        rows = []
+        for line, row in enumerate(reader, start=2):
+            clean = {k: (v or "").strip() for k, v in row.items() if k}
+            if any(clean.values()):
+                clean["_line"] = str(line)
+                rows.append(clean)
+        return rows
+
+
+def _number(row: dict, col: str, path: Path, kind=float, default=0):
+    raw = row.get(col, "")
+    if raw == "":
+        return default
+    try:
+        return kind(raw)
+    except ValueError:
+        raise PackError(
+            f"{path}:{row['_line']}: {col} must be a number, got {raw!r}"
+        ) from None
+
+
+def _flag(row: dict, col: str) -> bool:
+    return row.get(col, "").lower() in _TRUE
+
+
+def load_pack(path: str | Path) -> GamePack:
+    """Load a pack folder. Raises PackError on unreadable or malformed files."""
+    path = Path(path)
+    if not path.is_dir():
+        raise PackError(f"{path}: no such game pack folder")
+    try:
+        return _build(path)
+    except PackError:
+        raise
+    except KeyError as e:
+        raise PackError(f"{path}: missing required setting {e}") from e
+    except (TypeError, AttributeError, ValueError) as e:
+        raise PackError(f"{path}: malformed setting: {e}") from e
+
+
+def _build(path: Path) -> GamePack:
+    g = _read_yaml(path / "game.yaml")
+    r = _read_yaml(path / "rules.yaml")
+    u = _read_yaml(path / "units.yaml")
+    t = _read_yaml(path / "techs.yaml")
+    b = _read_yaml(path / "buildings.yaml")
+    f = _read_yaml(path / "factions.yaml")
+
+    prov_csv = path / "map" / "provinces.csv"
+    conn_csv = path / "map" / "connections.csv"
+    provinces: dict[str, Province] = {}
+    for row in _read_csv(prov_csv, ("name", "x", "y", "terrain", "type")):
+        name = row["name"]
+        if name in provinces:
+            raise PackError(f"{prov_csv}:{row['_line']}: duplicate province {name!r}")
+        provinces[name] = Province(
+            name=name,
+            x=_number(row, "x", prov_csv),
+            y=_number(row, "y", prov_csv),
+            terrain=row["terrain"],
+            type=row["type"],
+            resource=row.get("resource", ""),
+            coastal=_flag(row, "coastal"),
+            region=row.get("region", ""),
+            owner=row.get("owner", ""),
+            fortress=_number(row, "fortress", prov_csv, int),
+            buildings=tuple(
+                s.strip() for s in row.get("buildings", "").split("|") if s.strip()
+            ),
+        )
+    connections = [
+        Connection(
+            row["a"],
+            row["b"],
+            river=_flag(row, "river"),
+            crossing=_flag(row, "crossing"),
+            mountain=_flag(row, "mountain"),
+        )
+        for row in _read_csv(conn_csv, ("a", "b"))
+    ]
+
+    units = {
+        slot: Unit(
+            slot=slot,
+            name=d["name"],
+            strength=d.get("strength", 0),
+            terrain_strength=d.get("terrain_strength") or {},
+            paired_with=d.get("paired_with") or "",
+        )
+        for slot, d in u["units"].items()
+    }
+    names_file = path / "names.txt"
+    guide = g.get("rules_guide")
+
+    return GamePack(
+        path=path,
+        name=g["name"],
+        setting=g.get("setting", ""),
+        rules_guide=(REPO_ROOT / guide) if guide else path / "rules.md",
+        start_year=int(g["calendar"]["start_year"]),
+        seasons=[
+            Season(s["name"], int(s["turns"]), s.get("effects") or {})
+            for s in g["calendar"]["seasons"]
+        ],
+        leader_title=g["titles"]["leader"],
+        supreme_title=g["titles"]["supreme"],
+        officers=[
+            Officer(o["name"], o.get("requires") or {}, o.get("effects") or {})
+            for o in g["titles"].get("officers") or []
+        ],
+        terms={str(k): str(v) for k, v in (g.get("terms") or {}).items()},
+        regions=g.get("regions") or {},
+        npc_factions=g.get("npc_factions") or [],
+        name_words=(
+            names_file.read_text(encoding="utf-8").split()
+            if names_file.exists()
+            else []
+        ),
+        combat=r["combat"],
+        economy=r["economy"],
+        characters=r["characters"],
+        reputation_tiers=sorted(
+            r["reputation_tiers"].items(), key=lambda kv: -int(kv[1])
+        ),
+        trade_partners=r.get("trade_partners") or {},
+        start_units=r.get("start_units") or {},
+        terrain={
+            n: Terrain(n, d["attack"], d["defend"], d.get("emoji", ""))
+            for n, d in r["terrain"].items()
+        },
+        fortress_levels={
+            int(n): FortressLevel(d["capacity"], d["attack"], d["defend"])
+            for n, d in r["fortress_levels"].items()
+        },
+        province_types={
+            n: ProvinceType(
+                n,
+                d["regen"],
+                d["cap"],
+                bool(d.get("urban")),
+                d.get("free_elite_at", 3),
+            )
+            for n, d in r["province_types"].items()
+        },
+        units=units,
+        casualty_order=tuple(u["casualty_order"]),
+        winter_order=tuple(u["winter_order"]),
+        trees={
+            slot: Tree(
+                slot,
+                d["name"],
+                d.get("emoji", "📘"),
+                {int(k): (v or {}) for k, v in (d.get("levels") or {}).items()},
+            )
+            for slot, d in t["trees"].items()
+        },
+        breakpoints=[0, *t["breakpoints"]],
+        buildings={
+            n: Building(
+                name=n,
+                type=d.get("type", "Universal"),
+                resource=d.get("resource", ""),
+                cost=int(d.get("cost", b.get("default_cost", 4))),
+                description=d.get("description", ""),
+                requires=d.get("requires") or {},
+                unit=d.get("unit", ""),
+                effects=d.get("effects") or {},
+            )
+            for n, d in b["buildings"].items()
+        },
+        factions={
+            n: Faction(n, d["color"], d["capital"], int(d.get("treasury", 0)))
+            for n, d in f["factions"].items()
+        },
+        provinces=provinces,
+        connections=connections,
+    )
+
+
+# ---------------------------------------------------------------------------
+# The active pack
+# ---------------------------------------------------------------------------
+
+_active: GamePack | None = None
+
+
+def pack_path(name: str | None = None) -> Path:
+    """Folder of a pack: a name under games/, or a path to a folder anywhere."""
+    name = name or os.environ.get("GAME_PACK") or DEFAULT_PACK
+    return Path(name) if "/" in name else GAMES_DIR / name
+
+
+def game() -> GamePack:
+    """The active pack, loaded once from $GAME_PACK (default: norse)."""
+    global _active
+    if _active is None:
+        _active = load_pack(pack_path())
+    return _active
+
+
+@contextmanager
+def use_pack(pack: GamePack | str):
+    """Swap the active pack inside a ``with`` block. For tests."""
+    global _active
+    previous = _active
+    _active = load_pack(pack_path(pack)) if isinstance(pack, str) else pack
+    try:
+        yield _active
+    finally:
+        _active = previous

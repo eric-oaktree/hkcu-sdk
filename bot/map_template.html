@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0d1f2d; width: 1580px; height: 620px; overflow: hidden; font-family: Arial, Helvetica, 'DejaVu Sans', sans-serif; }
+  svg { width: 1580px; height: 620px; font-family: Arial, Helvetica, 'DejaVu Sans', sans-serif; }
+</style>
+</head>
+<body>
+<svg id="map"></svg>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+window.mapReady = false;
+const data = __MAP_DATA__;
+
+const W = 1580, H = 620, R = 18;
+
+// Positions as fractions [0,1] of the canvas, from the pack's map/provinces.csv.
+const PROVINCE_COORDS = data.coords;
+
+const svg = d3.select("#map");
+const defs = svg.append("defs");
+
+// Ocean background
+svg.append("rect").attr("width", W).attr("height", H).attr("fill", "#0d1f2d");
+
+// Province paint: solid clan colour, neutral grey (no owner or controller),
+// or a stripe pattern when owner != controller. An empty slot becomes grey,
+// striped with the other clan's colour.
+const NEUTRAL = "#a9b8c8";
+function provincePaint(n) {
+  const oc = n.owner ? (data.clan_colors[n.owner] || "#888") : null;
+  const cc = n.controller ? (data.clan_colors[n.controller] || "#888") : null;
+  if (!oc && !cc) return { solid: NEUTRAL };
+  if (n.owner === n.controller) return { solid: oc };
+  const key = ("stripe__" + (n.owner || "none") + "__" + (n.controller || "none")).replace(/[^a-zA-Z0-9_]/g, "_");
+  if (oc && cc) return { key, base: oc, stripe: cc, opacity: 0.65 };
+  return { key, base: NEUTRAL, stripe: oc || cc, opacity: 1 };
+}
+const seen = new Set();
+data.nodes.forEach(n => {
+  const p = provincePaint(n);
+  if (p.key && !seen.has(p.key)) {
+    seen.add(p.key);
+    const pat = defs.append("pattern")
+      .attr("id", p.key).attr("patternUnits", "userSpaceOnUse")
+      .attr("width", 8).attr("height", 8)
+      .attr("patternTransform", "rotate(45)");
+    pat.append("rect").attr("width", 8).attr("height", 8).attr("fill", p.base);
+    pat.append("rect").attr("width", 4).attr("height", 8).attr("fill", p.stripe).attr("opacity", p.opacity);
+  }
+});
+
+// Clone nodes/links and assign geographic positions
+const nodes = data.nodes.map(n => ({ ...n }));
+const nodeById = new Map(nodes.map(n => [n.id, n]));
+const links = data.links
+  .filter(l => nodeById.has(l.source) && nodeById.has(l.target))
+  .map(l => ({ ...l }));
+
+// Pin nodes to geographic positions; fall back to center for unknowns
+nodes.forEach(n => {
+  const c = PROVINCE_COORDS[n.id];
+  if (c) {
+    n.x = c[0] * W;
+    n.y = c[1] * H;
+  } else {
+    n.x = W / 2;
+    n.y = H / 2;
+  }
+});
+
+// Resolve link source/target to node objects (D3 link format)
+links.forEach(l => {
+  l.source = nodeById.get(l.source) || l.source;
+  l.target = nodeById.get(l.target) || l.target;
+});
+
+const g = svg.append("g");
+
+// Edges
+g.append("g").selectAll("line").data(links).join("line")
+  .attr("stroke", d => d.has_mountain ? "#8a7060" : d.has_crossing ? "#1a8aaa" : d.has_river ? "#4a90d4" : "#445566")
+  .attr("stroke-width", d => (d.has_river || d.has_crossing || d.has_mountain) ? 2.5 : 1.5)
+  .attr("stroke-dasharray", d => (d.has_mountain || d.has_crossing) ? "6,3" : null)
+  .attr("x1", d => d.source.x).attr("y1", d => d.source.y)
+  .attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+
+// Edge midpoint icons
+g.append("g").selectAll("text")
+  .data(links.filter(d => d.has_river || d.has_crossing || d.has_mountain))
+  .join("text")
+  .attr("text-anchor", "middle").attr("dominant-baseline", "central").attr("font-size", "12px")
+  .attr("x", d => (d.source.x + d.target.x) / 2)
+  .attr("y", d => (d.source.y + d.target.y) / 2)
+  .text(d => d.has_mountain ? "🏔" : d.has_crossing ? "⚓" : "〰");
+
+// Nodes
+const EMOJI = data.terrain_emoji;
+const nodeG = g.append("g").selectAll("g").data(nodes).join("g")
+  .attr("transform", d => `translate(${d.x},${d.y})`);
+
+nodeG.append("circle").attr("r", R)
+  .attr("fill", d => {
+    const p = provincePaint(d);
+    return p.key ? `url(#${p.key})` : p.solid;
+  })
+  .attr("stroke", d => d.owner ? (data.clan_colors[d.owner] || "#888") : NEUTRAL)
+  .attr("stroke-width", 2);
+
+nodeG.append("text").attr("text-anchor", "middle").attr("dominant-baseline", "central")
+  .attr("y", -3).attr("font-size", "12px").attr("pointer-events", "none")
+  .text(d => EMOJI[d.terrain] || "");
+
+// Fortress indicator: 🏯 emoji + level, anchored top-right of node
+nodeG.filter(d => d.fortress > 0)
+  .append("text").attr("text-anchor", "middle").attr("dominant-baseline", "central")
+  .attr("x", R - 2).attr("y", -(R - 2)).attr("font-size", "11px").attr("pointer-events", "none")
+  .text(d => `🏯${d.fortress}`);
+
+nodeG.append("text").attr("text-anchor", "middle").attr("y", R + 11)
+  .attr("font-size", "10px").attr("fill", "#cdd6f4").attr("pointer-events", "none")
+  .text(d => d.id);
+
+window.mapReady = true;
+</script>
+</body>
+</html>

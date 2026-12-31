@@ -1,0 +1,28 @@
+# Rule numbers the unit tests are written against, in the engine's own words, on a
+# made-up map. Not a game: see games/norse for an example.
+name: Reference Rules
+setting: a test map
+
+calendar:
+  start_year: 1560
+  seasons:
+    - {name: Spring, turns: 3, effects: {levy_bonus: 1}}
+    - {name: Summer, turns: 2, effects: {building_discount: 1}}
+    - {name: Fall, turns: 3, effects: {tax_yield: 1}}
+    - {name: Winter, turns: 1, effects: {winter: 1, consolidate: 1}}
+
+titles:
+  leader: Daimyo
+  supreme: Shogun
+  officers:
+    - {name: Hyobu Kyo, requires: {warfare: 1}, effects: {leader_strength: 4}}
+    - {name: Okura Kyo, requires: {expansion: 2}, effects: {tax_knowledge: 1}}
+    - {name: Shikibu Kyo, requires: {learning: 3}, effects: {research_income: 1, choose_tech: 1}}
+
+regions:
+  North: colocation_north
+  Central: colocation_central
+  South: colocation_south
+
+npc_factions: [Kaiju]
+terms: {}

@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hegemon
+      POSTGRES_USER: hegemon
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hegemon"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  bot:
+    build: .
+    image: hegemon-bot
+    container_name: hegemon-bot
+    restart: no
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN}
+      GAME_PACK: ${GAME_PACK:-norse}
+      DEEPSEEK_TOKEN: ${DEEPSEEK_TOKEN:-}
+      DATABASE_URL: postgresql://hegemon:${POSTGRES_PASSWORD}@db:5432/hegemon
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  admin:
+    build: ./admin
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://hegemon:${POSTGRES_PASSWORD}@db:5432/hegemon
+      JWT_SECRET: ${JWT_SECRET}
+      NODE_ENV: production
+
+volumes:
+  pgdata:

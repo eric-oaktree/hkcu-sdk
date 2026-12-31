@@ -1,0 +1,13 @@
+name,x,y,terrain,type,resource,coastal,region,owner,fortress,buildings
+Trondelag,0.30,0.15,Fjord,Town,Fish,yes,Norway,Hladir,1,
+Jamtland,0.45,0.22,Forest,Farmstead,Timber,,Sweden,,,
+Sogn,0.15,0.38,Fjord,Farmstead,Fish,yes,Norway,Hladir,,
+Uppland,0.32,0.42,Forest,Farmstead,Timber,,Norway,,,
+Kaupang,0.28,0.60,Farmland,Town,Horses,yes,Norway,Vestfold,1,
+Rogaland,0.12,0.62,Fjord,Farmstead,Fish,yes,Norway,Vestfold,,Longhouse
+Uppsala,0.70,0.40,Farmland,Town,Silver,yes,Sweden,Svear,1,
+Gotland,0.82,0.62,Farmland,Farmstead,Silver,yes,Sweden,Svear,,
+Gautland,0.52,0.60,Forest,Farmstead,Timber,,Sweden,,,
+Skane,0.52,0.80,Farmland,Farmstead,Horses,yes,Denmark,Daner,,
+Hedeby,0.28,0.90,Farmland,Town,Horses,yes,Denmark,Daner,1,
+Sjaelland,0.41,0.85,Farmland,Farmstead,Fish,yes,Denmark,,,

@@ -1,0 +1,232 @@
+"""Check a game pack for mistakes before a game starts."""
+
+from __future__ import annotations
+
+import re
+
+from bot.game.effects import (
+    BUILDING_EFFECTS,
+    OFFICER_EFFECTS,
+    SEASON_EFFECTS,
+    TECH_EFFECTS,
+)
+from bot.game.pack import (
+    ELITE_SLOT,
+    LEVY_SLOTS,
+    NEUTRAL_CLAN,
+    TECH_SLOTS,
+    UNIT_SLOTS,
+    GamePack,
+)
+from bot.game.vocab import translate, vocabulary
+
+COMBAT = """die leader_strength river_penalty crossing_penalty retreat_recovery
+siege_turns elite_support_rate elite_support_cap winter_loss_rate move_range""".split()
+ECONOMY = """trade_income trade_knowledge gun_cost research_knowledge elite_cost
+elite_cost_supreme siege_weapon_cost fortress_points_per_level building_slots""".split()
+CHARACTERS = "slots slots_supreme slots_pariah_bonus recruit_cost".split()
+TIERS = ("honorable", "respected", "neutral", "dishonorable", "pariah")
+
+
+def validate(pack: GamePack) -> tuple[list[str], list[str]]:
+    """Return (errors, warnings). A pack with errors must not be used."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    err, warn = errors.append, warnings.append
+
+    def effects(where: str, given: dict, known: dict) -> None:
+        for name, value in given.items():
+            if name not in known:
+                err(f"{where}: unknown effect {name!r} (see docs/effects.md)")
+            elif isinstance(value, bool) or not isinstance(value, int | float):
+                err(f"{where}: effect {name} must be a number")
+
+    def requires(where: str, given: dict) -> None:
+        for slot, level in given.items():
+            tree = pack.trees.get(slot)
+            if tree is None:
+                err(f"{where}: requires unknown tech tree {slot!r}")
+            elif level not in tree.levels:
+                err(f"{where}: requires {slot} {level}, which has no such level")
+        if len(given) > 1:
+            err(f"{where}: only one tech requirement is supported")
+
+    def numbers(where: str, given: dict, keys: list[str]) -> None:
+        for key in keys:
+            value = given.get(key)
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                err(f"rules.yaml: {where}.{key} is missing or not a number")
+        for key in sorted(set(given) - set(keys)):
+            err(f"rules.yaml: {where}.{key} is not a setting")
+
+    # -- calendar and titles --
+    if not pack.seasons:
+        err("game.yaml: calendar needs at least one season")
+    for s in pack.seasons:
+        if s.turns < 1:
+            err(f"game.yaml: season {s.name} needs at least 1 turn")
+        effects(f"game.yaml: season {s.name}", s.effects, SEASON_EFFECTS)
+    names = [s.name for s in pack.seasons]
+    if len(set(names)) != len(names):
+        err("game.yaml: season names must be unique")
+    if not any(s.effects.get("consolidate") for s in pack.seasons):
+        warn("no season has 'consolidate': conquered provinces never become owned")
+    titles = [pack.leader_title, pack.supreme_title, *(o.name for o in pack.officers)]
+    if len(set(titles)) != len(titles):
+        err("game.yaml: titles must all be different")
+    for o in pack.officers:
+        effects(f"game.yaml: title {o.name}", o.effects, OFFICER_EFFECTS)
+        requires(f"game.yaml: title {o.name}", o.requires)
+
+    # -- rules --
+    numbers("combat", pack.combat, COMBAT)
+    numbers("economy", pack.economy, ECONOMY)
+    numbers("characters", pack.characters, CHARACTERS)
+    if not 1 <= pack.economy.get("building_slots", 0) <= 5:
+        err("rules.yaml: economy.building_slots must be 1 to 5")
+    if tuple(t for t, _ in pack.reputation_tiers) != TIERS:
+        err(f"rules.yaml: reputation_tiers must be {', '.join(TIERS)}, high to low")
+    if sorted(pack.fortress_levels) != list(range(1, len(pack.fortress_levels) + 1)):
+        err("rules.yaml: fortress_levels must be numbered 1, 2, 3...")
+    for name, p in pack.trade_partners.items():
+        if set(p) != {"mon", "knowledge", "rep", "guns_allowed"}:
+            err(
+                f"rules.yaml: trade partner {name} needs mon, knowledge, rep and guns_allowed"
+            )
+    for kind, stock in pack.start_units.items():
+        if kind not in pack.province_types:
+            err(f"rules.yaml: start_units for unknown province type {kind!r}")
+        for slot in set(stock) - set(UNIT_SLOTS):
+            err(f"rules.yaml: start_units.{kind}: unknown unit slot {slot!r}")
+
+    # -- units and techs --
+    for slot in set(pack.units) - set(UNIT_SLOTS):
+        err(f"units.yaml: unknown unit slot {slot!r}")
+    for slot in (LEVY_SLOTS[0], ELITE_SLOT):
+        if slot not in pack.units:
+            err(f"units.yaml: {slot} is required")
+    for u in pack.units.values():
+        if u.paired_with and u.paired_with not in pack.units:
+            err(f"units.yaml: {u.slot} is paired with unknown unit {u.paired_with!r}")
+        for t in set(u.terrain_strength) - set(pack.terrain):
+            err(f"units.yaml: {u.slot} has a strength for unknown terrain {t!r}")
+    fighting = {*LEVY_SLOTS, ELITE_SLOT}
+    if set(pack.casualty_order) != fighting or len(pack.casualty_order) != 6:
+        err(
+            "units.yaml: casualty_order must list all six fighting slots once, "
+            "used or not"
+        )
+    for slot in set(pack.winter_order) - fighting:
+        err(f"units.yaml: winter_order has unknown slot {slot!r}")
+    for slot in set(pack.trees) - set(TECH_SLOTS):
+        err(f"techs.yaml: unknown tree slot {slot!r}")
+    if not pack.trees:
+        err("techs.yaml: at least one tree is needed")
+    for tree in pack.trees.values():
+        if sorted(tree.levels) != list(range(1, len(tree.levels) + 1)):
+            err(f"techs.yaml: {tree.slot} levels must be numbered 1, 2, 3...")
+        for level, given in tree.levels.items():
+            effects(f"techs.yaml: {tree.slot} {level}", given, TECH_EFFECTS)
+    if any(b <= a for a, b in zip(pack.breakpoints, pack.breakpoints[1:])):
+        err("techs.yaml: breakpoints must increase")
+
+    # -- buildings --
+    resources = {p.resource for p in pack.provinces.values()}
+    for b in pack.buildings.values():
+        where = f"buildings.yaml: {b.name}"
+        effects(where, b.effects, BUILDING_EFFECTS)
+        requires(where, b.requires)
+        if b.unit and (b.unit not in LEVY_SLOTS or b.unit not in pack.units):
+            err(f"{where}: unit {b.unit!r} is not a levy in units.yaml")
+        if b.type not in ("Universal", "RGO", *pack.province_types):
+            err(f"{where}: type {b.type!r} is not Universal, RGO or a province type")
+        if b.type == "RGO" and b.resource not in resources:
+            warn(f"{where}: no province on the map has {b.resource or 'its resource'}")
+        if b.resource and b.type != "RGO":
+            err(f"{where}: only RGO buildings may name a resource")
+    if len(pack.buildings_with("fortress")) != 1:
+        err("buildings.yaml: exactly one building needs the 'fortress' effect")
+
+    # -- factions and map --
+    for f in pack.factions.values():
+        where = f"factions.yaml: {f.name}"
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", f.color):
+            err(f"{where}: color must look like #a1b2c3")
+        home = pack.provinces.get(f.capital)
+        if home is None:
+            err(f"{where}: capital {f.capital!r} is not on the map")
+        elif home.owner != f.name:
+            err(f"{where}: does not own its capital {f.capital}")
+        if f.name == NEUTRAL_CLAN:
+            err(f"{where}: this name is reserved for neutral armies")
+        if f.name in pack.trade_partners:
+            err(f"{where}: is also a trade partner")
+    for p in pack.provinces.values():
+        where = f"provinces.csv: {p.name}"
+        if not (0 <= p.x <= 1 and 0 <= p.y <= 1):
+            err(f"{where}: x and y must be between 0 and 1")
+        if p.terrain not in pack.terrain:
+            err(f"{where}: unknown terrain {p.terrain!r}")
+        if p.type not in pack.province_types:
+            err(f"{where}: unknown type {p.type!r}")
+        if p.region not in pack.regions:
+            err(f"{where}: region {p.region!r} is not in game.yaml")
+        if p.owner and p.owner not in pack.factions:
+            err(f"{where}: unknown owner {p.owner!r}")
+        if p.fortress and p.fortress not in pack.fortress_levels:
+            err(f"{where}: no fortress level {p.fortress}")
+        for b in p.buildings:
+            if b not in pack.buildings:
+                err(f"{where}: unknown building {b!r}")
+            elif pack.is_building(b, "fortress"):
+                err(f"{where}: put fortresses in the fortress column")
+        if len(p.buildings) > pack.economy.get("building_slots", 5):
+            err(f"{where}: more buildings than slots")
+    spots: dict[tuple[float, float], str] = {}
+    for p in pack.provinces.values():
+        other = spots.setdefault((round(p.x, 2), round(p.y, 2)), p.name)
+        if other != p.name:
+            warn(f"provinces.csv: {p.name} and {other} overlap on the map")
+
+    neighbours: dict[str, set[str]] = {n: set() for n in pack.provinces}
+    seen: set[frozenset[str]] = set()
+    for c in pack.connections:
+        where = f"connections.csv: {c.a} - {c.b}"
+        missing = [n for n in (c.a, c.b) if n not in pack.provinces]
+        if missing:
+            err(f"{where}: {', '.join(missing)} not in provinces.csv")
+            continue
+        if c.a == c.b:
+            err(f"{where}: connects a province to itself")
+        if frozenset((c.a, c.b)) in seen:
+            err(f"{where}: listed twice")
+        seen.add(frozenset((c.a, c.b)))
+        neighbours[c.a].add(c.b)
+        neighbours[c.b].add(c.a)
+    if neighbours:
+        reached: set[str] = set()
+        todo = [next(iter(neighbours))]
+        while todo:
+            here = todo.pop()
+            if here not in reached:
+                reached.add(here)
+                todo += neighbours[here]
+        cut_off = sorted(set(neighbours) - reached)
+        if cut_off:
+            err(
+                f"connections.csv: can't be reached from the rest: {', '.join(cut_off)}"
+            )
+    else:
+        err("provinces.csv: the map is empty")
+
+    # -- words --
+    if len(set(pack.name_words)) < 20:
+        err("names.txt: needs at least 20 different words for army names")
+    if not pack.rules_guide.exists():
+        warn(
+            f"house rules {pack.rules_guide} are missing: Umpire Assist will lack them"
+        )
+    for old, new in vocabulary(pack).items():
+        if translate(new, pack) != new:
+            err(f"wording: {old!r} becomes {new!r}, which would be changed again")
+    return errors, warnings

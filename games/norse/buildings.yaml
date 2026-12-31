@@ -1,0 +1,12 @@
+default_cost: 3
+buildings:
+  Longhouse: {unit: sword_levies, description: Province raises Raiders}
+  Archery Butts: {unit: archer_levies, description: Province raises Bowmen}
+  Horse Pens: {type: RGO, resource: Horses, unit: cavalry, description: Province raises Riders}
+  Silver Mine: {type: RGO, resource: Silver, effects: {tax_yield: 3}, description: +3 Silver when taxing}
+  Smokehouse: {type: RGO, resource: Fish, effects: {tax_cap: 1, manpower_cap: 1}, description: +1 to both stockpile caps}
+  Harbour: {type: Town, effects: {trade_income: 2, trade_levies: 1}, description: +2 Silver and 1 levy from trade missions}
+  Grove: {effects: {research_knowledge: 1, construction_reputation: 1}, description: +1 Knowledge when researching}
+  Mead Hall: {type: Town, cost: 8, effects: {seat: 1}, description: Moves your capital here and pays half your province count each turn}
+  Workyard: {effects: {siege_works: 1, building_discount: 1}, description: Allows Rams; -1 Silver on buildings here}
+  Ringfort: {cost: 6, effects: {fortress: 1}, description: Garrison and defence; also costs Fortress Points}

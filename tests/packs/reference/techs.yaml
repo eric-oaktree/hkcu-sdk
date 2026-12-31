@@ -1,0 +1,58 @@
+# Five tree slots: expansion, development, warfare, piety, learning. Effects add
+# up over every level a faction has. The full list is in docs/effects.md.
+# Buildings and titles unlocked by a tech say so in their own "requires".
+trees:
+  expansion:
+    name: Expansion
+    emoji: "🏯"
+    levels:
+      1: {building_discount: 1}
+      2: {}                      # unlocks Okura Kyo
+      3: {character_slots: 1}
+      4: {friendly_move_range: 2}
+      5: {stockpile_cap: 1}
+      6: {character_slots: 1}
+  development:
+    name: Development
+    emoji: "🌾"
+    levels:
+      1: {}                      # unlocks Customs House, Foreign Quarter
+      2: {administrate_province: 1}
+      3: {urban_building_slots: 1}
+      4: {urban_regen: 1}
+      5: {capital_stockpile_cap: 5}
+      6: {capital_regen: 1, capital_free_levies: 3}
+  warfare:
+    name: Warfare
+    emoji: "⚔️"
+    levels:
+      1: {}                      # unlocks Hyobu Kyo
+      2: {}                      # unlocks Barracks
+      3: {winter_loss_reduction: 0.15}
+      4: {buy_guns: 1}
+      5: {leader_strength: 5, bribe_immunity: 1}
+      6: {winter_loss_reduction: 0.15, cross_mountains: 1}
+  piety:
+    name: Piety
+    emoji: "⛩️"
+    levels:
+      1: {}                      # unlocks Sanctuary
+      2: {construction_knowledge: 2}
+      3: {free_elite_on_recruit: 1}
+      4: {unlimited_garrison: 1}
+      5: {no_pillage: 1, siege_turns: 1, elite_support_cap: 2}
+      6: {elite_support_rate: 1, elite_support_cap: 1}
+  learning:
+    name: Learning
+    emoji: "📜"
+    levels:
+      1: {gun_recovery: 0.15}                      # unlocks Library
+      2: {gun_recovery: 0.15, fortress_points: 1}
+      3: {gun_recovery: 0.15, unlimited_letters: 1}  # unlocks Shikibu Kyo
+      4: {gun_recovery: 0.15, recruit_character: 1}
+      5: {gun_recovery: 0.15}                      # unlocks Firearm Maker
+      6: {gun_recovery: 0.15, bribe_army: 1}
+
+# Total knowledge needed for the 1st, 2nd, 3rd... advance (any tree).
+breakpoints: [1, 2, 4, 6, 9, 13, 18, 24, 32, 43, 57, 75, 99, 130, 170, 222, 290,
+  378, 492, 641, 834, 1085, 1412, 1837, 2389, 3107, 4040, 5253, 6830, 8880]

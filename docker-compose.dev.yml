@@ -1,0 +1,14 @@
+services:
+  postgres-dev:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: hegemon
+      POSTGRES_DB: hegemon
+    ports:
+      - "5433:5432"
+    volumes:
+      - hegemon-dev-data:/var/lib/postgresql/data
+
+volumes:
+  hegemon-dev-data:

@@ -1,0 +1,51 @@
+combat:
+  die: 6
+  leader_strength: 4
+  river_penalty: -5
+  crossing_penalty: -10
+  retreat_recovery: 0.3
+  siege_turns: 2
+  elite_support_rate: 1
+  elite_support_cap: 3
+  winter_loss_rate: 0.4
+  move_range: 1
+
+economy:
+  trade_income: 2
+  trade_knowledge: 1
+  gun_cost: 2
+  research_knowledge: 1
+  elite_cost: 5
+  elite_cost_supreme: 4
+  siege_weapon_cost: 8
+  fortress_points_per_level: 2
+  building_slots: 3
+
+characters:
+  slots: 4
+  slots_supreme: 5
+  slots_pariah_bonus: 1
+  recruit_cost: 3
+
+reputation_tiers: {honorable: 80, respected: 30, neutral: -20, dishonorable: -61, pariah: -100}
+
+terrain:
+  Fjord: {attack: 12, defend: 18, emoji: "🌊"}
+  Forest: {attack: 10, defend: 15, emoji: "🌲"}
+  Farmland: {attack: 15, defend: 15, emoji: "🌾"}
+
+fortress_levels:
+  1: {capacity: 10, attack: 6, defend: 25}
+  2: {capacity: 25, attack: 4, defend: 50}
+
+province_types:
+  Town: {regen: 2, cap: 5, urban: true, free_elite_at: 4}
+  Farmstead: {regen: 1, cap: 3, free_elite_at: 3}
+
+start_units:
+  Town: {spear_levies: 5, samurai: 1}
+  Farmstead: {spear_levies: 3}
+
+trade_partners:
+  Franks: {mon: 1, knowledge: 1, rep: -1, guns_allowed: false}
+  Miklagard: {mon: 3, knowledge: 0, rep: -2, guns_allowed: false}

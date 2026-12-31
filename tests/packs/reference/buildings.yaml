@@ -1,0 +1,47 @@
+# type: Universal, RGO (needs the province's resource), or a province type.
+# unit: levy slot the province raises. Only one unit building fits in a province;
+#       if several are listed for one, the first in this file wins.
+default_cost: 4
+buildings:
+  Forge: {unit: sword_levies, description: Province raises Sword Levies}
+  Bowyer: {type: Village, unit: archer_levies, description: Province raises Archer Levies}
+  Stables: {type: RGO, resource: Horse, unit: cavalry, description: Province raises Cavalry}
+
+  Gold Mine: {type: RGO, resource: Gold, effects: {tax_yield: 2}, description: +2 Mon when taxing}
+  Silk Weavers: {type: RGO, resource: Silk, effects: {tax_yield: 3}, description: +3 Mon when taxing}
+  Mining Village: {type: RGO, resource: Mine, effects: {tax_yield: 1}, description: +1 Mon when taxing}
+  Large Fields: {type: RGO, resource: Farm, effects: {regen: 1}, description: +1 Tax and Manpower Regen}
+  Workshops: {type: RGO, resource: Wood, effects: {building_discount: 2}, description: "-2 Mon on buildings here"}
+  Fishing Village: {type: RGO, resource: Fish, effects: {tax_cap: 2}, description: +2 Tax Stockpile Cap}
+  Pastures: {type: RGO, resource: Livestock, effects: {manpower_cap: 2}, description: +2 Manpower Stockpile Cap}
+  Court:
+    type: City
+    cost: 10
+    effects: {seat: 1}
+    description: Moves your capital here; Mon each turn equal to half your provinces; no bribery or rebellion here
+  Treasury: {type: City, effects: {tax_cap: 2}, description: +2 Tax Stockpile Cap}
+  Storehouse: {effects: {tax_cap: 1, manpower_cap: 1}, description: +1 Tax and Manpower Stockpile Cap}
+  Granary: {type: City, effects: {manpower_cap: 2}, description: +2 Manpower Stockpile Cap}
+  Estate: {type: Village, effects: {elite_discount: 2}, description: "-2 Mon per Samurai hired here"}
+  Fields: {type: Village, effects: {levy_bonus: 1}, description: +1 Levy when recruiting}
+  Barracks: {type: City, requires: {warfare: 2}, effects: {levy_bonus: 2}, description: +2 Levies when recruiting}
+
+  Shrine: {effects: {research_knowledge: 1, construction_reputation: 1}, description: +1 Knowledge when researching}
+  Library:
+    type: City
+    requires: {learning: 1}
+    effects: {research_knowledge: 1, research_income: 1}
+    description: +1 Knowledge and +1 Mon when researching
+  Sanctuary:
+    type: Village
+    requires: {piety: 1}
+    effects: {research_knowledge: 2, construction_reputation: 1}
+    description: +2 Knowledge when researching
+  Customs House: {type: City, requires: {development: 1}, effects: {trade_income: 2}, description: +2 Mon from trade missions}
+  Foreign Quarter: {type: City, requires: {development: 1}, effects: {trade_knowledge: 1}, description: +1 Knowledge from trade missions}
+  Wharf: {effects: {trade_levies: 1}, description: Trade missions also raise 1 levy}
+  Laboratory: {type: City, effects: {laboratory: 1}, description: Unlocks Conduct Experiments}
+  Firearm Maker: {type: City, requires: {learning: 5}, effects: {guns_per_turn: 1}, description: +1 Gun per turn}
+
+  Siege Works: {effects: {siege_works: 1}, description: Unlocks Produce Siege Weapons}
+  Fortress: {cost: 10, effects: {fortress: 1}, description: Garrison and defence; also costs Fortress Points}

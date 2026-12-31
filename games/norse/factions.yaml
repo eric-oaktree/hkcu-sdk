@@ -1,0 +1,5 @@
+factions:
+  Hladir: {color: "#4a7dd4", capital: Trondelag, treasury: 5}
+  Vestfold: {color: "#b84040", capital: Kaupang, treasury: 5}
+  Svear: {color: "#d4a030", capital: Uppsala, treasury: 5}
+  Daner: {color: "#50c040", capital: Hedeby, treasury: 5}

@@ -1,0 +1,10 @@
+# No gunpowder: firearm_levies is left out, and no trade partner sells guns.
+units:
+  spear_levies: {name: Bondi, strength: 1}
+  sword_levies: {name: Raiders, strength: 1, terrain_strength: {Fjord: 2}}
+  archer_levies: {name: Bowmen, strength: 1, paired_with: spear_levies}
+  cavalry: {name: Riders, strength: 1, terrain_strength: {Farmland: 2}}
+  samurai: {name: Huscarls, strength: 3}
+  siege_weapons: {name: Rams}
+casualty_order: [spear_levies, archer_levies, sword_levies, cavalry, firearm_levies, samurai]
+winter_order: [cavalry, spear_levies, archer_levies, sword_levies]

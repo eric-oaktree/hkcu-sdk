@@ -1,0 +1,135 @@
+"""Fill an empty, migrated database with a pack's opening position."""
+
+from __future__ import annotations
+
+import random
+from types import SimpleNamespace
+
+import asyncpg
+
+from bot.game.pack import NEUTRAL_CLAN, UNIT_SLOTS, GamePack, use_pack
+
+
+class SeedError(RuntimeError):
+    pass
+
+
+async def seed(database_url: str, pack: GamePack) -> dict[str, int]:
+    """Write the opening position. Refuses to touch a database that has a map."""
+    from bot.cogs.state import StateCog
+    from bot.services.db import DatabaseService
+
+    pool = await asyncpg.create_pool(database_url, min_size=1, max_size=3)
+    try:
+        async with pool.acquire() as conn, conn.transaction():
+            for table in ("provinces", "clans", "armies"):
+                if await conn.fetchval(f"SELECT EXISTS (SELECT 1 FROM {table})"):
+                    raise SeedError(
+                        f"The {table} table already has rows. Seeding only works on "
+                        "a new database, so nothing was changed."
+                    )
+            armies = await _insert(conn, pack)
+        # Derived columns (yields, caps...) come from the engine's own rules.
+        with use_pack(pack):
+            db = DatabaseService(pool)
+            await StateCog(SimpleNamespace(db=db)).set_province_stats()
+        await pool.execute(
+            "UPDATE provinces SET tax_stockpile_current = tax_regen_per_turn, "
+            "manpower_stockpile_current = manpower_regen_per_turn"
+        )
+    finally:
+        await pool.close()
+    return {
+        "provinces": len(pack.provinces),
+        "connections": len(pack.connections),
+        "factions": len(pack.factions),
+        "buildings": len(pack.buildings),
+        "armies": armies,
+    }
+
+
+async def _insert(conn: asyncpg.Connection, pack: GamePack) -> int:
+    await conn.execute(
+        "INSERT INTO game_state (id, current_turn, current_year) VALUES (TRUE, 1, $1) "
+        "ON CONFLICT (id) DO UPDATE SET current_turn = 1, current_year = $1, "
+        "shogun_clan = ''",
+        pack.start_year,
+    )
+    await conn.executemany(
+        "INSERT INTO titles (title_name) VALUES ($1) ON CONFLICT DO NOTHING",
+        [(o.name,) for o in pack.officers],
+    )
+    await conn.executemany(
+        "INSERT INTO terrain_types (terrain_name, base_attack_power, "
+        "base_defend_power, emoji) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        [(t.name, t.attack, t.defend, t.emoji) for t in pack.terrain.values()],
+    )
+    await conn.executemany(
+        "INSERT INTO building_types (building_key, name, effect, building_type, "
+        "resource_locked, cost, tech_locked, coastal_locked) "
+        "VALUES ($1, $1, $2, $3, $4, $5, $6, FALSE) ON CONFLICT DO NOTHING",
+        [
+            (b.name, b.description, b.type, b.resource, b.cost, bool(b.requires))
+            for b in pack.buildings.values()
+        ],
+    )
+    await conn.executemany(
+        "INSERT INTO clans (clan_name, capital, treasury_mon, color) "
+        "VALUES ($1, $2, $3, $4)",
+        [(f.name, f.capital, f.treasury, f.color) for f in pack.factions.values()],
+    )
+    await conn.executemany(
+        "INSERT INTO clan_knowledge (clan) VALUES ($1)", [(f,) for f in pack.factions]
+    )
+    await conn.executemany(
+        "INSERT INTO provinces (province_name, province_owner, controlled_by, "
+        "province_terrain, rgo_type, province_type, coastal, region, map_x, map_y, "
+        "building_slot_1, building_slot_2, building_slot_3, building_slot_4, "
+        "building_slot_5) "
+        "VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+        [
+            (
+                p.name,
+                p.owner,
+                p.terrain,
+                p.resource,
+                p.type,
+                p.coastal,
+                p.region,
+                p.x,
+                p.y,
+                *(list(p.buildings) + [""] * 5)[:5],
+            )
+            for p in pack.provinces.values()
+        ],
+    )
+    await conn.executemany(
+        "INSERT INTO province_connections (province_a, province_b, mountain, "
+        "has_river, has_crossing) VALUES ($1, $2, $3, $4, $5)",
+        [(c.a, c.b, c.mountain, c.river, c.crossing) for c in pack.connections],
+    )
+    await conn.executemany(
+        "INSERT INTO fortress_status (province_name, fortress_level) VALUES ($1, $2)",
+        [(p.name, p.fortress) for p in pack.provinces.values() if p.fortress],
+    )
+    return await _insert_armies(conn, pack)
+
+
+async def _insert_armies(conn: asyncpg.Connection, pack: GamePack) -> int:
+    rows, used = [], set()
+    for p in pack.provinces.values():
+        units = pack.start_units.get(p.type)
+        if not units:
+            continue
+        name = ""
+        while not name or name in used:
+            name = "-".join(random.sample(sorted(set(pack.name_words)), 3))
+        used.add(name)
+        clan = p.owner or NEUTRAL_CLAN
+        rows.append((name, p.name, clan, *(units.get(s, 0) for s in UNIT_SLOTS)))
+    await conn.executemany(
+        f"INSERT INTO armies (army_name, location, clan, {', '.join(UNIT_SLOTS)}) "
+        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        rows,
+    )
+    return len(rows)

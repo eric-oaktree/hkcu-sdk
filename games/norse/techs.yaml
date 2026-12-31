@@ -1,0 +1,30 @@
+# Four trees; the development slot is unused.
+trees:
+  expansion:
+    name: Seafaring
+    emoji: "⛵"
+    levels:
+      1: {friendly_move_range: 1}
+      2: {character_slots: 1}
+      3: {stockpile_cap: 2}
+  warfare:
+    name: Shieldwall
+    emoji: "🛡️"
+    levels:
+      1: {}                      # unlocks Marshal
+      2: {leader_strength: 3, winter_loss_reduction: 0.2}
+      3: {cross_mountains: 1, bribe_immunity: 1}
+  piety:
+    name: Old Gods
+    emoji: "🌳"
+    levels:
+      1: {free_elite_on_recruit: 1}
+      2: {no_pillage: 1}
+  learning:
+    name: Runes
+    emoji: "📜"
+    levels:
+      1: {fortress_points: 1}    # unlocks Lawspeaker
+      2: {unlimited_letters: 1, recruit_character: 1, administrate_province: 1}
+      3: {bribe_army: 1}
+breakpoints: [2, 5, 9, 14, 20, 27, 35, 44, 54, 65, 77]

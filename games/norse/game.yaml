@@ -1,0 +1,29 @@
+# A small example: four jarldoms, twelve provinces. `python -m bot.game new <name>`
+# copies this folder, so it doubles as the starting point for a new game.
+name: Winter Kings
+setting: 9th-century Scandinavia
+
+calendar:
+  start_year: 860
+  seasons:
+    - {name: Thaw, turns: 2, effects: {levy_bonus: 1}}
+    - {name: Harvest, turns: 2, effects: {tax_yield: 2}}
+    - {name: Long Night, turns: 2, effects: {winter: 1, consolidate: 1}}
+
+titles:
+  leader: Jarl
+  supreme: High King
+  officers:
+    - {name: Marshal, requires: {warfare: 1}, effects: {leader_strength: 5}}
+    - {name: Lawspeaker, requires: {learning: 1}, effects: {choose_tech: 1, tax_knowledge: 1}}
+
+regions:
+  Norway: region_norway
+  Sweden: region_sweden
+  Denmark: region_denmark
+
+terms:
+  Mon: Silver
+  clan: hold
+  Shogunate: High Seat
+  ronin: outlaw

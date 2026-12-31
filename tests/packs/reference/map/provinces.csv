@@ -1,0 +1,6 @@
+name,x,y,terrain,type,resource,coastal,region,owner,fortress,buildings
+Redcastle,0.10,0.30,Plains,City,Gold,yes,North,Red,1,Court
+Redfield,0.30,0.30,Hills,Village,Farm,,North,Red,,
+Midwood,0.50,0.50,Forest,Village,Wood,,Central,,,
+Bluefell,0.70,0.70,Mountains,Village,Horse,,South,Blue,,
+Bluehaven,0.90,0.70,Plains,City,Fish,yes,South,Blue,1,Court|Wharf
