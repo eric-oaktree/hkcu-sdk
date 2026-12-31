@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import DataTable, { type Column } from "./DataTable";
 import Drawer from "./Drawer";
 import { useToast } from "./Toast";
+import { usePack } from "./Pack";
 
 type CrudClientProps<T extends Record<string, unknown>> = {
   title: string;
@@ -16,7 +17,7 @@ type CrudClientProps<T extends Record<string, unknown>> = {
 };
 
 export default function CrudClient<T extends Record<string, unknown>>({
-  title,
+  title: engineTitle,
   columns,
   rows,
   rowKey,
@@ -25,6 +26,7 @@ export default function CrudClient<T extends Record<string, unknown>>({
   addLabel = "Add",
 }: CrudClientProps<T>) {
   const router = useRouter();
+  const title = usePack().t(engineTitle);
   const { toast } = useToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<"create" | "edit">("create");

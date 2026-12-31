@@ -1,5 +1,5 @@
 # {{ game }}: Rules Guide
-_An HKCU game powered by Aornos Simulations, designed by Hobbes_
+_Built with the HKCU SDK_
 
 This guide explains the rules of {{ game }}, set in {{ setting }}. For how to give orders through Discord, see the [Player Command Guide](/bot).
 
@@ -27,11 +27,11 @@ Each turn, every character submits one order. At the end of the turn, resolution
 
 1. **Queues** are processed first, before any order: executions, then diplomacy (alliances and pacts, then breaks and downgrades, then peace, then war declarations). Expired war opportunities are also swept here.
 2. **Sally Out** resolves before every other order, so a garrison that leaves its Fortress is in the field for this turn's battles.
-3. **Social and economic orders** resolve in this order: Travel, Slander Opponent, Bestow Praises, Promote Self, Promote Clan, Infamize Clan, Establish Relations, Counterspy, {% if g.built('laboratory') %}Conduct Experiments, {% endif %}Transfer, {% if g.siege_weapons %}Produce Siege Weapons, {% endif %}Hire Samurai, Rally Samurai, Lead Trade Mission, Facilitate Foreign Trade, Tax Province, Research, {% if g.tech('administrate_province') %}Administrate Province, {% endif %}Recruit Levies, {% if g.guns %}Firearm Drill, {% endif %}{% if g.tech('bribe_army') %}Bribe Hostile Army, {% endif %}{% if g.tech('recruit_character') %}Recruit Character, {% endif %}Oversee Construction, Remove Building.
+3. **Social and economic orders** resolve in this order: {{ g.listed('travel', 'slander_opponent', 'bestow_praises', 'promote_self', 'promote_clan', 'infamize_clan', 'establish_relations', 'counterspy', 'conduct_experiments', 'transfer', 'produce_siege_weapons', 'hire_samurai', 'rally_samurai', 'lead_trade_mission', 'facilitate_foreign_trade', 'tax_province', 'research', 'administrate_province', 'recruit_levies', 'firearm_drill', 'bribe_hostile_army', 'recruit_character', 'oversee_construction', 'remove_building') }}{% for o in g.custom_orders %}, {{ o.name }}{% endfor %}.
 4. **Assault Management** orders are read: armies are marked for assault{% if g.siege_weapons %} and siege weapon fire is queued{% endif %}.
 5. **Lead Army** orders resolve, including armies that meet on the march.
-6. **Claim Daimyo**, **Claim Shogunate**, **Rally Peasants** and **Track Down** resolve, in that order. Track Down is last because it reports where characters end the turn.
-7. **Income and other per-turn effects** apply: {% if g.tech('capital_free_levies') %}free levies in the capital, {% endif %}{% if g.built('seat') %}Court income, {% endif %}{% if g.guns and g.built('guns_per_turn') %}gun production, {% endif %}and passive Reputation changes.
+6. These resolve next, in this order: {{ g.listed('claim_daimyo', 'claim_shogunate', 'rally_peasants', 'track_down') }}.{% if g.allows('track_down') %} Track Down is last because it reports where characters end the turn.{% endif %}
+7. **Income and other per-turn effects** apply: {% if g.tech('capital_free_levies') %}free levies in the capital, {% endif %}{% if g.built('seat') %}Court income, {% endif %}{% if g.bonuses('income') or g.bonuses('knowledge_per_turn') %}income from tech and buildings, {% endif %}{% if g.guns and g.built('guns_per_turn') %}gun production, {% endif %}{% if g.has('reputation') %}and passive Reputation changes{% else %}and others{% endif %}.
 8. **Battles** are fought automatically wherever opposing armies share a province. Where a siege is under way, an assault (besiegers against garrison) comes first and uses the Fortress modifiers; then any battle between rival field armies uses the province's terrain. If nobody assaults, the siege timer ticks before the field battle.
 9. **Infiltrate Province** resolves after battles, so reports show armies as they stand afterwards.
 10. **Cleanup:** {% if g.season_with('winter') %}Winter attrition, {% endif %}faction elimination, capital relocation and pillage. Then tax and manpower stockpiles regenerate. A stockpile does not regenerate in a turn when it was collected, pillaged, captured or sabotaged, nor in a province controlled by a clan other than its owner.
@@ -48,20 +48,24 @@ Clans are made up of characters. Each character is controlled by a player, or by
 | Condition | Slots |
 |---|---|
 | Any clan | {{ characters.slots }} |
+{% if g.has('supreme') %}
 | The Shogunate's clan | {{ characters.slots_supreme }} |
+{% endif %}
 {% if g.tech('character_slots') %}
 | Tech | {{ g.sources('character_slots') }} |
 {% endif %}
-{% if characters.slots_pariah_bonus %}
+{% if characters.slots_pariah_bonus and g.has('reputation') %}
 | Pariah clans | {{ signed(characters.slots_pariah_bonus) }} |
 {% endif %}
 
-Captured and dead characters do not count toward the limit.
+{% if g.has('captivity') %}Captured and dead{% else %}Dead{% endif %} characters do not count toward the limit.
 
 ### Character Death and Recruitment
 
-Characters can die in battle (see Section 8), be executed (see Section 12), or be captured (see Section 12). **Captured** characters retain their Title, Faction and Authority but cannot take any actions until they are released or escape (see Section 12).
+Characters can die in battle (see Section 8) or be executed (see Section 12).{% if g.has('captivity') %} They can also be captured (see Section 12). **Captured** characters retain their Title, Faction and Authority but cannot take any actions until they are released or escape.{% endif %}
 
+
+{% if g.has('captivity') %}
 While captured, a character's Discord access is automatically restricted:
 - They **cannot** send messages to their clan's team chat or orders channel (read-only).
 - They have a private **jail thread** in the `#jail` channel. Only they and their captors' members at the place they are held can see it, and it is the only place in `#jail` they can write.
@@ -69,17 +73,18 @@ While captured, a character's Discord access is automatically restricted:
 
 A capture made with `/clan capture` applies these restrictions straight away; captures from battle or Counterspy apply them at the resolve. Being freed lifts them straight away.
 
+{% endif %}
 If your clan is below its character limit, you may gain characters in these ways:
 
 {% if g.tech('recruit_character') %}
-- **Recruit Character** (requires {{ g.req('recruit_character') }}): costs {{ characters.recruit_cost }} Mon (free for Honorable clans) and must be taken in your capital. Instead of a new NPC, you may **revive a fallen player**: they rejoin your clan at your capital with no title and Authority 0, at the same cost. If two clans revive the same player in one turn, the first order resolved wins and the other clan is not charged.
+- **Recruit Character** (requires {{ g.req('recruit_character') }}): costs {{ characters.recruit_cost }} Mon{{ g.honorable_price() }} and must be taken in your capital. Instead of a new NPC, you may **revive a fallen player**: they rejoin your clan at your capital with no title and Authority 0, at the same cost. If two clans revive the same player in one turn, the first order resolved wins and the other clan is not charged.
 {% endif %}
-- **Invitation** (`/clan invite`, free): your Daimyo may invite any player at your capital, whether a Ronin or a member of another clan (but not a Daimyo or a prisoner). The player accepts with `/player clan` before the next resolve, while still at your capital and while you have an open slot. A member of another clan who accepts **defects**: they leave their old clan, lose their title and this turn's order, and give up command of any army (the army stays with the old clan).
+- **Invitation** (`/clan invite`, free): your Daimyo may invite any player at your capital, whether a Ronin or a member of another clan (but not a Daimyo{% if g.has('captivity') %} or a prisoner{% endif %}). The player accepts with `/player clan` before the next resolve, while still at your capital and while you have an open slot. A member of another clan who accepts **defects**: they leave their old clan, lose their title and this turn's order, and give up command of any army (the army stays with the old clan).
 
 
 Any member other than a Daimyo may also **leave their clan** with `/player clan` and become a Ronin. This clears their title and order, and they give up command of any army.
 
-Joining, defecting, leaving and being revived take effect on Discord at once: the old clan and title roles are removed and the new clan role is added, the player leaves the old clan's letter thread and the jail threads of its prisoners, and joins the new clan's letter thread.
+Joining, defecting, leaving and being revived take effect on Discord at once: the old clan and title roles are removed and the new clan role is added, the player leaves the old clan's letter thread{% if g.has('captivity') %} and the jail threads of its prisoners{% endif %}, and joins the new clan's letter thread.
 
 ---
 
@@ -89,25 +94,36 @@ Each turn, every character submits exactly one mission. **Two characters of the 
 
 Missions marked with ✦ have prerequisites.
 
+{% if g.letters %}
+**Orders by letter:** Orders don't move your character. Your character can act in the province they are in, or send an order by letter to a province {% if g.pack.letter_range %}up to {{ count(g.pack.letter_range, 'province') }} away, counting every border, mountains included{% else %}any distance away{% endif %}. Orders by letter work the same and cost nothing extra. Orders run from the capital, {% if g.has('supreme') %}such as Claim Shogunate, {% endif %}count the distance to the capital.
+
+**In person only:** some orders can't be given by letter: {{ g.listed('lead_army', 'assault_management', 'sally_out', 'firearm_drill', 'infiltrate_province', 'counterspy', 'claim_daimyo', 'rally_peasants') }}. Your character must already be there: use **Travel** on an earlier turn, which takes that turn's order. For orders to an army, that is where the army is; for orders run from the capital, such as Counterspy, it is the capital.
+
+The bot refuses an order your character is in the wrong place for, and cancels it at resolution if that has become true since.
+
+{% elif g.pack.require_presence %}
+**Being there:** Orders don't move your character. To act in a province, your character must already be there: use **Travel** on an earlier turn, which takes that turn's order. Orders run from the capital, such as Counterspy, need your character at the capital. Leading, drilling or assaulting with an army needs your character where the army is. The bot refuses an order your character is in the wrong place for, and cancels it at resolution if they are no longer there.
+
+{% endif %}
 ### Economic Missions
 
 | Mission | Effect | Requirement |
 |---|---|---|
-| Tax Province | Collect the province's Tax Stockpile as Mon; +1 Authority | Owned and controlled province |
-| Recruit Levies | Convert the province's Manpower Stockpile into units; +1 Authority{% if g.season_with('winter') %}; no levies can be raised in Winter{% endif %} | Owned and controlled province |
-| Oversee Construction | Build a building in the province, paying its Mon cost; +1 Authority{% if g.tech('construction_knowledge') %}; extra Knowledge from {{ g.sources('construction_knowledge') }}{% endif %} | Owned and controlled province |
-| Remove Building | Demolish one building other than a Fortress, at no cost | Owned and controlled province |
-| Lead Trade Mission | Earn {{ economy.trade_income }} Mon and {{ economy.trade_knowledge }} Knowledge, plus bonuses from buildings and the trade partner (below); −1 Authority | Coastal, owned and controlled province |
-| Facilitate Foreign Trade | Open your ports, so clans trading with you this turn deliver their bonus (+1 Mon and +1 Knowledge) to you; −1 Authority; +1 Reputation; one per clan per turn | Coastal, owned and controlled province |
+| Tax Province | Collect the province's Tax Stockpile as Mon{{ g.also('tax_province') }} | Owned and controlled province |
+| Recruit Levies | Convert the province's Manpower Stockpile into units{{ g.also('recruit_levies') }}{% if g.season_with('winter') %}; no levies can be raised in Winter{% endif %} | Owned and controlled province |
+| Oversee Construction | Build a building in the province, paying its Mon cost{{ g.also('oversee_construction') }}{% if g.tech('construction_knowledge') %}; extra Knowledge from {{ g.sources('construction_knowledge') }}{% endif %} | Owned and controlled province |
+| Remove Building | Demolish one building other than a Fortress{{ g.also('remove_building') }} | Owned and controlled province |
+| Lead Trade Mission | Earn {{ economy.trade_income }} Mon and {{ economy.trade_knowledge }} Knowledge, plus bonuses from buildings and the trade partner (below){{ g.also('lead_trade_mission') }} | Coastal, owned and controlled province |
+| Facilitate Foreign Trade | Open your ports, so clans trading with you this turn deliver their bonus ({{ g.change('lead_trade_mission', 'partner_mon') }} Mon and {{ g.change('lead_trade_mission', 'partner_knowledge') }} Knowledge) to you{{ g.also('facilitate_foreign_trade') }}; one per clan per turn | Coastal, owned and controlled province |
 {% if g.built('laboratory') %}
-| Conduct Experiments ✦ | Convert Mon to Knowledge, 3 Mon for 1 Knowledge | {{ g.building_names('laboratory') }} in the province |
+| Conduct Experiments ✦ | Convert Mon to Knowledge, {{ g.order('conduct_experiments', 'mon_per_knowledge') }} Mon for 1 Knowledge{{ g.also('conduct_experiments') }} | {{ g.building_names('laboratory') }} in the province |
 {% endif %}
-| Transfer | Send Mon{% if g.guns %} or guns{% endif %} from your clan to another; your character does not move | — |
+| Transfer | Send Mon{% if g.guns %} or guns{% endif %} from your clan to another; your character does not move{{ g.also('transfer') }} | — |
 {% if g.tech('administrate_province') %}
-| Administrate Province ✦ | Collect both the Tax and Manpower Stockpiles in one order; +1 Authority; +1 Reputation | {{ g.req('administrate_province') }}; owned and controlled province |
+| Administrate Province ✦ | Collect both the Tax and Manpower Stockpiles in one order{{ g.also('administrate_province') }} | {{ g.req('administrate_province') }}; owned and controlled province |
 {% endif %}
 {% if g.tech('recruit_character') %}
-| Recruit Character ✦ | Recruit a new character for your clan for {{ characters.recruit_cost }} Mon | {{ g.req('recruit_character') }}; capital; below the character limit |
+| Recruit Character ✦ | Recruit a new character for your clan for {{ characters.recruit_cost }} Mon{{ g.also('recruit_character') }} | {{ g.req('recruit_character') }}; capital; below the character limit |
 {% endif %}
 
 **Trade partners:**
@@ -115,13 +131,13 @@ Missions marked with ✦ have prerequisites.
 {% if g.pack.trade_partners %}
 {{ g.trade_table() }}
 
-You may also trade with another player's clan. Your own yield has no bonus, and the target clan receives +1 Mon and +1 Knowledge, **provided it has a character running Facilitate Foreign Trade the same turn**. If not, no bonus is delivered.
+You may also trade with another player's clan. Your own yield has no bonus, and the target clan receives {{ g.change('lead_trade_mission', 'partner_mon') }} Mon and {{ g.change('lead_trade_mission', 'partner_knowledge') }} Knowledge, **provided it has a character running Facilitate Foreign Trade the same turn**. If not, no bonus is delivered.
 {% else %}
-Trade is between player clans. The target clan receives +1 Mon and +1 Knowledge, **provided it has a character running Facilitate Foreign Trade the same turn**. If not, no bonus is delivered.
+Trade is between player clans. The target clan receives {{ g.change('lead_trade_mission', 'partner_mon') }} Mon and {{ g.change('lead_trade_mission', 'partner_knowledge') }} Knowledge, **provided it has a character running Facilitate Foreign Trade the same turn**. If not, no bonus is delivered.
 {% endif %}
 {% if g.guns and g.pack.gun_traders() and g.tech('buy_guns') %}
 
-With {{ g.req('buy_guns') }} you may buy guns from partners that sell them, at {{ economy.gun_cost }} Mon each. They are added to your clan's stockpile. The Reputation cost is the same however many you buy.
+With {{ g.req('buy_guns') }} you may buy guns from partners that sell them, at {{ economy.gun_cost }} Mon each. They are added to your clan's stockpile.{% if g.has('reputation') %} The Reputation cost is the same however many you buy.{% endif %}
 {% endif %}
 
 **Trading with another clan:**
@@ -129,38 +145,40 @@ With {{ g.req('buy_guns') }} you may buy guns from partners that sell them, at {
 - Your clan may trade with each other clan **once per turn**.
 - You cannot trade with a clan you are **at war** with.
 
-**Shogun trade tribute:** If the Shogunate is held by another clan, the Shogun **automatically receives a bonus equal to 10% of the Mon earned across all eligible trading clans (rounded down)** at the end of trade resolution — this is new Mon generated for the Shogun, not deducted from anyone. This applies to all clans except the Shogun itself and any clan currently at war with the Shogun or their allies. Trades that directly target the Shogun clan (domestic trade sending Mon to them) are excluded from the calculation — only the Mon earned *by* the trading clan counts. The tribute is collected automatically; there is no opt-out.
+{% if g.has('supreme') %}
+**Shogun trade tribute:** If the Shogunate is held by another clan, the Shogun **automatically receives a bonus equal to {{ g.order('lead_trade_mission', 'tribute_percent') }}% of the Mon earned across all eligible trading clans (rounded down)** at the end of trade resolution — this is new Mon generated for the Shogun, not deducted from anyone. This applies to all clans except the Shogun itself and any clan currently at war with the Shogun or their allies. Trades that directly target the Shogun clan (domestic trade sending Mon to them) are excluded from the calculation — only the Mon earned *by* the trading clan counts. The tribute is collected automatically; there is no opt-out.
 
+{% endif %}
 ### Military Missions
 
 | Mission | Effect | Requirement |
 |---|---|---|
-| Sally Out | Turn a besieged garrison into a field army in the same province. The garrison is emptied and the siege ends; the new army cannot retreat into the Fortress while hostile armies remain | Owned province with an active siege and a garrison |
-| Lead Army | Move an army up to {{ count(combat.move_range, 'province') }}{% if g.tech('friendly_move_range') %}, or further through friendly territory with {{ g.sources('friendly_move_range') }}{% endif %}; your character moves with it; +3 Authority | — |
-| Hire Samurai | Recruit up to 3 Samurai at {{ g.cost(g.pack.elites) }} Mon each{% if g.built('elite_discount') %}, less with {{ g.buildings('elite_discount', -1) }}{% endif %}; −1 Authority if any are hired; Pariah clans cannot hire | Owned and controlled province |
-| Rally Samurai ✦ | Recruit up to 5 Samurai at {{ g.cost(g.pack.elites, supreme=True) }} Mon each{% if g.built('elite_discount') %}, with the same discounts{% endif %} | Your clan has the Shogunate |
+| Sally Out | Turn a besieged garrison into a field army in the same province. The garrison is emptied and the siege ends; the new army cannot retreat into the Fortress while hostile armies remain{{ g.also('sally_out') }} | Owned province with an active siege and a garrison |
+| Lead Army | Move an army up to {{ count(combat.move_range, 'province') }}{% if g.tech('friendly_move_range') %}, or further through friendly territory with {{ g.sources('friendly_move_range') }}{% endif %}; your character moves with it{{ g.also('lead_army') }} | — |
+| Hire Samurai | Recruit up to {{ g.order('hire_samurai', 'max_units') }} Samurai at {{ g.cost(g.pack.elites) }} Mon each{% if g.bonuses('elite_discount') %}, less with {{ g.bonuses('elite_discount', -1) }}{% endif %}{% if g.gains('hire_samurai') %}; {{ g.gains('hire_samurai') }} if any are hired{% endif %}{% if g.has('reputation') %}; Pariah clans cannot hire{% endif %} | Owned and controlled province |
+| Rally Samurai ✦ | Recruit up to {{ g.order('rally_samurai', 'max_units') }} Samurai at {{ g.cost(g.pack.elites, supreme=True) }} Mon each{% if g.bonuses('elite_discount') %}, with the same discounts{% endif %}{{ g.also('rally_samurai') }} | Your clan has the Shogunate |
 {% if g.siege_weapons %}
-| Produce Siege Weapons ✦ | Recruit one Siege Weapons unit for {{ g.cost(g.pack.siege_units) }} Mon | {{ g.building_names('siege_works') }} in the province |
+| Produce Siege Weapons ✦ | Recruit one Siege Weapons unit for {{ g.cost(g.pack.siege_units) }} Mon{{ g.also('produce_siege_weapons') }} | {{ g.building_names('siege_works') }} in the province |
 {% endif %}
-| Assault Management | Assault a Fortress you are besieging{% if g.siege_weapons %}, or fire siege weapons at it{% endif %}; +3 Authority | Your army is besieging a Fortress |
+| Assault Management | Assault a Fortress you are besieging{% if g.siege_weapons %}, or fire siege weapons at it{% endif %}{{ g.also('assault_management') }} | Your army is besieging a Fortress |
 {% if g.guns %}
-| Firearm Drill | Convert levies in one army to Firearm Levies, using 1 gun each. You choose how many of each type to convert, and the bot converts as many as your units and guns allow, in this order: {{ g.drill_order() }}. A drilled army cannot move that turn | Guns in the clan stockpile |
+| Firearm Drill | Convert levies in one army to Firearm Levies, using 1 gun each. You choose how many of each type to convert, and the bot converts as many as your units and guns allow, in this order: {{ g.drill_order() }}. A drilled army cannot move that turn{{ g.also('firearm_drill') }} | Guns in the clan stockpile |
 {% endif %}
 {% if g.tech('bribe_army') %}
-| Bribe Hostile Army ✦ | Bid Mon to take over the hostile armies in a province (see below); −1 Authority whatever happens | {{ g.req('bribe_army') }} |
+| Bribe Hostile Army ✦ | Bid Mon to take over the hostile armies in a province (see below){% if g.change('bribe_hostile_army') != '0' %}; {{ g.change('bribe_hostile_army', 'authority') }} Authority whatever happens{% endif %} | {{ g.req('bribe_army') }} |
 
 #### Bribing armies
 
-The province must be within 2 provinces of one you control or of one of your armies. Your bid must **exceed the combined CS** of every eligible hostile army there; leaders don't add to it. If it does, all of them join your clan and you lose 10 Reputation. If it doesn't, nothing changes. **The Mon is spent either way.**
+The province must be within {{ count(g.pack.order('bribe_hostile_army', 'range'), 'province') }} of one you control or of one of your armies. Your bid must **exceed the combined CS** of every eligible hostile army there; leaders don't add to it. If it does, all of them join your clan{% if g.gains('bribe_hostile_army', ('authority',)) %} ({{ g.gains('bribe_hostile_army', ('authority',)) }}){% endif %}. If it doesn't, nothing changes. **The Mon is spent either way.**
 
 Some armies are not eligible:
 
 {% if g.tech('bribe_immunity') %}
 - **Led armies** of a clan with {{ g.req('bribe_immunity') }}. Armies without a leader can always be bribed.
 {% endif %}
-- **Armies of the clan that controls a Fortress there.** A Fortress of any level protects them, but never the armies besieging it. Pariah clans ignore this protection.
+- **Armies of the clan that controls a Fortress there.** A Fortress of any level protects them, but never the armies besieging it. {% if g.has('reputation') %}Pariah clans ignore this protection.{% endif %}
 {% if g.built('seat') %}
-- **Any army in a province with a Court.** The bribe fails automatically, for Pariah clans too.
+- **Any army in a province with a Court.** The bribe fails automatically{% if g.has('reputation') %}, for Pariah clans too{% endif %}.
 {% endif %}
 {% endif %}
 
@@ -168,21 +186,34 @@ Some armies are not eligible:
 
 | Mission | Effect | Requirement |
 |---|---|---|
-| Research | Gain {{ economy.research_knowledge }} Knowledge{% if g.built('research_knowledge') %}, plus extra with {{ g.buildings('research_knowledge') }}{% endif %}{% if g.built('research_income') %}; gain Mon with {{ g.buildings('research_income') }}{% endif %}{% if g.officers('research_income') %}; gain Mon as {{ g.officers('research_income') }}{% endif %}; +1 Reputation | Owned and controlled province |
-| Travel | Move character to any province, or follow another character to the location they occupied at the start of the turn; −1 Authority; clan gains +1 Knowledge | — |
-| Slander Opponent | Target character loses 5 Authority (1 if actor is Ronin); actor loses 2 Authority; announced publicly in #world-declarations (attacker's name not revealed) | — |
-| Bestow Praises | Target character gains 2 Authority (0 if actor is Ronin); announced publicly in #world-declarations; no clan Reputation effect | — |
-| Promote Self | Gain 10 Authority (2 if Ronin); announced publicly in #world-declarations; no clan Reputation effect | — |
-| Establish Relations | Create a private Discord channel with a target clan; +1 Authority | — |
-| Promote Clan | Your clan's Reputation increases by +3. Announced publicly in #world-declarations. Character does not move | — |
-| Infamize Clan | Your clan's Reputation decreases by −3. Announced publicly in #world-declarations. Character does not move | — |
-| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by 1 each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; 3% capture chance + 3% kill chance, each raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any clan); Authority −2 (also if captured); a sabotaged province does not regenerate either stockpile that turn | — |
-| Counterspy | The character moves to the clan capital. One enemy spy is picked at random from those running **Infiltrate Province** or a Ronin running **Rally Peasants** in a province you **Control**. Capture chance = 50% + 2.5% per point your Authority exceeds the spy's (clamped 0–100%); the player does not choose the target. On a miss the spy's province (but not faction) is revealed. Targeted spies deliver intel first before the capture roll is applied. Capturing a Ronin doing Rally Peasants resets their agitation progress | — |
-| Track Down | Reveal a named character's current location, active mission and end-of-turn destination. Always succeeds. The report is posted to your orders channel. Your character does not move | — |
+| Research | Gain {{ economy.research_knowledge }} Knowledge{% if g.bonuses('research_knowledge') %}, plus extra with {{ g.bonuses('research_knowledge') }}{% endif %}{% if g.bonuses('research_income') %}; gain Mon with {{ g.bonuses('research_income') }}{% endif %}{{ g.also('research') }} | Owned and controlled province |
+| Travel | Move character to any province{% if g.order('travel', 'range') %} up to {{ g.order('travel', 'range') }} away, counting every border{% endif %}, or follow another character to the location they occupied at the start of the turn{% if g.order('travel', 'range') %}, if that is within range{% endif %}{{ g.also('travel') }} | — |
+| Slander Opponent | Target character: {{ g.change('slander_opponent', 'target_authority') }} Authority ({{ g.change('slander_opponent', 'target_authority_ronin') }} if actor is Ronin){% if g.gains('slander_opponent') %}; actor: {{ g.gains('slander_opponent') }}{% endif %}; announced publicly in #world-declarations (attacker's name not revealed) | — |
+| Bestow Praises | Target character: {{ g.change('bestow_praises', 'target_authority') }} Authority ({{ g.change('bestow_praises', 'target_authority_ronin') }} if actor is Ronin){% if g.gains('bestow_praises') %}; actor: {{ g.gains('bestow_praises') }}{% endif %}; announced publicly in #world-declarations | — |
+| Promote Self | {{ g.change('promote_self', 'authority') }} Authority ({{ g.change('promote_self', 'authority_ronin') }} if Ronin){{ g.also('promote_self', 'authority') }}; announced publicly in #world-declarations | — |
+| Establish Relations | Create a private Discord channel with a target clan{{ g.also('establish_relations') }} | — |
+| Promote Clan | Raises your clan's standing: {{ g.gains('promote_clan') or 'no change' }}. Announced publicly in #world-declarations. Character does not move | — |
+| Infamize Clan | Shames your own clan: {{ g.gains('infamize_clan') or 'no change' }}. Announced publicly in #world-declarations. Character does not move | — |
+| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by {{ g.order('infiltrate_province', 'stockpile_drain') }} each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; {% if g.has('captivity') %}{{ g.order('infiltrate_province', 'capture_chance') }}% capture chance + {% endif %}{{ g.order('infiltrate_province', 'kill_chance') }}% kill chance, {% if g.has('captivity') %}each {% endif %}raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any clan){% if g.gains('infiltrate_province') %}; {{ g.gains('infiltrate_province') }}{% if g.has('captivity') %} (also if captured){% endif %}{% endif %}{% if g.bonuses('spy_defense') %}; both chances are higher where the controlling clan has {{ g.bonuses('spy_defense') }}{% endif %}; a sabotaged province does not regenerate either stockpile that turn | — |
+| Counterspy | {% if g.pack.require_presence %}The character must be at the clan capital.{% else %}The character moves to the clan capital.{% endif %} One enemy spy is picked at random from those running **Infiltrate Province**{% if g.allows('rally_peasants') %} or a Ronin running **Rally Peasants**{% endif %} in a province you **Control**. Chance to catch them = {{ g.order('counterspy', 'catch_chance') }}% + {{ g.order('counterspy', 'catch_per_authority') }}% per point your Authority exceeds the spy's (clamped 0–100%); the player does not choose the target. On a miss the spy's province (but not faction) is revealed. {% if g.has('captivity') %}Whoever is caught is captured. Targeted spies deliver intel first before the capture roll is applied.{% else %}Whoever is caught is sent home, and a spy learns nothing.{% endif %}{% if g.allows('rally_peasants') %} Catching a Ronin doing Rally Peasants resets their agitation progress.{% endif %}{{ g.also('counterspy') }} | — |
+| Track Down | Reveal a named character's current location, active mission and end-of-turn destination. Always succeeds. The report is posted to your orders channel. Your character does not move{{ g.also('track_down') }} | — |
 | Rally Peasants ✦ | Found a new clan where you stand (see below) | No clan (Ronin); Authority above the controlling Daimyo's; once per game |
 | Claim Daimyo | Challenge your clan's current Daimyo for leadership | — |
 | Claim Shogunate ✦ | Claim the Shogunate, the supreme position | Must be a Daimyo; conditions in Section 9 |
 
+{% if g.custom_orders %}
+### Special Missions
+
+These exist only in {{ game }}. Give them with `/special`. The price is paid even if the attempt fails.
+
+| Mission | Effect | Cost | Requirement |
+|---|---|---|---|
+{% for o in g.custom_orders %}
+| {{ o.name }} | {{ o.effect }} | {{ o.cost or '—' }} | {{ o.needs }} |
+{% endfor %}
+
+{% endif %}
+{% if g.allows('rally_peasants') %}
 ### Rally Peasants — Detailed Rules
 
 **Rally Peasants** is a special mission available exclusively to **Ronin** (characters with no clan affiliation). It is how a Ronin can re-enter the game as a fully independent faction by agitating the local population and founding a new clan.
@@ -195,10 +226,17 @@ Some armies are not eligible:
 
 #### Target Province Requirements
 
-The province you are currently in must be controlled by a clan that is **Neutral, Dishonorable, or Pariah** in Reputation. You cannot rally peasants against a Respected or Honorable clan — their good standing keeps the population loyal. If the province is uncontrolled (no controlling clan), the action is also allowed.
+{% if g.has('reputation') %}
+You act against the clan that controls the province you are in. It depends on that clan's Reputation. An uncontrolled province is always allowed.
 
-**Reputation tiers that can be targeted:** Neutral, Dishonorable, Pariah, or no controlling clan.
-**Reputation tiers that block the action:** Respected, Honorable.
+**Reputation tiers that can be targeted:** {{ g.rally_tiers() or 'none' }}.
+{% if g.rally_tiers(False) %}
+
+**Reputation tiers that block the action:** {{ g.rally_tiers(False) }}. Their good standing keeps the population loyal.
+{% endif %}
+{% else %}
+Any province will do, controlled or not.
+{% endif %}
 
 {% if g.built('seat') %}
 **Court blocks Rally Peasants:** If the province contains a **Court**, Rally Peasants always fails there, with no progress recorded. The controlling clan is told that an attempt was thwarted.
@@ -210,13 +248,11 @@ Your **Authority** must exceed the controlling Daimyo's Authority. If the provin
 
 #### Multi-Turn Agitation
 
-Rallying peasants is not a single-turn action — it requires sustained effort over multiple consecutive turns in the same province. The number of successful turns required depends on the controlling clan's Reputation:
+Rallying peasants is not a single-turn action — it requires sustained effort over multiple consecutive turns in the same province. {% if g.has('reputation') %}The number of successful turns required depends on the controlling clan's Reputation:
 
-| Controlling Clan Reputation | Turns Required |
-|---|---|
-| Pariah or Uncontrolled | 1 |
-| Dishonorable | 2 |
-| Neutral | 3 |
+{{ g.rally_table() }}
+{% else %}It takes {{ count(g.pack.rally_attempts('neutral'), 'successful turn') }} against a clan, or {{ g.pack.rally_attempts('') }} in an uncontrolled province.
+{% endif %}
 
 Each turn you run Rally Peasants in the **same province** and pass the Authority check, your agitation count increases by 1. You do not have to agitate every turn — you can stay in the province and run a different mission, which pauses progress without resetting it and makes you immune to Counterspy that turn. You can even Travel away and return; **progress only resets if you submit Rally Peasants while in a different province.** The core decision is timing: pick the right moment to agitate and advance your count, or lie low and wait for the counterspy threat to pass.
 
@@ -230,11 +266,15 @@ Each turn your agitation attempt succeeds (whether or not the threshold is reach
 
 Any clan that controls the province can assign a character to **Counterspy**. A counterspy can catch characters running Rally Peasants (alongside Infiltrate Province operatives). If caught:
 
+{% if g.has('captivity') %}
 - You are **captured** and moved to the captor's dungeon.
+{% endif %}
 - Your Rally Peasants progress is **completely reset** — all prior turns of agitation are lost.
+{% if g.has('captivity') %}
 - You must escape or be released before you can try again.
+{% endif %}
 
-Capture chance is: **50% + 2.5% per point the counterspy's Authority exceeds yours** (clamped to 0–100%).
+The chance is: **{{ g.order('counterspy', 'catch_chance') }}% + {{ g.order('counterspy', 'catch_per_authority') }}% per point the counterspy's Authority exceeds yours** (clamped to 0–100%).
 
 #### On Success: What You Get
 
@@ -242,9 +282,9 @@ When you reach the threshold, the following all happen automatically at resoluti
 
 1. **New clan created** — the clan name you specified is registered.
 2. **Province ownership claimed** — the province becomes the new clan's **capital** and **owner**. Control is **not** immediately granted — the rebel army must assert it through normal battle and occupation mechanics. If the old clan still has armies present, combat occurs first; if the province is undefended, the rebel army occupies it naturally.
-3. **Starting army** — the province's Manpower Stockpile is converted into a rebel army of the **province's native levy type** at **3× the stockpile amount**, plus a base of **5 {{ g.default_levy }}** (so even a drained province raises a force), located in the founding province. The stockpile is then zeroed out. The exact size is not publicly announced. The rebel army fights or occupies **the same turn** it is raised.
+3. **Starting army** — the province's Manpower Stockpile is converted into a rebel army of the **province's native levy type** at **{{ rebellion.levies_per_manpower }}× the stockpile amount**, plus a base of **{{ rebellion.levies }} {{ g.default_levy }}** (so even a drained province raises a force), located in the founding province. The stockpile is then zeroed out. The exact size is not publicly announced. The rebel army fights or occupies **the same turn** it is raised.
 4. **Your character** is made **Daimyo** of the new clan.
-5. **War with the controlling clan** — the new clan is automatically **at war** with the clan that controlled the province, so the rebel army takes no undeclared-war or capture-without-war Reputation penalties. The controller's allies and pact partners are **not** drawn in and receive no war opportunity. No war is created if the province was uncontrolled.
+5. **War with the controlling clan** — the new clan is automatically **at war** with the clan that controlled the province, so the rebel army {% if g.has('reputation') %}takes no undeclared-war or capture-without-war Reputation penalties{% else %}may attack it at once{% endif %}. The controller's allies and pact partners are **not** drawn in and receive no war opportunity. No war is created if the province was uncontrolled.
 6. **Discord infrastructure** — a clan role, orders channel, and team-chat channel are created automatically. You gain access to them immediately.
 7. **Public announcement** — a message is posted in #world-declarations announcing the founding of your clan and the war.
 
@@ -254,10 +294,10 @@ Your new clan starts with **0 Mon** in the treasury and no tech levels.
 
 - A province with a large Manpower Stockpile gives you a bigger starting army.
 - The clan that controlled the province keeps **control** until your army defeats any defenders or occupies it unopposed. If they have armies there, expect a battle at once.
-- Pariah provinces take 1 turn, but that clan may have little to lose and be willing to Counterspy aggressively.
 - The controlling clan is warned every turn, so long agitation gives them more chances to catch you.
 - You are only exposed on turns when you submit Rally Peasants. On any other turn you are safe from Counterspy, but make no progress.
 
+{% endif %}
 ---
 
 ## Section 4: Resources
@@ -266,11 +306,11 @@ Your new clan starts with **0 Mon** in the treasury and no tech levels.
 
 Mon is your clan's spendable currency, held in the **clan treasury**. It is spent on military recruitment, buildings, and special actions. The main source of Mon is taxing your provinces.
 
-When you tax a province, you collect its entire **Tax Stockpile**{% if g.built('tax_yield') %}, plus a flat bonus from {{ g.buildings('tax_yield') }}{% endif %}{% if g.season_with('tax_yield') %}, plus a seasonal bonus in {{ g.season_bonus('tax_yield') }}{% endif %}. The stockpile then resets to zero and begins regenerating next turn.
+When you tax a province, you collect its entire **Tax Stockpile**{% if g.bonuses('tax_yield') %}, plus a bonus from {{ g.bonuses('tax_yield') }}{% endif %}. The stockpile then resets to zero and begins regenerating next turn.{% if g.bonuses('income') %} These also pay Mon every turn: {{ g.bonuses('income') }}. Buildings pay while you own and control their province.{% endif %}
 
 ### Knowledge
 
-Knowledge fills a shared pool and, each time it reaches a threshold, earns a permanent **tech advance** (see Section 7). You gain it from trade missions, research and travel.{% if g.built('laboratory') %} Conduct Experiments converts Mon into it.{% endif %}{% if g.officers('tax_knowledge') %} Taxing gives it to holders of some titles: {{ g.officers('tax_knowledge') }}.{% endif %}{% if g.tech('construction_knowledge') %} So does construction, with {{ g.sources('construction_knowledge') }}.{% endif %}
+Knowledge fills a shared pool and, each time it reaches a threshold, earns a permanent **tech advance** (see Section 7). You gain it from trade missions{% if g.pack.order('travel', 'knowledge') > 0 %}, research and travel{% else %} and research{% endif %}.{% if g.built('laboratory') %} Conduct Experiments converts Mon into it.{% endif %}{% if g.officers('tax_knowledge') %} Taxing gives it to holders of some titles: {{ g.officers('tax_knowledge') }}.{% endif %}{% if g.tech('construction_knowledge') %} So does construction, with {{ g.sources('construction_knowledge') }}.{% endif %}{% if g.bonuses('knowledge_per_turn') %} These give it every turn: {{ g.bonuses('knowledge_per_turn') }}.{% endif %}
 
 {% if g.guns %}
 ### Guns
@@ -317,7 +357,7 @@ Every province has both an **Owner** and a **Controller**. At game start, all pr
 At the end of {{ g.season_with('consolidate') }}, every province where the Controller differs from the Owner transfers **full ownership** to the controlling clan.
 {% endif %}
 
-Economic missions (taxing, recruiting, building and so on) require an owned province; social missions such as Travel, Infiltrate Province, Track Down and Rally Peasants, and Lead Army, may be conducted elsewhere.
+Economic missions (taxing, recruiting, building and so on) require an owned province; social missions such as Travel and Infiltrate Province, and Lead Army, may be conducted elsewhere.{% if g.letters %} Your character must be there, or in range to order by letter.{% elif g.pack.require_presence %} Either way, your character must be there first.{% endif %}
 
 Most productive actions require you to both own and control a province.
 
@@ -340,7 +380,7 @@ At game start, some provinces may belong to no clan. These **non-aligned provinc
 
 ### Vision
 
-Each turn, your clan can see foreign armies **within 2 provinces** of any province you own, and in the province where your own character stands.
+Each turn, your clan can see foreign armies **{{ g.vision() }}** of any province you own, and in the province where your own character stands.{% if g.tech('vision_range') %} Tech extends the distance: {{ g.sources('vision_range') }}.{% endif %}
 
 ---
 
@@ -360,7 +400,7 @@ A second copy of a building in the same province adds nothing{% if g.guns and g.
 
 ### Building Discounts
 
-{% if g.tech('building_discount') or g.built('building_discount') or g.season_with('building_discount') %}
+{% if g.tech('building_discount') or g.built('building_discount') or g.season_with('building_discount') or g.officers('building_discount') %}
 These add up:
 
 {% if g.tech('building_discount') %}
@@ -368,6 +408,9 @@ These add up:
 {% endif %}
 {% if g.built('building_discount') %}
 - Buildings, for other buildings in the same province: {{ g.buildings('building_discount', -1) }}
+{% endif %}
+{% if g.officers('building_discount') %}
+- Titles, for buildings the holder constructs: {{ g.officers('building_discount', -1) }}
 {% endif %}
 {% if g.season_with('building_discount') %}
 - Season: {{ g.season_bonus('building_discount', -1) }}
@@ -420,7 +463,7 @@ Multiple armies from the same clan can exist simultaneously in different provinc
 
 ### Army Movement
 
-The Lead Army mission moves an army **up to {{ count(combat.move_range, 'province') }}** through any territory. The leading character moves with it. You may also target the army's **current province** to hold position: the army stays, and your character moves to it.
+The Lead Army mission moves an army **up to {{ count(combat.move_range, 'province') }}** through any territory. The leading character moves with it. You may also target the army's **current province** to hold position: the army stays{% if not g.pack.require_presence %}, and your character moves to it{% endif %}.
 
 Armies may always enter any province. Moving into territory controlled by your own clan or a mutual ally is always permitted, even when pinned. The **consequences** of where an army ends up are determined at resolution time based on the relationship between the moving clan and the province controller (see Movement Consequence Matrix below).
 
@@ -444,11 +487,11 @@ Moving to your own controlled territory is always permitted regardless of hostil
 
 When an army occupies a province at resolution, the following rules apply based on the relationship between the army's clan and the province controller:
 
-| Relationship | Battle | Pillage | Province Capture | Reputation |
-|---|---|---|---|---|
-| **Allied** | No | No | No | None |
-| **Not allied, uncontested** (no opposing army present) | No | Yes | Yes | −[Mon seized] to the clan whose province was pillaged; −5 to captor if province captured without war |
-| **Not allied, contested** (opposing army present) | Yes | Yes | Yes | −5 to attacker per battle if no war declared; −5 to captor if province captured without war (the two stack); −[Mon seized] to the clan whose province was pillaged |
+| Relationship | Battle | Pillage | Province Capture |{% if g.has('reputation') %} Reputation |{% endif %}
+|---|---|---|---|{% if g.has('reputation') %}---|{% endif %}
+| **Allied** | No | No | No |{% if g.has('reputation') %} None |{% endif %}
+| **Not allied, uncontested** (no opposing army present) | No | Yes | Yes |{% if g.has('reputation') %} {{ g.rep('pillage_per_money') }} per Mon seized to the clan whose province was pillaged; {{ g.rep('undeclared_capture') }} to captor if province captured without war |{% endif %}
+| **Not allied, contested** (opposing army present) | Yes | Yes | Yes |{% if g.has('reputation') %} {{ g.rep('undeclared_battle') }} to attacker per battle if no war declared; {{ g.rep('undeclared_capture') }} to captor if province captured without war (the two stack); {{ g.rep('pillage_per_money') }} per Mon seized to the clan whose province was pillaged |{% endif %}
 
 **Allied** means both clans have a mutual alliance or defensive pact (both sides declared). A one-sided declaration has no effect.
 
@@ -465,20 +508,16 @@ Each army's Combat Strength is calculated at battle time:
 - **Units:** the CS of each unit is in the [Unit Types](#unit-types) table.
 - **Leader:** {{ signed(combat.leader_strength) }} CS. Only a side's best leader counts.{% if g.tech('leader_strength') %} Tech adds more: {{ g.sources('leader_strength') }}.{% endif %}{% if g.officers('leader_strength') %} So do titles: {{ g.officers('leader_strength') }}.{% endif %}
 
-- **Samurai support** and **Reputation**, below.
+- **Samurai support**{% if g.has('reputation') %} and **Reputation**{% endif %}, below.
 
-**Samurai support:** Samurai fight better with basic units around them. Every 3 basic units (anything except Samurai and siege weapons) give {{ signed(combat.elite_support_rate) }} CS, up to {{ signed(combat.elite_support_cap) }} CS per Samurai unit in the army.{% if g.tech('elite_support_rate') %} Tech raises the bonus: {{ g.sources('elite_support_rate') }}.{% endif %}{% if g.tech('elite_support_cap') %} Tech raises the limit: {{ g.sources('elite_support_cap') }}.{% endif %}
+**Samurai support:** Samurai fight better with basic units around them. Every {{ combat.levies_per_support }} basic units (anything except Samurai and siege weapons) give {{ signed(combat.elite_support_rate) }} CS, up to {{ signed(combat.elite_support_cap) }} CS per Samurai unit in the army.{% if g.tech('elite_support_rate') %} Tech raises the bonus: {{ g.sources('elite_support_rate') }}.{% endif %}{% if g.tech('elite_support_cap') %} Tech raises the limit: {{ g.sources('elite_support_cap') }}.{% endif %}
 
+{% if g.has('reputation') %}
 **Reputation:**
 
-| Tier | Samurai | Levies |
-|---|---|---|
-| Honorable | +1 CS each | +25% of the number of levies other than {{ g.default_levy }}, rounded |
-| Respected | +1 CS each | — |
-| Neutral | — | — |
-| Dishonorable | −1 CS each | — |
-| Pariah | −1 CS each | — |
+{{ g.tier_strength_table() }}
 
+{% endif %}
 #### Damage Formula
 
 Each side rolls a **d{{ combat.die }}**. Attacker and defender are determined as follows:
@@ -497,6 +536,10 @@ Damage = ROUND((terrain modifier + roll) / 100 × CS)
 
 {{ g.terrain_table() }}
 
+{% if g.built('defense') %}
+Buildings add to the modifier of the clan that controls the province when it defends there: {{ g.buildings('defense') }}. They don't count in an assault on a Fortress.
+
+{% endif %}
 Assaults on a Fortress use its own modifiers instead (see [Fortress Garrison and Siege](#fortress-garrison-and-siege)).
 
 **River and ocean crossings:**
@@ -524,7 +567,7 @@ Because damage is proportional first, every unit type in an army takes a share o
 
 #### Retreat and Destruction
 
-Retreat is determined at the **side (coalition) level**, not per army. The side that dealt the most damage as a fraction of the opposing units (on a tie, the side that did not move in) is the battle winner and never retreats. For every other side, if the combined casualties across all armies on one side reach **50% or more** of that side's total unit count, the entire side is forced to retreat. If the side-wide threshold is not met, no armies on that side retreat — even individual armies that suffered heavy losses.
+Retreat is determined at the **side (coalition) level**, not per army. The side that dealt the most damage as a fraction of the opposing units (on a tie, the side that did not move in) is the battle winner and never retreats. For every other side, if the combined casualties across all armies on one side reach **{{ percent(combat.rout_share) }} or more** of that side's total unit count, the entire side is forced to retreat. If the side-wide threshold is not met, no armies on that side retreat — even individual armies that suffered heavy losses.
 
 When a side is forced to retreat, each army on that side retreats individually:
 
@@ -552,23 +595,25 @@ A retreating army **cannot be split** until it recovers.
 
 When a battle has a clear winner (one side holds the field), the winning side receives Authority bonuses:
 
-- The **battle leader** (the leader with the highest Authority on the winning side{% if g.officers('leader_strength') %}, with any {{ g.officer_names('leader_strength') }} first in line{% endif %}) gains **+5 Authority**.
-- Each winning faction's **Daimyo** gains **+2 Authority**.
+- The **battle leader** (the leader with the highest Authority on the winning side{% if g.officers('leader_strength') %}, with any {{ g.officer_names('leader_strength') }} first in line{% endif %}) gains **{{ signed(authority.battle_leader) }} Authority**.
+- Each winning faction's **Daimyo** gains **{{ signed(authority.battle_faction_leader) }} Authority**.
 
-Characters who were killed or captured during the same battle are excluded from these awards.
+Characters who were killed{% if g.has('captivity') %} or captured{% endif %} during the same battle are excluded from these awards.
 
 #### Province Capture and Pillage
 
 When all opposing sides are forced to retreat or destroyed **and no garrison holds the fortress**, the victorious side captures the province:
 
 - The **Controlled by** field changes to the winning clan.
-- The province's **Tax Stockpile** is immediately pillaged and added to the winner's treasury. The clan that lost control loses Reputation equal to the Mon seized (see [Reputation Deltas](#reputation-deltas)).
-- If the winner has no `at_war` relation with the previous controller, the winner also loses **−5 Reputation** for capturing without war — on top of the −5 for the undeclared battle itself.
+- The province's **Tax Stockpile** is immediately pillaged and added to the winner's treasury.{% if g.rep_or_not('pillage_per_money') %} The clan that lost control gets {{ g.rep('pillage_per_money') }} Reputation for each Mon seized (see [Reputation Deltas](#reputation-deltas)).{% endif %}
+{% if g.has('reputation') %}
+- If the winner has no `at_war` relation with the previous controller, the winner also gets **{{ g.rep('undeclared_capture') }} Reputation** for capturing without war — on top of {{ g.rep('undeclared_battle') }} for the undeclared battle itself.
+{% endif %}
 
 **Garrison exception:** If the defending side retreated into a Fortress and a siege has started, control does **not** transfer. It transfers only when the siege ends: the garrison surrenders, is destroyed in an assault, or loses its Fortress.
 
-{% if g.tech('no_pillage') %}
-**Pillage protection:** If the losing clan has {{ g.req('no_pillage') }}, control still transfers but the Tax Stockpile is not looted.
+{% if g.bonuses('no_pillage') %}
+**Pillage protection:** If {% if g.tech('no_pillage') %}the losing clan has {{ g.req('no_pillage') }}{% if g.built('no_pillage') %} or {% endif %}{% endif %}{% if g.built('no_pillage') %}the province has {{ g.building_names('no_pillage') }}{% endif %}, control still transfers but the Tax Stockpile is not looted.
 
 {% endif %}
 *Capture changes who controls the province, not who owns it.{% if g.season_with('consolidate') %} Ownership follows at the end of {{ g.season_with('consolidate') }}.{% endif %}*
@@ -581,24 +626,30 @@ When all opposing sides are forced to retreat or destroyed **and no garrison hol
 **Recovering guns:** Guns carried by Firearm Levies lost in a battle become spoils. The winner recovers a share of them for its stockpile; the exact share varies.{% if g.tech('gun_recovery') %} Tech raises the average: {{ g.sources('gun_recovery', percent=True) }}.{% else %} No tech raises it, so expect few.{% endif %} No levies are restored.
 {% endif %}
 
-#### Leader Death and Capture
+#### Leader Death{% if g.has('captivity') %} and Capture{% endif %}
 
-If a leader's army suffers **30% or more** casualties, that leader faces a death/capture roll. The base death probability `p` follows a quadratic curve: **10% at 30% casualties**, rising to **50% at 100% casualties**. Below 30% casualties, there is no risk.
 
-A 20% band centered on `p` determines the outcome:
+If a leader's army suffers **{{ percent(combat.leader_risk_from) }} or more** casualties, that leader is in danger. The chance of death `p` rises along a curve: **{{ percent(combat.leader_death_min) }} at {{ percent(combat.leader_risk_from) }} casualties**, up to **{{ percent(combat.leader_death_max) }} at 100% casualties**. Below {{ percent(combat.leader_risk_from) }} casualties, there is no risk.
+
+{% if g.has('captivity') %}
+A roll `r` between 0 and 1 decides, with a capture band of {{ percent(combat.leader_capture_band) }} on each side of `p`:
 
 | Roll range | Outcome |
 |---|---|
-| `r < p − 0.1` | Dies (normal) |
-| `p − 0.1 ≤ r < p + 0.1` | **Captured** |
-| `r ≥ p + 0.1` | Survives |
+| `r < p − {{ combat.leader_capture_band }}` | Dies (normal) |
+| `p − {{ combat.leader_capture_band }} ≤ r < p + {{ combat.leader_capture_band }}` | **Captured** |
+| `r ≥ p + {{ combat.leader_capture_band }}` | Survives |
 
-If `p < 0.1`, the lower death band disappears (only capture and survival are possible). If `p > 0.9`, the upper survival band disappears.
+{% else %}
+A leader who comes within {{ percent(combat.leader_capture_band) }} of death gets away.
 
+{% endif %}
 **On death:** The leader is marked dead, stripped of their title, clan and Discord roles, and announced in the graveyard channel.
 
+{% if g.has('captivity') %}
 **On capture:** Only leaders of armies that retreated or were destroyed can be captured; a victorious leader passes the roll. The leader's status is set to `"captured"` and they are held in the captor's capital with a jail thread. Title and Faction are unchanged. No Discord role changes. An announcement is posted to `#world-declarations`.
 
+{% endif %}
 ### Fortress Garrison and Siege
 
 A province with a **Fortress** has a garrison that shelters defending units. In an assault, the Fortress's modifiers replace the terrain's:
@@ -609,15 +660,15 @@ A province with a **Fortress** has a garrison that shelters defending units. In 
 With {{ g.req('unlimited_garrison') }} there is **no garrison limit**.
 
 {% endif %}
-A besieged Fortress holds out for **{{ count(combat.siege_turns, 'turn') }}**{% if g.tech('siege_turns') %}, plus {{ g.sources('siege_turns') }}{% endif %}.
+A besieged Fortress holds out for **{{ count(combat.siege_turns, 'turn') }}**{% if g.bonuses('siege_turns') %}, plus {{ g.bonuses('siege_turns') }}{% endif %}.
 
 #### Building and Upgrading a Fortress
 
 - **Constructing** a Fortress costs {{ g.fortress_cost }} Mon and {{ economy.fortress_points_per_level }} Fortress Points.
 - **Upgrading** costs **{{ economy.fortress_points_per_level }} Fortress Points** per level and no Mon.
 - The highest level is **{{ g.pack.fortress_levels | max }}**.
-{% if g.tech('fortress_points') %}
-- You gain Fortress Points each turn from {{ g.sources('fortress_points') }}.
+{% if g.bonuses('fortress_points') %}
+- You gain Fortress Points each turn from {{ g.bonuses('fortress_points') }}.
 {% endif %}
 
 #### Fortress Garrison During Battle
@@ -650,7 +701,7 @@ Each turn of a siege, its timer drops by one.{% if g.siege_weapons %} Each **Sie
 
 When the timer reaches 0, the garrison **surrenders**: units are disbanded and control of the province transfers to the besieger.
 
-**Assault:** The besieger may storm the Fortress instead of waiting, with `/army assault-management` and `assault: True`. Only the clans that ordered an assault, and their mutual allies, take part. If neither side is routed, the timer drops by 1 (0 means surrender). If the attackers take 50% or more casualties and the garrison survives, they are repelled: they retreat{% if g.season_with('winter') %} (or are destroyed in Winter){% endif %}, the timer does not drop, and the siege lifts if no besiegers remain. If the garrison is destroyed, the siege ends and the province is captured. Leaders of assaulting armies face the usual death or capture check. **A garrison that takes 50% or more casualties does not retreat**; it stays in the Fortress at its reduced strength.
+**Assault:** The besieger may storm the Fortress instead of waiting, with `/army assault-management` and `assault: True`. Only the clans that ordered an assault, and their mutual allies, take part. If neither side is routed, the timer drops by 1 (0 means surrender). If the attackers take {{ percent(combat.rout_share) }} or more casualties and the garrison survives, they are repelled: they retreat{% if g.season_with('winter') %} (or are destroyed in Winter){% endif %}, the timer does not drop, and the siege lifts if no besiegers remain. If the garrison is destroyed, the siege ends and the province is captured. Leaders of assaulting armies face the usual check (see Leader Death). **A garrison that takes {{ percent(combat.rout_share) }} or more casualties does not retreat**; it stays in the Fortress at its reduced strength.
 
 **Auto-lift:** If all besieging field armies are absent from the province at resolution time — whether because they routed, were destroyed, or moved away — the siege is automatically lifted. The garrison and fortress remain intact; the controlling clan is notified.
 
@@ -671,12 +722,14 @@ When the timer reaches 0, the garrison **surrenders**: units are disbanded and c
 
 These effects apply on every Winter turn, whatever your orders:
 
-**Army attrition:** Levies drift home. Each army and each garrison loses **{{ g.winter_loss() }}** of its levies, rounded up, taken in this order: {{ g.winter_order() }}.{% if g.winter_proof() %} These are never lost to attrition: {{ g.winter_proof() }}.{% endif %}{% if g.tech('winter_loss_reduction') %} Tech lowers the rate by percentage points: {{ g.sources('winter_loss_reduction', -1, percent=True) }}.{% endif %}{% if g.siege_weapons %} Siege weapons are never lost to attrition.{% endif %}{% if g.guns %} Guns carried by Firearm Levies lost from an army return to the clan stockpile.{% endif %}
+**Army attrition:** Levies drift home. Each army and each garrison loses **{{ g.winter_loss() }}** of its levies, rounded up, taken in this order: {{ g.winter_order() }}.{% if g.winter_proof() %} These are never lost to attrition: {{ g.winter_proof() }}.{% endif %}{% if g.tech('winter_loss_reduction') %} Tech lowers the rate by percentage points: {{ g.sources('winter_loss_reduction', -1, percent=True) }}.{% endif %}{% if g.built('winter_loss_reduction') %} So do buildings, for armies and garrisons in a province their clan controls: {{ g.buildings('winter_loss_reduction', -1, percent=True) }}.{% endif %}{% if g.siege_weapons %} Siege weapons are never lost to attrition.{% endif %}{% if g.guns %} Guns carried by Firearm Levies lost from an army return to the clan stockpile.{% endif %}
 
 
-**Samurai upkeep:** Samurai do not go home, but they must be paid. Each Winter turn your clan pays **1 Mon per Samurai unit**, counted across all its armies and garrisons. If the treasury runs out, every unpaid Samurai unit is lost. Tech does not reduce this. Upkeep is paid after battles and before attrition.
+{% if economy.elite_upkeep %}
+**Samurai upkeep:** Samurai do not go home, but they must be paid. Each Winter turn your clan pays **{{ economy.elite_upkeep }} Mon per Samurai unit**, counted across all its armies and garrisons. If the treasury runs out, every unpaid Samurai unit is lost. Tech does not reduce this. Upkeep is paid after battles and before attrition.
 
-**No movement:** Lead Army orders are cancelled. The character still travels to the ordered destination, but the army stays.
+{% endif %}
+**No movement:** Lead Army orders are cancelled. {% if g.pack.require_presence %}The army and the character leading it both stay where they are.{% else %}The character still travels to the ordered destination, but the army stays.{% endif %}
 
 **No recruiting, no retreat:** No levies can be raised, from any source. Armies cannot retreat, so a routed army is destroyed, and defenders cannot fall back into a Fortress.
 
@@ -695,56 +748,63 @@ Only one character per clan may hold a given title. The Daimyo grants and revoke
 
 ### Authority Score
 
-Authority measures a character's standing and influence. It is used in Daimyo succession contests, Shogunate claims, spying, executions and captures. A character's Authority is **secret** from other players.
+Authority measures a character's standing and influence. It is used in {% if g.allows('claim_daimyo') %}Daimyo succession contests, {% endif %}{% if g.has('supreme') %}Shogunate claims, {% endif %}spying{% if g.has('captivity') %}, captures{% endif %} and executions. A character's Authority is **secret** from other players.
 
 Authority changes with every mission:
 
 | Mission | Actor's Authority Change | Notes |
 |---|---|---|
-| Tax Province | +1 | |
-| Recruit Levies | +1 | |
-| Lead Army | +3 | On successful move or hold; armies blocked by crossing-path conflict gain nothing |
-| Oversee Construction | +1 | |
+| Tax Province | {{ g.change('tax_province', 'authority') }} | |
+| Recruit Levies | {{ g.change('recruit_levies', 'authority') }} | |
+| Lead Army | {{ g.change('lead_army', 'authority') }} | On successful move or hold; armies blocked by crossing-path conflict gain nothing |
+| Oversee Construction | {{ g.change('oversee_construction', 'authority') }} | |
 {% if g.tech('administrate_province') %}
-| Administrate Province | +1 | |
+| Administrate Province | {{ g.change('administrate_province', 'authority') }} | |
 {% endif %}
-| Establish Relations | +1 | |
-| Infiltrate Province | −2 | Whatever the outcome |
-| Assault Management | +3 | |
-| End of every turn | −1 | Every character loses 1 Authority (minimum 0) |
-| Counterspy | 0 | |
-| Claim Shogunate | +12 | Only for the winner |
-| Research | 0 | |
+| Establish Relations | {{ g.change('establish_relations', 'authority') }} | |
+| Infiltrate Province | {{ g.change('infiltrate_province', 'authority') }} | Whatever the outcome |
+| Assault Management | {{ g.change('assault_management', 'authority') }} | |
+| Facilitate Foreign Trade | {{ g.change('facilitate_foreign_trade', 'authority') }} | |
+| Remove Building | {{ g.change('remove_building', 'authority') }} | |
+| Sally Out | {{ g.change('sally_out', 'authority') }} | |
+| Claim Daimyo | {{ g.change('claim_daimyo', 'authority') }} | Only for a challenger who wins |
+{% if authority.decay %}
+| End of every turn | −{{ authority.decay }} | Every character (minimum 0) |
+{% endif %}
+| Counterspy | {{ g.change('counterspy', 'authority') }} | |
+| Claim Shogunate | {{ g.change('claim_shogunate', 'authority') }} | Only for the winner |
+| Research | {{ g.change('research', 'authority') }} | |
 {% if g.siege_weapons %}
-| Produce Siege Weapons | 0 | |
+| Produce Siege Weapons | {{ g.change('produce_siege_weapons', 'authority') }} | |
 {% endif %}
 {% if g.guns %}
-| Firearm Drill | 0 | |
+| Firearm Drill | {{ g.change('firearm_drill', 'authority') }} | |
 {% endif %}
 {% if g.tech('recruit_character') %}
-| Recruit Character | 0 | |
+| Recruit Character | {{ g.change('recruit_character', 'authority') }} | |
 {% endif %}
 {% if g.built('laboratory') %}
-| Conduct Experiments | 0 | |
+| Conduct Experiments | {{ g.change('conduct_experiments', 'authority') }} | |
 {% endif %}
-| Transfer | 0 | |
-| Rally Samurai | 0 | |
-| Promote Self | +10 | Announced in #world-declarations |
-| **Win a battle (battle leader)** | **+5** | See Section 8 |
-| **Win a battle (Daimyo of a winning clan)** | **+2** | See Section 8 |
-| Lead Trade Mission | −1 | |
-| Hire Samurai | −1 | Only on successful hire |
+| Transfer | {{ g.change('transfer', 'authority') }} | |
+| Rally Samurai | {{ g.change('rally_samurai', 'authority') }} | |
+| Promote Self | {{ g.change('promote_self', 'authority') }} | Announced in #world-declarations |
+| **Win a battle (battle leader)** | **{{ signed(authority.battle_leader) }}** | See Section 8 |
+| **Win a battle (Daimyo of a winning clan)** | **{{ signed(authority.battle_faction_leader) }}** | See Section 8 |
+| Lead Trade Mission | {{ g.change('lead_trade_mission', 'authority') }} | |
+| Hire Samurai | {{ g.change('hire_samurai', 'authority') }} | Only on successful hire |
 {% if g.tech('bribe_army') %}
-| Bribe Hostile Army | −1 | Regardless of success or failure |
+| Bribe Hostile Army | {{ g.change('bribe_hostile_army', 'authority') }} | Regardless of success or failure |
 {% endif %}
-| Travel | −1 | Clan gains +1 Knowledge |
-| Slander Opponent | −2 | Target also loses 5 Authority separately; outcome announced in #world-declarations (attacker's name not revealed) |
-| Bestow Praises | 0 | Target gains +2 Authority; outcome announced in #world-declarations |
-| Promote Clan | 0 | Clan gains +3 Reputation; announced in #world-declarations |
-| Infamize Clan | 0 | Clan loses −3 Reputation; announced in #world-declarations |
-| Track Down | 0 | Intel delivered to orders channel; no authority change |
-| Rally Peasants | 0 | Founds a new clan on success; no authority change |
+| Travel | {{ g.change('travel', 'authority') }} |{% if g.pack.order('travel', 'knowledge') %} Clan: {{ g.change('travel', 'knowledge') }} Knowledge{% endif %} |
+| Slander Opponent | {{ g.change('slander_opponent', 'authority') }} | Target: {{ g.change('slander_opponent', 'target_authority') }} Authority; outcome announced in #world-declarations (attacker's name not revealed) |
+| Bestow Praises | {{ g.change('bestow_praises', 'authority') }} | Target: {{ g.change('bestow_praises', 'target_authority') }} Authority; outcome announced in #world-declarations |
+| Promote Clan | {{ g.change('promote_clan', 'authority') }} | Clan: {{ g.change('promote_clan', 'reputation') }} Reputation; announced in #world-declarations |
+| Infamize Clan | {{ g.change('infamize_clan', 'authority') }} | Clan: {{ g.change('infamize_clan', 'reputation') }} Reputation; announced in #world-declarations |
+| Track Down | {{ g.change('track_down', 'authority') }} | Intel delivered to orders channel |
+| Rally Peasants | {{ g.change('rally_peasants', 'authority') }} | Founds a new clan on success |
 
+{% if g.allows('claim_daimyo') %}
 ### Claim Daimyo (Power Struggle)
 
 When a character submits `/social claim-daimyo`, they challenge the current Daimyo at turn resolution.
@@ -756,58 +816,49 @@ When a character submits `/social claim-daimyo`, they challenge the current Daim
 **Resolution:**
 1. The higher-Authority challenger wins. On a tie, a coin flip decides.
 2. The **winner** becomes Daimyo.
-3. The **loser** takes a flee/capture/die check (d20):
+3. The **loser** takes a check (d20) that decides their fate:
 
-**Flee threshold** `T` = 10 − (winner's Authority − loser's Authority) + modifiers
+**Flee threshold** `T` = {{ contest.base_threshold }} − {% if contest.per_authority != 1 %}{{ contest.per_authority }} × {% endif %}(winner's Authority − loser's Authority) + modifiers
 
 A dominant winner lowers `T`, making the loser more likely to die. A loser who outclassed the winner raises `T`, making them more likely to flee.
 
 | Modifier | Effect |
 |---|---|
-| Loser has a Fortress in their province | +4 |
-| Loser is currently leading an army | +3 |
+| Loser has a Fortress in their province | +{{ contest.fortress_bonus }} |
+| Loser is currently leading an army | +{{ contest.army_bonus }} |
 
-Minimum threshold: 2. Maximum: 18.
+Minimum threshold: {{ contest.threshold_min }}. Maximum: {{ contest.threshold_max }}.
 
 **Example T values (no fortress, no army):**
 
-| Loser Auth | Winner Auth | T | Flee (≤ T−2) | Captured (T−1 to T+2) | Dies (≥ T+3) |
-|---|---|---|---|---|---|
-| 10 | 30 | 2 (floor) | impossible | 1–4 | 5+ |
-| 10 | 15 | 5 | ≤ 3 (15%) | 4–7 | 8+ |
-| 10 | 10 | 10 | ≤ 8 (40%) | 9–12 | 13+ |
-| 15 | 10 | 15 | ≤ 13 (65%) | 14–17 | 18+ |
-| 20 | 10 | 18 (cap) | ≤ 16 (80%) | 17–20 | impossible |
+{{ g.contest_table() }}
 
-**Fortress and army modifiers (equal auth baseline, T=10):**
+**Fortress and army modifiers (equal Authority):**
 
-| Scenario | T | Flee chance |
-|---|---|---|
-| No modifiers | 10 | 40% |
-| Fortress only | 14 | 60% |
-| Leading army only | 13 | 55% |
-| Both | 17 | 75% |
-
-A 20% capture band is always centered on T:
+{{ g.contest_modifiers() }}
 
 | Roll | Outcome |
 |---|---|
-| ≤ T − 2 | **Flees.** Faction becomes **Rebel [Clan]** and title is stripped. If the loser is already leading an army, that army also becomes **Rebel [Clan]** and stays under their command. Otherwise, assigned as leader of a leaderless clan army outside the capital (also turned Rebel), or exiled to a random province within 2 hops of the capital if no such army exists. |
-| T − 1 to T + 2 | **Captured.** Status set to `"captured"`, held in the clan's capital jail (Authority kept). Faction is retained but the loser's Title is cleared (the Daimyo title passes to the winner). Only the Daimyo Discord role is removed if the loser held it. Announced in `#world-declarations`. |
-| ≥ T + 3 | **Dies.** Title, clan, and Discord roles removed; announced in the graveyard. |
+| {% if g.has('captivity') %}≤ T − {{ contest.flee_margin }}{% else %}≤ T + {{ contest.capture_margin }}{% endif %} | **Flees.** Faction becomes **Rebel [Clan]** and title is stripped. If the loser is already leading an army, that army also becomes **Rebel [Clan]** and stays under their command. Otherwise, assigned as leader of a leaderless clan army outside the capital (also turned Rebel), or exiled to a random province up to {{ count(contest.exile_range, 'province') }} from the capital if no such army exists. |
+{% if g.has('captivity') %}
+| Up to T + {{ contest.capture_margin }} | **Captured.** Status set to `"captured"`, held in the clan's capital jail (Authority kept). Faction is retained but the loser's Title is cleared (the Daimyo title passes to the winner). Only the Daimyo Discord role is removed if the loser held it. Announced in `#world-declarations`. |
+{% endif %}
+| Above that | **Dies.** Title, clan, and Discord roles removed; announced in the graveyard. |
 
 When the usurper wins, the change is announced publicly. When the Daimyo successfully defends, no announcement is made.
 
 > **Note on Rebel armies:** A Rebel [Clan] army has no entry in the diplo grid and is therefore hostile to all other clans, including its former clan. It will trigger battles and pillage resolution the same turn the rebellion occurs.
 
+{% endif %}
+{% if g.has('supreme') %}
 ### Claim Shogunate
 
 The Shogunate is the supreme political position in the game. Only a Daimyo can claim it.
 
 **If a Shogun already exists**, the claimant must satisfy all three of the following:
 
-- Their clan owns **25% or more provinces** than the current Shogun's clan
-- Their clan has **25% or more deployed units** (total across all armies) than the Shogun's clan
+- Their clan owns **{{ g.order('claim_shogunate', 'lead_percent') }}% or more provinces** than the current Shogun's clan
+- Their clan has **{{ g.order('claim_shogunate', 'lead_percent') }}% or more deployed units** (total across all armies) than the Shogun's clan
 - The claimant's **Authority** exceeds the current Shogun's
 
 The Shogunate belongs to the clan. If the Shogun's clan currently has no living Daimyo, the province and unit requirements still apply and the Authority requirement is dropped.
@@ -818,12 +869,17 @@ If no clan holds the Shogunate (e.g., at game start, or if the Shogun's clan has
 
 **Benefits of holding the Shogunate:**
 - The clan's character limit is {{ characters.slots_supreme }} instead of {{ characters.slots }}, before other bonuses
-- Rally Samurai recruits up to 5 Samurai at **{{ g.cost(g.pack.elites, supreme=True) }} Mon** each (Hire Samurai: up to 3 at {{ g.cost(g.pack.elites) }} Mon)
-- A tribute worth 10% of other clans' trade income (see Section 3)
-- +1 Reputation per turn
+{% if g.allows('rally_samurai') %}
+- Rally Samurai recruits up to {{ g.order('rally_samurai', 'max_units') }} Samurai at **{{ g.cost(g.pack.elites, supreme=True) }} Mon** each (Hire Samurai: up to {{ g.order('hire_samurai', 'max_units') }} at {{ g.cost(g.pack.elites) }} Mon)
+{% endif %}
+- A tribute worth {{ g.order('lead_trade_mission', 'tribute_percent') }}% of other clans' trade income (see Section 3)
+{% if g.rep_or_not('supreme') %}
+- {{ g.rep('supreme') }} Reputation per turn
+{% endif %}
 
 **The Shogunate has no special protection from war.** Armies may move into Shogunate-controlled territory the same as any other clan's territory, and war may be declared on the Shogunate the same as on any other clan — there is no Authority requirement or immunity to bypass.
 
+{% endif %}
 ---
 
 ## Section 10: Diplomacy
@@ -839,7 +895,7 @@ Alliances are formed via `/diplo propose-alliance`. **Both clans must submit the
 - Crossing-path conflicts do not occur between mutually allied armies
 - Both clans fight on the same side in battles
 
-An alliance can be broken by submitting `/diplo break-alliance` targeting the partner. This is unilateral: only one clan needs to submit. Breaking an alliance that has stood for a full year ({{ year }} turns) costs the breaking clan **−10 Reputation** (no penalty if both clans submit a break). Use `downgrade: True` to turn the alliance into a defensive pact instead, at −5 Reputation for an alliance that old.
+An alliance can be broken by submitting `/diplo break-alliance` targeting the partner. This is unilateral: only one clan needs to submit.{% if g.has('reputation') %} Breaking an alliance that has stood for a full year ({{ year }} turns) means **{{ g.rep('break_alliance') }} Reputation** for the breaking clan (nothing if both clans submit a break).{% endif %} Use `downgrade: True` to turn the alliance into a defensive pact instead{% if g.has('reputation') %}, at {{ g.rep('downgrade_alliance') }} Reputation for an alliance that old{% endif %}.
 
 ### War Declarations
 
@@ -847,19 +903,25 @@ Use `/diplo declare-war [target_clan]` to declare war. Takes effect at turn reso
 
 **Effects of a war declaration:**
 - The clans enter the `at_war` state in the diplomacy grid
-- **Reputation penalty is proportional, not flat, and scoped to the declaration turn only.** The declaring clan's per-instance rate is fixed by the target's tier at declaration time — **−10** per battle/capture instance if the target is Honorable, **−5** if Respected, 0 otherwise — but the penalty is only charged for battle and capture instances between the two declared belligerents **on the turn the war is declared**. Declaring war and never fighting that turn costs no reputation. Fighting three times against an Honorable target the turn you declare costs −30 (−10 × 3). Combat against a third clan does not count. This tally is applied once, after battle resolution finishes, and does **not** carry over — fighting the same enemy on later turns of an ongoing war incurs no further reputation cost from this mechanic.
-- **Surprise-attack penalty (separate, additional, also declaration-turn only):** If you attack the target in a battle **on the same turn** you declare war on them, you incur a second, flat, one-time-per-pair penalty on top of the tiered penalty above: **−35** if the target is Honorable, **−25** if Respected, **−15** otherwise (waived entirely if the target is Pariah). This fires once per attacker/defender pair regardless of how many battles occur that turn, and stacks with the tiered per-instance penalty — declaring war on an Honorable clan and fighting them twice the same turn costs −20 (tiered) **and** −35 (surprise attack) = −55 total. It does not recur on later turns — it only ever applies to combat on the declaration turn itself.
-- **Undeclared-war combat (a different mechanic):** Attacking a clan you have **not** declared war on at all costs a flat **−5 Reputation per battle** (each province where you fight them counts separately, so two battles in one turn cost −10), every turn it happens, for as long as no `at_war` relation exists between the two clans (see [Reputation Deltas](#reputation-deltas)). Once you formally declare war on them, this flat penalty stops applying to that pair and the tiered/surprise-attack penalties above take over for that turn only.
+{% if g.has('reputation') %}
+- **Reputation penalty for the fighting, on the declaration turn only.** The target's tier when you declare sets a rate for each battle or capture between the two of you **on the turn the war is declared**: **{{ g.rep('war_on_honorable') }}** if it is Honorable, **{{ g.rep('war_on_respected') }}** if Respected, nothing otherwise. Declaring war and not fighting that turn costs nothing. Fighting an Honorable target three times that turn makes {{ g.rep('war_on_honorable', 3) }}. Combat against a third clan does not count. The tally is applied once, after battles, and does **not** carry over to later turns.
+- **Surprise-attack penalty (on top, also declaration turn only):** If you attack the target in a battle **on the same turn** you declare war on it, you also get a flat, one-time change: **{{ g.rep('surprise_honorable') }}** if the target is Honorable, **{{ g.rep('surprise_respected') }}** if Respected, **{{ g.rep('surprise_other') }}** otherwise (nothing if it is Pariah). It applies once per attacker and defender, however many battles they fight that turn.
+- **Undeclared-war combat (a different mechanic):** Attacking a clan you have **not** declared war on costs a flat **{{ g.rep('undeclared_battle') }} Reputation per battle** (each province where you fight them counts separately), every turn it happens, for as long as no `at_war` relation exists between the two clans (see [Reputation Deltas](#reputation-deltas)). Once you formally declare war, the penalties above take over for that turn only.
+{% endif %}
 - **War opportunities (opt-in cascade):** Third parties are never forced into the war. Instead:
-  - Any clan **directly (1st-order) allied** with the aggressor, any clan **directly allied** with the defender, and any clan holding a **defensive pact** with the defender (pact partners of the aggressor are excluded — pacts are defender-only) each receive a **war opportunity**: the right to declare war on the opposing principal before next turn resolves, at **no reputation cost** (the tiered penalty and the surprise-attack penalty are both waived) and with immediate freedom to move against them that same turn. The eligible clan's orders channel is notified when the opportunity is created.
-  - The opportunity **expires** at the start of the following turn's resolution if unexercised. On expiry, the clan's alliance or pact with the bonded ally is **automatically broken**, at **double** the normal long-standing-alliance penalty (**−20** if the bond is {{ year }}+ turns old, 0 otherwise). This is announced publicly in #world-declarations.
+  - Any clan **directly (1st-order) allied** with the aggressor, any clan **directly allied** with the defender, and any clan holding a **defensive pact** with the defender (pact partners of the aggressor are excluded — pacts are defender-only) each receive a **war opportunity**: the right to declare war on the opposing principal {{ g.opportunity() }}, {% if g.has('reputation') %}at **no reputation cost** (the tiered penalty and the surprise-attack penalty are both waived) and {% endif %}with immediate freedom to move against them that same turn. The eligible clan's orders channel is notified when the opportunity is created.
+  - The opportunity **expires** if it isn't used {{ g.opportunity() }}. On expiry, the clan's alliance or pact with the bonded ally is **automatically broken**{% if g.has('reputation') %} (**{{ g.rep('ignore_bond') }} Reputation** if the bond is {{ year }}+ turns old, 0 otherwise){% endif %}. This is announced publicly in #world-declarations.
   - Opportunities are 1st-order only — they do not chain to allies-of-allies, and exercising one does not itself create new opportunities.
   - A clan allied to **both** principals gets two independent opportunities. Exercising either one automatically discards the other with no extra penalty — declaring war on one principal already breaks the alliance with them through the normal "broke an alliance to declare war" path, so nothing is left for the other opportunity to protect.
 
 Once at war, armies from both clans may freely enter each other's provinces (hostile entry is always permitted).
 
-**Shogun aggression:** If the Shogun moves an army into, or fights in, territory held by a clan not cooperating with them, that clan receives a 1-turn war opportunity against the Shogunate at no reputation cost. Declaring war on the Shogunate has no other special gate.
+{% if g.has('supreme') %}
+**Shogun aggression:** If the Shogun moves an army into, or fights in, territory held by a clan not cooperating with them, that clan receives a war opportunity against the Shogunate{% if g.has('reputation') %} at no reputation cost{% endif %}. Declaring war on the Shogunate has no other special gate.
 
+{% endif %}
+
+{% if g.allows('establish_relations') %}
 ### Establish Relations
 
 The `/social establish-relations` order creates a private Discord text channel between your clan and the target clan.
@@ -871,17 +933,20 @@ The `/social establish-relations` order creates a private Discord text channel b
 - Both clan roles are mentioned in the channel on creation
 - Both clans' orders channels receive a notification that relations have been established
 
-**If a channel for this pair already exists** (in either name order), no new channel is created. The mission still completes and Authority is still awarded.
+**If a channel for this pair already exists** (in either name order), no new channel is created. The mission still completes, with the same gains and costs.
 
 
 
+{% endif %}
 ### Breaking an Alliance
 
 Use `/diplo break-alliance [target_clan]`. This is unilateral — only one clan needs to submit, and it takes effect when the queue is processed at the start of the next resolution.
 
 **Effects:**
 - The alliance is dissolved. Both clans' armies may still share provinces until the next turn resolves.
-- If the alliance had been in place for a full year (**{{ year }} or more turns**), the breaking clan loses **−10 Reputation**.
+{% if g.has('reputation') %}
+- If the alliance had been in place for a full year (**{{ year }} or more turns**), the breaking clan gets **{{ g.rep('break_alliance') }} Reputation**.
+{% endif %}
 
 ### Declare Peace
 
@@ -889,8 +954,10 @@ Use `/diplo declare-peace [target_clan]`. **Both clans must submit the command t
 
 **Effects:**
 - The `at_war` state is removed.
-- Each clan gains **+5 Reputation (Peace of Honour)** — but only if the war lasted **at least 4 turns** and saw **at least 2 battles** between the two clans. Wars that fall short of both thresholds grant no Reputation bonus.
-- **Defender's Honour:** The clan that did **not** start the war receives an extra **+5 Reputation**, under the same 4-turn, 2-battle minimum.
+{% if g.has('reputation') %}
+- Each clan gets **{{ g.rep('peace_of_honour') }} Reputation (Peace of Honour)** — but only if the war lasted **at least {{ count(diplomacy.peace_min_turns, 'turn') }}** and saw **at least {{ count(diplomacy.peace_min_battles, 'battle') }}** between the two clans. Wars that fall short of either grant no Reputation bonus.
+- **Defender's Honour:** The clan that did **not** start the war gets an extra **{{ g.rep('defenders_honour') }} Reputation**, under the same conditions.
+{% endif %}
 
 ### Defensive Pact
 
@@ -912,6 +979,7 @@ Use `/diplo cancel [action_type] [target_clan]` to cancel a diplomacy action you
 
 ## Section 11: Reputation
 
+{% if g.has('reputation') %}
 Every clan has a **Reputation Score**, a number from −100 to +100, starting at 0. It tracks how honourable or infamous the clan is perceived to be.
 
 ### Reputation Score and Tiers
@@ -924,50 +992,27 @@ Use `/clan reputation` to see your clan's current score and tier.
 
 | Action | Reputation Change |
 |---|---|
-| Promote Clan | +3 |
-| Infamize Clan | −3 |
-{% if g.tech('bribe_army') %}
-| Bribe Hostile Army (success) | −10 |
+{% if g.reputation_rows() %}
+{{ g.reputation_rows() }}
 {% endif %}
 {% if g.built('construction_reputation') %}
-| Oversee Construction ({{ g.building_names('construction_reputation') }}) | +1 |
+| Oversee Construction | {{ g.buildings('construction_reputation') }} |
 {% endif %}
-| Research | +1 |
-| Facilitate Foreign Trade | +1 |
 {% if g.pack.trade_partners %}
 | Lead Trade Mission with a partner off the map | See [Economic Missions](#economic-missions) |
 {% endif %}
-| Downgrade an alliance ({{ year }}+ turns) | −5 |
-{% if g.tech('administrate_province') %}
-| Administrate Province | +1 |
+{% if g.reputation_changes() %}
+{{ g.reputation_changes() }}
 {% endif %}
-| Execute (public success, or any failure) | −10 |
-| Province Pillaged | −[Mon seized] to the clan controlling the pillaged province (applies to uncontested pillage and to the stockpile seized when a province is captured) |
-| Fight alongside allies in a battle | +1 (to each allied clan on all allied sides) |
-| Undeclared war combat | −5 to the attacking clan per battle where no `at_war` relation exists |
-| Province capture without war | −5 to the capturing clan if no `at_war` relation with the controller (by battle or by uncontested occupation; stacks with the undeclared war combat penalty) |
-| Declare War on an Honorable clan | −10 per battle/capture instance against that target on the declaration turn only (0 if no combat that turn) |
-| Declare War on a Respected clan | −5 per battle/capture instance against that target on the declaration turn only (0 if no combat that turn) |
-| Surprise attack (fight the target the same turn you declare war on them) | −35 (Honorable) / −25 (Respected) / −15 (otherwise, 0 if Pariah) — once per attacker/defender pair, stacks with the tiered penalty above |
-| Break a long-standing alliance ({{ year }}+ turns) | −10 |
-| War-opportunity lapse ({{ year }}+ turn bond, unexercised) | −20 |
-| Declare Peace — Peace of Honour (4+ turns, 2+ battles) | +5 each |
-| Defender's Honour (did not start the war, same threshold) | +5 additional to the non-initiating clan |
-
 
 ### Passive Reputation Changes
 
-At the end of each turn resolution, passive reputation adjustments are applied. **A clan doing nothing earns +1 Reputation per turn** (the base peace bonus), provided it is not at war.
+At the end of each turn resolution, passive reputation adjustments are applied.{% if g.rep_or_not('peace') %} **A clan doing nothing gets {{ g.rep('peace') }} Reputation per turn** (the base peace bonus), provided it is not at war.{% endif %}
+
 
 | Condition | Effect |
 |---|---|
-| You are **not at war** with anyone this turn | +1 (base peace bonus) |
-| You hold the **Shogunate** | +1 additional |
-| You are allied with a **Dishonorable** clan | −1 per such ally |
-| You are allied with a **Pariah** clan | −2 per such ally |
-| Your alliance has lasted **{{ year }}+ turns** *(bordering clans only)* | +1/turn to both clans |
-| Alliance first reaches {{ year }} turns *(bordering, one-time)* | +5 to both clans |
-| **{{ year }} consecutive turns of peace** | +3 bonus; repeats every {{ year }} turns |
+{{ g.passive_changes() }}
 
 > **Alliance adjacency requirement:** The long-standing alliance bonus and milestone only apply when the two allied clans share a border (at least one province from each clan is directly connected). Long-distance alliances do not qualify.
 
@@ -976,24 +1021,35 @@ At the end of each turn resolution, passive reputation adjustments are applied. 
 Reputation also changes combat strength (see [Combat Strength](#combat-strength-cs)). Beyond that:
 
 {% if g.tech('recruit_character') %}
-- **Honorable** clans pay nothing for Recruit Character.
+- **Honorable** clans pay {{ characters.recruit_cost_honorable or 'no' }} Mon for Recruit Character.
 {% endif %}
 - **Pariah** clans cannot hire Samurai{% if g.tech('free_elite_on_recruit') %} and get no free Samurai from levies{% endif %}.
-{% if characters.slots_pariah_bonus %}
+{% if characters.slots_pariah_bonus and g.has('reputation') %}
 - **Pariah** clans have {{ count(characters.slots_pariah_bonus, 'extra character slot') }}.
 {% endif %}
 {% if g.tech('bribe_army') %}
 - **Pariah** clans can bribe a Fortress holder's armies.
 {% endif %}
-- **Neutral**, **Dishonorable** and **Pariah** clans can be targeted by Rally Peasants.
+{% if g.allows('rally_peasants') and g.rally_tiers() %}
+- {{ g.rally_tiers() }} clans can be targeted by Rally Peasants.
+{% endif %}
+{% else %}
+This game doesn't use it.
+
+{% endif %}
 
 ---
 
-## Section 12: Execution and Capture
+## Section 12: Execution{% if g.has('captivity') %} and Capture{% endif %}
 
+
+{% if g.has('captivity') %}
 The `/clan execute` and `/clan capture` commands are both **free actions** (do not use the character's turn order) available only to the Daimyo. Both commands share the same target eligibility rules and roll mechanics.
 
 **Capture resolves immediately** when the command is issued — no waiting for end-of-turn resolution.
+{% else %}
+`/clan execute` is a **free action** (it does not use the character's turn order) available only to the Daimyo.
+{% endif %}
 
 **Execution is queued** and resolves before mission resolution each turn.
 
@@ -1001,44 +1057,51 @@ The `/clan execute` and `/clan capture` commands are both **free actions** (do n
 
 - Any member of your own clan, regardless of their location
 - Any foreign character currently located at **your capital**
+{% if g.has('captivity') %}
 - Any prisoner your clan has (execute only)
+{% endif %}
 
-Both orders are refused if your clan does not control its capital, and a character leading an army that is besieging your capital cannot be targeted.
+The order is refused if your clan does not control its capital, and a character leading an army that is besieging your capital cannot be targeted.
 
 ### Global Per-Target Limit
 
-A character may only be the target of **one** capture or execute attempt per turn, across all executors. Once any attempt (successful or failed) has been made against a character this turn, no further capture or execute orders may target them until the next turn's queue is cleared. This applies regardless of who made the previous attempt.
+A character may only be the target of **one** {% if g.has('captivity') %}capture or execute{% else %}execution{% endif %} attempt per turn, across all executors. Once any attempt (successful or failed) has been made against a character this turn, no further orders may target them until the next turn's queue is cleared. This applies regardless of who made the previous attempt.
 
 ### Resolution
 
-Both commands use a **d20 roll**. Success if roll ≤ threshold.
+{% if g.has('captivity') %}Both commands use{% else %}It uses{% endif %} a **d20 roll**. Success if roll ≤ threshold.
 
-**Base threshold: 18** (modified by the authority difference between executor and target, capped at ±5)
+**Base threshold: {{ captivity.base_threshold }}** (modified by the authority difference between executor and target, capped at ±{{ captivity.authority_swing }})
 
 | Modifier | Effect on Threshold |
 |---|---|
-| Each point of authority executor has above target (max +5) | +1 |
-| Each point of authority target has above executor (max −5) | −1 |
-| Secret order | −4 |
-| Target is currently leading an army | −3 |
-| Target is a foreign character (not in your clan) | −3 |
+| Each point of authority executor has above target (max +{{ captivity.authority_swing }}) | +1 |
+| Each point of authority target has above executor (max −{{ captivity.authority_swing }}) | −1 |
+| Secret order | −{{ captivity.secret_penalty }} |
+| Target is currently leading an army | −{{ captivity.leads_army_penalty }} |
+| Target is a foreign character (not in your clan) | −{{ captivity.foreign_penalty }} |
 
 Threshold is capped between 1 and 20.
 
-Because Authority is secret, the capture and execution panels show a **minimum** chance: the odds if the target's Authority were 5 or more above yours. The real roll uses both characters' actual Authority.
+Because Authority is secret, the {% if g.has('captivity') %}capture and execution panels show{% else %}execution panel shows{% endif %} a **minimum** chance: the odds if the target's Authority were {{ captivity.authority_swing }} or more above yours. The real roll uses both characters' actual Authority.
 
 **On success (execute):** Target is marked dead. Their title, clan, and Discord roles are removed. A public announcement is posted to the graveyard channel and `#world-declarations` (unless secret). If the order was public, a notice is also posted to the **target's colocation channel**.
 
+{% if g.has('captivity') %}
 **On success (capture):** Target's status is set to `"captured"`. Title, Faction, Authority and Discord roles are **unchanged**. The target is held in your capital's jail with a jail thread and their pending orders are cleared. An announcement is posted to `#world-declarations` (unless secret). Captured characters cannot take actions until released.
 
+{% endif %}
 **Secret successes are fully silent** — no colocation notice, and the target's clan orders channel is never notified regardless of outcome.
 
 **On failure (execute):** The executor's clan orders channel is notified of the failure — this notification is always sent, even if the order was secret. If the order was public (not secret), the target's clan orders channel also receives a notification. A notice is always posted to the **target's colocation channel** (if one exists), visible to all characters sharing that province — this happens on any failure, even secret ones. Additionally, the **target is moved to their clan capital** when a roll fails.
 
+{% if g.has('captivity') %}
 **On failure (capture):** The executor's clan orders channel is notified of the failure — this notification is always sent, even if the order was secret. If the order was public (not secret), the target's clan orders channel also receives a notification. Additionally, the **target is moved to their clan capital** when a roll fails.
 
+{% endif %}
 A Daimyo may execute as many valid targets as they wish per turn — each is processed independently, subject to the global per-target limit above.
 
+{% if g.has('captivity') %}
 ### Prisoners and Jail Threads
 
 Prisoners are held at their captor's capital. Each prisoner has one private thread in `#jail`. It holds the prisoner and the captor clan's active members at the place the prisoner is held, and the members are updated every resolve. If the captor's capital moves, the prisoner moves with it at the next resolve (unless the new capital is itself in enemy hands). The thread stays the same, so its history is kept.
@@ -1055,25 +1118,21 @@ A Daimyo can hand a prisoner to another active clan from `/clan prisoners`. This
 
 A prisoner may attempt to escape with `/player escape` (or from `/clan prisoners`), **once per game year**:
 
-- **Chance:** for every resolve spent captured, the chance rises by **5% + 1% per 10 Authority** (rounded down), up to **80%**. The count of resolves carries over through transfers and resets when the prisoner is freed. Prisoners keep their Authority while captured, so high-Authority prisoners escape much sooner:
+- **Chance:** for every resolve spent captured, the chance rises by **{{ captivity.escape_per_turn }}% + 1% per {{ captivity.escape_authority_step }} Authority** (rounded down), up to **{{ captivity.escape_max }}%**. The count of resolves carries over through transfers and resets when the prisoner is freed. Prisoners keep their Authority while captured, so high-Authority prisoners escape much sooner:
 
-| Authority | Per resolve | Resolves to reach 80% |
-|---|---|---|
-| 0 | 5% | 16 |
-| 50 | 10% | 8 |
-| 100 | 15% | 6 |
-| 200 | 25% | 4 |
+{{ g.escape_table() }}
 
-- **Assist (+ up to 20%) is a betrayal:** any free, non-Daimyo member of the **captor's** clan may secretly help one of their clan's prisoners escape, from `/clan prisoners`. It is a free action that stays on from turn to turn until withdrawn or the prisoner leaves the clan's hands (freed, escaped, died or transferred). Their Daimyo is not told. Each assister adds **Authority × 0.4%** (+20% at 50 Authority); all assists together add at most **+20%**, so the final chance can reach **100%**. Assisters who are captured, die, leave the clan or become Daimyo stop counting.
-- **Rescue (+75%):** if a member of the prisoner's **own** clan has a pending **Infiltrate Province** order on the province where the prisoner is held, the prisoner's escape attempts that turn get **+25%, plus 2% per point of the infiltrator's Authority**, up to **+75%** (reached at 25 Authority). Only the best infiltrator's bonus counts, however many clan members infiltrate. If the escape succeeds, every such infiltrator returns home with the prisoner (to the same destination) and their Infiltrate Province order ends. If the prisoner doesn't escape, the infiltration resolves as normal at end of turn.
-- **Guards (− 5% per 2 Mon):** the captor's Daimyo may pay **2 Mon per turn for every −5%** on a prisoner, up to 40 Mon (−100%), so the chance can fall to **0%**. Setting or raising a guard pays this turn's cost immediately; lowering it gives no refund. Each resolve charges the next turn; a clan that can't pay for every guard keeps what it can afford (prisoners in name order) and is told. Guards (and assists) end when the prisoner is freed or changes hands.
+- **Assist (+ up to {{ captivity.assist_max }}%) is a betrayal:** any free, non-Daimyo member of the **captor's** clan may secretly help one of their clan's prisoners escape, from `/clan prisoners`. It is a free action that stays on from turn to turn until withdrawn or the prisoner leaves the clan's hands (freed, escaped, died or transferred). Their Daimyo is not told. Each assister adds more the more Authority they have, up to **+{{ captivity.assist_max }}%** at {{ captivity.assist_full_authority }} Authority; all assists together add at most **+{{ captivity.assist_max }}%**. Assisters who are captured, die, leave the clan or become Daimyo stop counting.
+- **Rescue (+ up to {{ captivity.rescue_max }}%):** if a member of the prisoner's **own** clan has a pending **Infiltrate Province** order on the province where the prisoner is held, the prisoner's escape attempts that turn get **+{{ captivity.rescue_base }}%, plus {{ captivity.rescue_per_authority }}% per point of the infiltrator's Authority**, up to **+{{ captivity.rescue_max }}%**. Only the best infiltrator's bonus counts, however many clan members infiltrate. If the escape succeeds, every such infiltrator returns home with the prisoner (to the same destination) and their Infiltrate Province order ends. If the prisoner doesn't escape, the infiltration resolves as normal at end of turn.
+- **Guards:** the captor's Daimyo may pay **{{ captivity.guard_cost }} Mon per turn for every −{{ captivity.guard_effect }}%** on a prisoner, up to {{ captivity.guard_max_cost }} Mon. The chance can fall to **0%**. Setting or raising a guard pays this turn's cost immediately; lowering it gives no refund. Each resolve charges the next turn; a clan that can't pay for every guard keeps what it can afford (prisoners in name order) and is told. Guards (and assists) end when the prisoner is freed or changes hands.
 - **Final chance** = base + assist + rescue − guards, between 0% and 100%. The prisoner sees the full breakdown.
 - The roll happens immediately. A failed attempt still uses up that year's attempt, and the captor is told.
-- **Exposing traitors:** after a **successful** escape, each assister is exposed in their own (the captor) clan's orders channel with a **(100 − Authority)%** chance, rolled separately (100% at 0 Authority, 50% at 50, 0% at 100 or more). A failed escape never exposes anyone.
+- **Exposing traitors:** after a **successful** escape, each assister is exposed in their own (the captor) clan's orders channel with a **({{ captivity.exposure }} − Authority)%** chance, rolled separately. A failed escape never exposes anyone.
 - **On success:** the prisoner is freed and goes to their clan capital. If the captor controls that capital, they go to the nearest province the captor doesn't control, preferring one their own clan controls. Both clans are told, and the escape is announced in `#world-declarations`.
 
 Prisoners are also freed when their own clan takes the province they are held in. If another clan takes it, that clan becomes their captor.
 
+{% endif %}
 ---
 
 ## Section 13: Letters
@@ -1112,11 +1171,10 @@ When elimination is triggered:
 - The clan is dissolved and its Discord role is removed.
 - Its orders channel and team-chat channel are deleted.
 - Its private diplomatic channels (created via Establish Relations) are archived, not deleted: renamed with an `archived-` prefix, locked to read-only for other clans, and hidden from everyone else.
-- All non-dead characters in the clan are converted to **Ronin** status — they retain their character name and Authority but have no clan affiliation. This includes characters who were captured at the time of elimination (they remain captured but lose their faction).
+- All non-dead characters in the clan are converted to **Ronin** status — they retain their character name and Authority but have no clan affiliation.{% if g.has('captivity') %} This includes characters who were captured at the time of elimination (they remain captured but lose their faction). Prisoners held by the eliminated clan are freed.{% endif %}
 
-Prisoners held by the eliminated clan are freed.
 
-Ronin survivors may subsequently attempt `/social rally-peasants` if they meet the Authority requirement, or may potentially be absorbed by another clan if one has an open character slot.
+Ronin survivors may {% if g.allows('rally_peasants') %}subsequently attempt `/social rally-peasants` if they meet the Authority requirement, or may {% endif %}join another clan if one has an open character slot.
 
 > **Eliminated dead:** Characters who were dead at the time of elimination are not converted — they have already been removed from play.
 
@@ -1136,20 +1194,20 @@ The bot recalculates province stats before and after each resolution. This is wh
 
 **Manpower stockpile cap:** the province type's base{% if g.tech('stockpile_cap') %}, {{ g.sources('stockpile_cap') }}{% endif %}{% if g.tech('capital_stockpile_cap') %}, the capital with {{ g.sources('capital_stockpile_cap') }}{% endif %}{% if g.built('manpower_cap') %}, {{ g.buildings('manpower_cap') }}{% endif %}.
 
-{% if g.built('tax_yield') or g.season_with('tax_yield') %}
-**Mon bonus when taxing:** {{ g.buildings('tax_yield') }}{% if g.built('tax_yield') and g.season_with('tax_yield') %}, {% endif %}{{ g.season_bonus('tax_yield') }}.
+{% if g.bonuses('tax_yield') %}
+**Mon bonus when taxing:** {{ g.bonuses('tax_yield') }}.
 
 {% endif %}
-{% if g.built('levy_bonus') or g.season_with('levy_bonus') %}
-**Extra units when recruiting levies:** {{ g.buildings('levy_bonus') }}{% if g.built('levy_bonus') and g.season_with('levy_bonus') %}, {% endif %}{{ g.season_bonus('levy_bonus') }}.
+{% if g.bonuses('levy_bonus') %}
+**Extra units when recruiting levies:** {{ g.bonuses('levy_bonus') }}.
 
 {% endif %}
-{% if g.built('elite_discount') %}
-**Samurai discount in the province:** {{ g.buildings('elite_discount', -1) }}.
+{% if g.bonuses('elite_discount') %}
+**Samurai discount:** {{ g.bonuses('elite_discount', -1) }}.
 
 {% endif %}
 {% if g.built('seat') %}
-**Passive Mon income:** a Court pays half the number of provinces you own, rounded down, every turn.
+**Passive Mon income:** a Court pays {{ g.seat_income() }}, every turn.
 
 {% endif %}
 Building discounts are in [Section 6](#building-discounts).

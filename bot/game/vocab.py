@@ -50,7 +50,7 @@ def vocabulary(pack: GamePack) -> dict[str, str]:
     """Every engine word the pack replaces: terms, titles, units, techs, buildings."""
     words = {
         "Daimyo": pack.leader_title,
-        "Shogun": pack.supreme_title,
+        "Shogun": pack.supreme_title or "Shogun",
         "Winter": next(
             (s.name for s in pack.seasons if s.effects.get("winter")), "Winter"
         ),
@@ -161,6 +161,29 @@ def _rename_children(parent, commands, prefix: str) -> None:
             parent.remove_command(old)
             command.name = new
             parent.add_command(command)  # raises if two commands now collide
+
+
+def remove_commands(tree: app_commands.CommandTree, pack: GamePack) -> None:
+    """Take out the commands of orders and systems this game doesn't have."""
+    for path in pack.removed_commands():
+        group_name, name = path.split(" ")
+        group = tree.get_command(group_name)
+        if group is None:
+            continue
+        group.remove_command(name)
+        if not group.commands:
+            tree.remove_command(group_name)
+    if not pack.has("guns"):
+        _drop_gun_options(tree)
+
+
+def _drop_gun_options(tree: app_commands.CommandTree) -> None:
+    for name, option in (("lead-trade-mission", "guns"), ("transfer", "resource_type")):
+        econ = tree.get_command("econ")
+        command = econ and econ.get_command(name)
+        if command:
+            command._params.pop(option)
+            command.description = command.description.replace("(Mon or Guns)", "(Mon)")
 
 
 def rename_commands(tree: app_commands.CommandTree) -> None:

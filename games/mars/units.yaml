@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../schemas/units.schema.json
+units:
+  militia: {name: Colony Militia, role: levy, strength: 1}
+  rovers: {name: Armed Rovers, role: levy, strength: 1, terrain_strength: {Plains: 2}, breaks_ties: true}
+  drones: {name: Drone Crews, role: levy, strength: 1, paired_with: militia}
+  railgunners: {name: Railgunners, role: levy, strength: 3, uses_guns: true}
+  exosuits: {name: Exosuit Troopers, role: elite, strength: 3}
+  walkers: {name: Assault Walkers, role: elite, strength: 6, cost: 13}
+  drills: {name: Tunnel Drills, role: siege}
+casualty_order: [militia, drones, rovers, railgunners, exosuits, walkers]
+winter_order: [rovers, militia, drones, railgunners]   # dust ruins engines first

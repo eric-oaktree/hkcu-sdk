@@ -21,7 +21,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-base">
       <div className="w-full max-w-sm bg-mantle border border-surface0 rounded-xl p-8">
-        <h1 className="text-xl font-semibold text-text mb-1">Hegemon Admin</h1>
+        <h1 className="text-xl font-semibold text-text mb-1">HKCU SDK Admin</h1>
         <p className="text-subtext0 text-sm mb-6">Sign in to continue</p>
         <form action={action} className="space-y-4">
           {state?.error && (

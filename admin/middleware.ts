@@ -24,7 +24,7 @@ export async function middleware(request: NextRequest) {
 
   // Auth pages: redirect already-logged-in users to the admin dashboard
   if (pathname.startsWith("/login") || pathname.startsWith("/register")) {
-    if (token) {
+    if (token && !request.nextUrl.searchParams.has("ended")) {
       const session = await verifyToken(token, secret);
       if (session && !session.mustChangePw) {
         return NextResponse.redirect(new URL("/admin/", request.url));

@@ -1,0 +1,6 @@
+# At least one levy, raised from provinces, and one elite, bought with money.
+units:
+  spearmen: {name: Spearmen, role: levy, strength: 1}
+  knights: {name: Knights, role: elite, strength: 3}
+casualty_order: [spearmen, knights]   # who dies first in battle
+winter_order: [spearmen]              # who dies first in winter; the others are safe

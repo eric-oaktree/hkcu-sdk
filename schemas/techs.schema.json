@@ -1,0 +1,214 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Game pack: techs.yaml",
+ "type": "object",
+ "properties": {
+  "trees": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "What players call it"
+     },
+     "emoji": {
+      "type": "string",
+      "description": "Shown on its button"
+     },
+     "levels": {
+      "type": "object",
+      "additionalProperties": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "building_discount": {
+         "type": "number",
+         "description": "Money off every building the faction constructs."
+        },
+        "character_slots": {
+         "type": "number",
+         "description": "Extra characters the faction may have."
+        },
+        "friendly_move_range": {
+         "type": "number",
+         "description": "Extra provinces per move order, through friendly territory only."
+        },
+        "stockpile_cap": {
+         "type": "number",
+         "description": "Tax and manpower stockpile cap, every province."
+        },
+        "urban_regen": {
+         "type": "number",
+         "description": "Tax and manpower regeneration in urban provinces."
+        },
+        "capital_regen": {
+         "type": "number",
+         "description": "Tax and manpower regeneration in the capital."
+        },
+        "capital_stockpile_cap": {
+         "type": "number",
+         "description": "Tax and manpower stockpile cap in the capital."
+        },
+        "capital_free_levies": {
+         "type": "number",
+         "description": "Free levies raised in the capital each turn."
+        },
+        "urban_building_slots": {
+         "type": "number",
+         "description": "Extra building slots in urban provinces (5 slots at most)."
+        },
+        "administrate_province": {
+         "type": "number",
+         "description": "Flag. Unlocks collecting tax and levies in one order."
+        },
+        "recruit_character": {
+         "type": "number",
+         "description": "Flag. Unlocks recruiting new characters."
+        },
+        "unlimited_letters": {
+         "type": "number",
+         "description": "Flag. Every letter is delivered, not one per turn."
+        },
+        "bribe_army": {
+         "type": "number",
+         "description": "Flag. Unlocks bribing hostile armies."
+        },
+        "bribe_immunity": {
+         "type": "number",
+         "description": "Flag. The faction's led armies can't be bribed."
+        },
+        "buy_guns": {
+         "type": "number",
+         "description": "Flag. Guns may be bought on gun-selling trade routes."
+        },
+        "cross_mountains": {
+         "type": "number",
+         "description": "Flag. Armies may cross mountain borders."
+        },
+        "winter_loss_reduction": {
+         "type": "number",
+         "description": "Fraction taken off the winter loss rate (0.15 = 15 points)."
+        },
+        "leader_strength": {
+         "type": "number",
+         "description": "Extra combat strength from a battle leader."
+        },
+        "elite_support_rate": {
+         "type": "number",
+         "description": "Extra strength per 3 basic units supporting elites."
+        },
+        "elite_support_cap": {
+         "type": "number",
+         "description": "Extra cap on that bonus, per elite unit."
+        },
+        "free_elite_on_recruit": {
+         "type": "number",
+         "description": "Flag. A large enough levy also yields one elite."
+        },
+        "unlimited_garrison": {
+         "type": "number",
+         "description": "Flag. Fortresses have no garrison limit."
+        },
+        "siege_turns": {
+         "type": "number",
+         "description": "Extra turns a fortress holds out."
+        },
+        "no_pillage": {
+         "type": "number",
+         "description": "Flag. The faction's provinces can't be pillaged."
+        },
+        "fortress_points": {
+         "type": "number",
+         "description": "Fortress Points gained each turn."
+        },
+        "gun_recovery": {
+         "type": "number",
+         "description": "Average fraction of guns recovered from battle spoils."
+        },
+        "construction_knowledge": {
+         "type": "number",
+         "description": "Knowledge gained per building constructed."
+        },
+        "tax_yield": {
+         "type": "number",
+         "description": "Extra money each time one of the faction's provinces is taxed."
+        },
+        "levy_bonus": {
+         "type": "number",
+         "description": "Extra units each time the faction raises levies."
+        },
+        "trade_income": {
+         "type": "number",
+         "description": "Extra money from every trade mission."
+        },
+        "trade_knowledge": {
+         "type": "number",
+         "description": "Extra knowledge from every trade mission."
+        },
+        "research_knowledge": {
+         "type": "number",
+         "description": "Extra knowledge from every research order."
+        },
+        "research_income": {
+         "type": "number",
+         "description": "Money from every research order."
+        },
+        "elite_discount": {
+         "type": "number",
+         "description": "Money off each elite unit hired."
+        },
+        "income": {
+         "type": "number",
+         "description": "Money each turn."
+        },
+        "knowledge_per_turn": {
+         "type": "number",
+         "description": "Knowledge each turn."
+        },
+        "reputation_per_turn": {
+         "type": "number",
+         "description": "Reputation each turn."
+        },
+        "vision_range": {
+         "type": "number",
+         "description": "Extra provinces from its own land at which the faction sees armies."
+        },
+        "spy_defense": {
+         "type": "number",
+         "description": "Added to the chance in 100 of catching, and of killing, spies who infiltrate the faction's provinces."
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": "See docs/effects.md"
+      },
+      "description": "Numbered from 1"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Key of your choice: the tech tree"
+  },
+  "breakpoints": {
+   "type": "array",
+   "items": {
+    "type": "integer",
+    "description": ""
+   },
+   "description": "Total knowledge for the 1st, 2nd, 3rd... advance"
+  }
+ },
+ "required": [
+  "trees",
+  "breakpoints"
+ ],
+ "additionalProperties": false,
+ "description": ""
+}

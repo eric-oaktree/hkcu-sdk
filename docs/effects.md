@@ -34,6 +34,18 @@ Flags are on when the value is above 0. Numbers from several sources add up.
 | `fortress_points` | Fortress Points gained each turn. |
 | `gun_recovery` | Average fraction of guns recovered from battle spoils. |
 | `construction_knowledge` | Knowledge gained per building constructed. |
+| `tax_yield` | Extra money each time one of the faction's provinces is taxed. |
+| `levy_bonus` | Extra units each time the faction raises levies. |
+| `trade_income` | Extra money from every trade mission. |
+| `trade_knowledge` | Extra knowledge from every trade mission. |
+| `research_knowledge` | Extra knowledge from every research order. |
+| `research_income` | Money from every research order. |
+| `elite_discount` | Money off each elite unit hired. |
+| `income` | Money each turn. |
+| `knowledge_per_turn` | Knowledge each turn. |
+| `reputation_per_turn` | Reputation each turn. |
+| `vision_range` | Extra provinces from its own land at which the faction sees armies. |
+| `spy_defense` | Added to the chance in 100 of catching, and of killing, spies who infiltrate the faction's provinces. |
 
 ## Buildings (`buildings.yaml`)
 
@@ -57,6 +69,15 @@ Flags are on when the value is above 0. Numbers from several sources add up.
 | `laboratory` | Flag. Allows converting money into knowledge here. |
 | `seat` | Flag. Moves the capital here, one per faction, pays passive income, and blocks bribery and rebellion in the province. |
 | `fortress` | Flag. This is the fortress: own slot, levels, garrison and sieges. |
+| `income` | Money each turn. |
+| `knowledge_per_turn` | Knowledge each turn. |
+| `reputation_per_turn` | Reputation each turn. |
+| `fortress_points` | Fortress Points each turn. |
+| `defense` | Added to the terrain modifier of the province's controller when defending it in a field battle. Assaults on a fortress don't count. |
+| `siege_turns` | Extra turns a fortress here holds out. |
+| `no_pillage` | Flag. The province can't be pillaged. |
+| `winter_loss_reduction` | Fraction taken off the winter loss rate of the controller's armies and garrison here (0.15 = 15 points). |
+| `spy_defense` | Added to the chance in 100 of catching, and of killing, spies who infiltrate the province. |
 
 ## Officer titles (`game.yaml`)
 
@@ -66,6 +87,14 @@ Flags are on when the value is above 0. Numbers from several sources add up.
 | `tax_knowledge` | Knowledge gained when taxing or administrating. |
 | `research_income` | Money gained when researching. |
 | `choose_tech` | Flag. May allocate tech advances, like the faction leader. |
+| `tax_yield` | Extra money when taxing or administrating. |
+| `levy_bonus` | Extra units when recruiting levies or administrating. |
+| `building_discount` | Money off buildings they construct. |
+| `trade_income` | Extra money from trade missions they lead. |
+| `trade_knowledge` | Extra knowledge from trade missions they lead. |
+| `research_knowledge` | Extra knowledge when researching. |
+| `elite_discount` | Money off each elite unit they hire. |
+| `authority_per_turn` | Authority gained each turn, before `authority.decay`. |
 
 ## Seasons (`game.yaml`)
 
@@ -76,3 +105,8 @@ Flags are on when the value is above 0. Numbers from several sources add up.
 | `building_discount` | Money off every building. |
 | `winter` | Flag. Attrition, elite upkeep, no movement, recruiting or retreat. |
 | `consolidate` | Flag. At the end of the season, controlled provinces become owned. |
+| `trade_income` | Extra money from trade missions. |
+| `trade_knowledge` | Extra knowledge from trade missions. |
+| `research_knowledge` | Extra knowledge from researching. |
+| `research_income` | Money from researching. |
+| `elite_discount` | Money off each elite unit hired. |

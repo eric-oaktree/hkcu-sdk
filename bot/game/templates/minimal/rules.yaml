@@ -1,0 +1,60 @@
+# Only the settings every game must have. docs/settings.md and docs/orders.md list the
+# rest with their defaults, and games/norse/rules.yaml shows all of them in use.
+
+# Whole systems. false removes one from the game, with its commands and guide pages.
+systems:
+  guns: false
+  supreme: true
+  captivity: true
+  reputation: true
+  rebellion: true
+
+combat:
+  die: 10                 # both sides roll 1 to this; higher is bloodier and more random
+  leader_strength: 3      # strength the best leader adds
+  river_penalty: -5       # attack modifier when most troops crossed a river
+  crossing_penalty: -10   # the same for the sea
+  retreat_recovery: 0.3   # share of its size a routed army needs in reinforcements
+  siege_turns: 2          # turns a fortress holds out
+  elite_support_rate: 1   # strength elites gain per 3 levies
+  elite_support_cap: 3    # most of that for each elite
+  winter_loss_rate: 0.3   # share of units lost each winter turn
+  move_range: 1           # provinces per move order
+
+economy:
+  trade_income: 2
+  trade_knowledge: 1
+  gun_cost: 2
+  research_knowledge: 1
+  elite_cost: 5
+  elite_cost_supreme: 4
+  siege_weapon_cost: 8
+  fortress_points_per_level: 2
+  building_slots: 3       # per province, 5 at most
+
+characters:
+  slots: 4                # characters, and so players, per faction
+  slots_supreme: 5
+  slots_pariah_bonus: 1
+  recruit_cost: 3
+
+# The lowest score of each tier.
+reputation_tiers: {honorable: 80, respected: 30, neutral: -20, dishonorable: -61, pariah: -100}
+
+# Battle damage is (modifier + roll) percent of a side's strength.
+terrain:
+  Plains: {attack: 15, defend: 15, emoji: "🌾"}
+  Hills: {attack: 10, defend: 15, emoji: "⛰️"}
+
+fortress_levels:
+  1: {capacity: 10, attack: 6, defend: 25}
+
+# Largest first, the basic type last.
+province_types:
+  City: {regen: 2, cap: 5, urban: true}
+  Village: {regen: 1, cap: 3}
+
+# Units in every province at the start: the owner's army, or a neutral garrison.
+start_units:
+  City: {spearmen: 5, knights: 1}
+  Village: {spearmen: 3}

@@ -6,6 +6,7 @@ import { createArmy, updateArmy, deleteArmy, type ArmyStrengthRow } from "@/lib/
 import UnitInputs from "@/components/ui/UnitInputs";
 import type { UnitCounts, UnitType } from "@/lib/units";
 import { useToast } from "@/components/ui/Toast";
+import { T } from "@/components/ui/Pack";
 
 type Army = {
   army_name: string;
@@ -38,11 +39,11 @@ const strengthColumns = (unitTypes: UnitType[]): Column<ArmyStrengthRow>[] => [
   { key: "army_name", label: "Army", sortable: true },
   { key: "clan", label: "Clan", sortable: true },
   { key: "location", label: "Location", sortable: true },
+  { key: "terrain", label: "Terrain", sortable: true },
   ...unitTypes
     .filter((u) => u.role !== "siege")
     .map((u) => ({ key: `unit:${u.unit_key}`, label: u.name, sortable: true }) as Column<ArmyStrengthRow>),
   { key: "unit_cs", label: "Unit CS", sortable: true },
-  { key: "unit_cs_plains", label: "Unit CS (Plains)", sortable: true },
   {
     key: "leader_cs",
     label: "Leader CS",
@@ -53,7 +54,7 @@ const strengthColumns = (unitTypes: UnitType[]): Column<ArmyStrengthRow>[] => [
         : <span className="text-subtext0">—</span>
     ),
   },
-  { key: "total_cs", label: "Total CS (non-plains)", sortable: true },
+  { key: "total_cs", label: "Total CS", sortable: true },
 ];
 
 function ArmyForm({ row, unitTypes, onDone }: { row: Army | null; unitTypes: UnitType[]; onDone: () => void }) {
@@ -92,7 +93,7 @@ function ArmyForm({ row, unitTypes, onDone }: { row: Army | null; unitTypes: Uni
       )}
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={l}>Clan</label>
+          <label className={l}><T>Clan</T></label>
           <input name="clan" defaultValue={row?.clan ?? ""} className={f} />
         </div>
         <div>

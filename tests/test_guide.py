@@ -1,6 +1,7 @@
 """The generated player guides: complete, current, and true to the bot's commands."""
 
 import re
+from dataclasses import replace
 from unittest.mock import MagicMock
 
 import discord
@@ -24,7 +25,7 @@ def _commands(text: str) -> set[str]:
 
 
 @pytest.fixture
-async def tree(monkeypatch):
+async def tree(monkeypatch, request):
     from discord.ext import commands, tasks
 
     from bot.core import GameBot
@@ -33,7 +34,9 @@ async def tree(monkeypatch):
     bot = commands.Bot(command_prefix="/", intents=discord.Intents.none())
     bot.config = MagicMock()
     bot.db = MagicMock()
-    await GameBot._load_cogs(bot)
+    # A pack's own orders become commands when the cogs load.
+    with use_pack(request.getfixturevalue("name")):
+        await GameBot._load_cogs(bot)
     return bot.tree
 
 
@@ -42,6 +45,50 @@ def test_every_effect_has_player_text():
     assert guide.BUILDING_TEXT.keys() == effects.BUILDING_EFFECTS.keys()
     assert guide.OFFICER_TEXT.keys() == effects.OFFICER_EFFECTS.keys()
     assert guide.SEASON_TEXT.keys() == effects.SEASON_EFFECTS.keys()
+
+
+def test_guides_name_every_source_of_an_effect():
+    """With everything having every effect, no sentence breaks or leaves one out."""
+    pack = load_pack(pack_path(REFERENCE))
+    tree = next(iter(pack.trees.values()))
+    hall = next(iter(pack.buildings.values()))
+    full = replace(
+        pack,
+        trees={
+            tree.slot: replace(tree, levels={1: dict.fromkeys(effects.TECH_EFFECTS, 1)})
+        },
+        buildings=pack.buildings
+        | {
+            "Hall": replace(
+                hall, name="Hall", effects=dict.fromkeys(effects.BUILDING_EFFECTS, 1)
+            )
+        },
+        officers=[
+            replace(
+                pack.officers[0],
+                name="Steward",
+                effects=dict.fromkeys(effects.OFFICER_EFFECTS, 1),
+            )
+        ],
+        seasons=[
+            replace(
+                pack.seasons[0],
+                name="Spring",
+                effects=dict.fromkeys(effects.SEASON_EFFECTS, 1),
+            )
+        ],
+    )
+    rules = guide.render("rules_guide.md", full)
+    user = guide.render("user_guide.md", full)
+    level = f"{tree.name} 1 (+1)"
+    line = next(x for x in rules.splitlines() if x.startswith("**Mon bonus when"))
+    for source in (level, "Hall (+1)", "Steward (+1)", "Spring (+1)"):
+        assert source in line
+    assert "These add Knowledge: " + level in user
+    assert "Steward (−1)" in rules  # building discount
+    assert "These also pay Mon every turn: " + level in rules
+    assert "They don't count in an assault" in rules
+    assert "both chances are higher where" in rules
 
 
 def test_admin_site_guides_are_current():
@@ -75,7 +122,8 @@ def test_links_and_tables(name):
 @pytest.mark.parametrize("name", PACKS)
 async def test_guides_name_real_commands(name, tree):
     guides = _guides(name)
-    with use_pack(name):
+    with use_pack(name) as pack:
+        vocab.remove_commands(tree, pack)
         vocab.rename_commands(tree)
         vocab._command_paths.clear()
     real = {c.qualified_name for c in tree.walk_commands()}

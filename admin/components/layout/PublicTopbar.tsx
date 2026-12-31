@@ -8,7 +8,7 @@ export default function PublicTopbar() {
   return (
     <header className="sticky top-0 z-10 bg-mantle border-b border-surface0">
       <div className="max-w-5xl mx-auto px-6 py-3 flex items-center justify-between">
-        <span className="text-text font-semibold tracking-wide text-sm">HEGEMON</span>
+        <span className="text-text font-semibold tracking-wide text-sm">HKCU SDK</span>
         <nav className="flex items-center gap-1">
           <Link
             href="/"

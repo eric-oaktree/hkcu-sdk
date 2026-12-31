@@ -1,5 +1,5 @@
 # Winter Kings: Rules Guide
-_An HKCU game powered by Aornos Simulations, designed by Hobbes_
+_Built with the HKCU SDK_
 
 This guide explains the rules of Winter Kings, set in 9th-century Scandinavia. For how to give orders through Discord, see the [Player Command Guide](/bot).
 
@@ -20,6 +20,7 @@ It describes what the bot does. If anything else you've read disagrees with it, 
   - [Economic Missions](#economic-missions)
   - [Military Missions](#military-missions)
   - [Social Missions](#social-missions)
+  - [Special Missions](#special-missions)
   - [Rally Peasants — Detailed Rules](#rally-peasants-detailed-rules)
 - [Section 4: Resources](#section-4-resources)
   - [Silver (Currency)](#silver-currency)
@@ -105,10 +106,10 @@ Each turn, every character submits one order. At the end of the turn, resolution
 
 1. **Queues** are processed first, before any order: executions, then diplomacy (alliances and pacts, then breaks and downgrades, then peace, then war declarations). Expired war opportunities are also swept here.
 2. **Sally Out** resolves before every other order, so a garrison that leaves its Ringfort is in the field for this turn's battles.
-3. **Social and economic orders** resolve in this order: Travel, Slander Opponent, Bestow Praises, Promote Self, Promote Hold, Infamize Hold, Establish Relations, Counterspy, Transfer, Produce Rams, Hire Huscarls, Rally Huscarls, Lead Trade Mission, Facilitate Foreign Trade, Tax Province, Research, Administrate Province, Recruit Levies, Bribe Hostile Army, Recruit Character, Oversee Construction, Remove Building.
+3. **Social and economic orders** resolve in this order: Travel, Slander Opponent, Bestow Praises, Promote Self, Promote Hold, Infamize Hold, Establish Relations, Counterspy, Transfer, Produce Rams, Hire Huscarls, Rally Huscarls, Lead Trade Mission, Facilitate Foreign Trade, Tax Province, Research, Administrate Province, Recruit Levies, Bribe Hostile Army, Recruit Character, Oversee Construction, Remove Building, Hold a Blót, Mock in Verse.
 4. **Assault Management** orders are read: armies are marked for assault and siege weapon fire is queued.
 5. **Lead Army** orders resolve, including armies that meet on the march.
-6. **Claim Jarl**, **Claim High Seat**, **Rally Peasants** and **Track Down** resolve, in that order. Track Down is last because it reports where characters end the turn.
+6. These resolve next, in this order: Claim Jarl, Claim High Seat, Rally Peasants, Track Down. Track Down is last because it reports where characters end the turn.
 7. **Income and other per-turn effects** apply: Mead Hall income, and passive Reputation changes.
 8. **Battles** are fought automatically wherever opposing armies share a province. Where a siege is under way, an assault (besiegers against garrison) comes first and uses the Ringfort modifiers; then any battle between rival field armies uses the province's terrain. If nobody assaults, the siege timer ticks before the field battle.
 9. **Infiltrate Province** resolves after battles, so reports show armies as they stand afterwards.
@@ -134,7 +135,7 @@ Captured and dead characters do not count toward the limit.
 
 ### Character Death and Recruitment
 
-Characters can die in battle (see Section 8), be executed (see Section 12), or be captured (see Section 12). **Captured** characters retain their Title, Faction and Authority but cannot take any actions until they are released or escape (see Section 12).
+Characters can die in battle (see Section 8) or be executed (see Section 12). They can also be captured (see Section 12). **Captured** characters retain their Title, Faction and Authority but cannot take any actions until they are released or escape.
 
 While captured, a character's Discord access is automatically restricted:
 - They **cannot** send messages to their hold's team chat or orders channel (read-only).
@@ -167,7 +168,7 @@ Missions marked with ✦ have prerequisites.
 | Tax Province | Collect the province's Tax Stockpile as Silver; +1 Authority | Owned and controlled province |
 | Recruit Levies | Convert the province's Manpower Stockpile into units; +1 Authority; no levies can be raised in Long Night | Owned and controlled province |
 | Oversee Construction | Build a building in the province, paying its Silver cost; +1 Authority | Owned and controlled province |
-| Remove Building | Demolish one building other than a Ringfort, at no cost | Owned and controlled province |
+| Remove Building | Demolish one building other than a Ringfort | Owned and controlled province |
 | Lead Trade Mission | Earn 2 Silver and 1 Knowledge, plus bonuses from buildings and the trade partner (below); −1 Authority | Coastal, owned and controlled province |
 | Facilitate Foreign Trade | Open your ports, so holds trading with you this turn deliver their bonus (+1 Silver and +1 Knowledge) to you; −1 Authority; +1 Reputation; one per hold per turn | Coastal, owned and controlled province |
 | Transfer | Send Silver from your hold to another; your character does not move | — |
@@ -204,7 +205,7 @@ You may also trade with another player's hold. Your own yield has no bonus, and 
 
 #### Bribing armies
 
-The province must be within 2 provinces of one you control or of one of your armies. Your bid must **exceed the combined CS** of every eligible hostile army there; leaders don't add to it. If it does, all of them join your hold and you lose 10 Reputation. If it doesn't, nothing changes. **The Silver is spent either way.**
+The province must be within 2 provinces of one you control or of one of your armies. Your bid must **exceed the combined CS** of every eligible hostile army there; leaders don't add to it. If it does, all of them join your hold (−10 Reputation). If it doesn't, nothing changes. **The Silver is spent either way.**
 
 Some armies are not eligible:
 
@@ -217,19 +218,28 @@ Some armies are not eligible:
 | Mission | Effect | Requirement |
 |---|---|---|
 | Research | Gain 1 Knowledge, plus extra with Grove (+1); +1 Reputation | Owned and controlled province |
-| Travel | Move character to any province, or follow another character to the location they occupied at the start of the turn; −1 Authority; hold gains +1 Knowledge | — |
-| Slander Opponent | Target character loses 5 Authority (1 if actor is Outlaw); actor loses 2 Authority; announced publicly in #world-declarations (attacker's name not revealed) | — |
-| Bestow Praises | Target character gains 2 Authority (0 if actor is Outlaw); announced publicly in #world-declarations; no hold Reputation effect | — |
-| Promote Self | Gain 10 Authority (2 if Outlaw); announced publicly in #world-declarations; no hold Reputation effect | — |
+| Travel | Move character to any province, or follow another character to the location they occupied at the start of the turn; −1 Authority; +1 Knowledge | — |
+| Slander Opponent | Target character: −5 Authority (−1 if actor is Outlaw); actor: −2 Authority; announced publicly in #world-declarations (attacker's name not revealed) | — |
+| Bestow Praises | Target character: +2 Authority (0 if actor is Outlaw); announced publicly in #world-declarations | — |
+| Promote Self | +10 Authority (+2 if Outlaw); announced publicly in #world-declarations | — |
 | Establish Relations | Create a private Discord channel with a target hold; +1 Authority | — |
-| Promote Hold | Your hold's Reputation increases by +3. Announced publicly in #world-declarations. Character does not move | — |
-| Infamize Hold | Your hold's Reputation decreases by −3. Announced publicly in #world-declarations. Character does not move | — |
-| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by 1 each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; 3% capture chance + 3% kill chance, each raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any hold); Authority −2 (also if captured); a sabotaged province does not regenerate either stockpile that turn | — |
-| Counterspy | The character moves to the hold capital. One enemy spy is picked at random from those running **Infiltrate Province** or an Outlaw running **Rally Peasants** in a province you **Control**. Capture chance = 50% + 2.5% per point your Authority exceeds the spy's (clamped 0–100%); the player does not choose the target. On a miss the spy's province (but not faction) is revealed. Targeted spies deliver intel first before the capture roll is applied. Capturing an Outlaw doing Rally Peasants resets their agitation progress | — |
+| Promote Hold | Raises your hold's standing: +3 Reputation. Announced publicly in #world-declarations. Character does not move | — |
+| Infamize Hold | Shames your own hold: −3 Reputation. Announced publicly in #world-declarations. Character does not move | — |
+| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by 1 each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; 3% capture chance + 3% kill chance, each raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any hold); −2 Authority (also if captured); a sabotaged province does not regenerate either stockpile that turn | — |
+| Counterspy | The character moves to the hold capital. One enemy spy is picked at random from those running **Infiltrate Province** or an Outlaw running **Rally Peasants** in a province you **Control**. Chance to catch them = 50% + 2.5% per point your Authority exceeds the spy's (clamped 0–100%); the player does not choose the target. On a miss the spy's province (but not faction) is revealed. Whoever is caught is captured. Targeted spies deliver intel first before the capture roll is applied. Catching an Outlaw doing Rally Peasants resets their agitation progress. | — |
 | Track Down | Reveal a named character's current location, active mission and end-of-turn destination. Always succeeds. The report is posted to your orders channel. Your character does not move | — |
 | Rally Peasants ✦ | Found a new hold where you stand (see below) | No hold (Outlaw); Authority above the controlling Jarl's; once per game |
 | Claim Jarl | Challenge your hold's current Jarl for leadership | — |
 | Claim High Seat ✦ | Claim the High Seat, the supreme position | Must be a Jarl; conditions in Section 9 |
+
+### Special Missions
+
+These exist only in Winter Kings. Give them with `/special`. The price is paid even if the attempt fails.
+
+| Mission | Effect | Cost | Requirement |
+|---|---|---|---|
+| Hold a Blót | +2 Authority | 3 Silver | A province your hold owns and controls; Grove in the province; at most 1 character per hold a turn |
+| Mock in Verse | 70% chance: −2 Authority for the target. Otherwise: −1 Authority | — | Any province |
 
 ### Rally Peasants — Detailed Rules
 
@@ -243,10 +253,11 @@ Some armies are not eligible:
 
 #### Target Province Requirements
 
-The province you are currently in must be controlled by a hold that is **Neutral, Dishonorable, or Pariah** in Reputation. You cannot rally peasants against a Respected or Honorable hold — their good standing keeps the population loyal. If the province is uncontrolled (no controlling hold), the action is also allowed.
+You act against the hold that controls the province you are in. It depends on that hold's Reputation. An uncontrolled province is always allowed.
 
-**Reputation tiers that can be targeted:** Neutral, Dishonorable, Pariah, or no controlling hold.
-**Reputation tiers that block the action:** Respected, Honorable.
+**Reputation tiers that can be targeted:** **Neutral**, **Dishonorable** and **Pariah**.
+
+**Reputation tiers that block the action:** **Honorable** and **Respected**. Their good standing keeps the population loyal.
 
 **Mead Hall blocks Rally Peasants:** If the province contains a **Mead Hall**, Rally Peasants always fails there, with no progress recorded. The controlling hold is told that an attempt was thwarted.
 
@@ -258,11 +269,12 @@ Your **Authority** must exceed the controlling Jarl's Authority. If the province
 
 Rallying peasants is not a single-turn action — it requires sustained effort over multiple consecutive turns in the same province. The number of successful turns required depends on the controlling hold's Reputation:
 
-| Controlling Hold Reputation | Turns Required |
-|---|---|
-| Pariah or Uncontrolled | 1 |
-| Dishonorable | 2 |
+| Controlling hold's Reputation | Turns required |
+| --- | --- |
 | Neutral | 3 |
+| Dishonorable | 2 |
+| Pariah | 1 |
+| Uncontrolled | 1 |
 
 Each turn you run Rally Peasants in the **same province** and pass the Authority check, your agitation count increases by 1. You do not have to agitate every turn — you can stay in the province and run a different mission, which pauses progress without resetting it and makes you immune to Counterspy that turn. You can even Travel away and return; **progress only resets if you submit Rally Peasants while in a different province.** The core decision is timing: pick the right moment to agitate and advance your count, or lie low and wait for the counterspy threat to pass.
 
@@ -280,7 +292,7 @@ Any hold that controls the province can assign a character to **Counterspy**. A 
 - Your Rally Peasants progress is **completely reset** — all prior turns of agitation are lost.
 - You must escape or be released before you can try again.
 
-Capture chance is: **50% + 2.5% per point the counterspy's Authority exceeds yours** (clamped to 0–100%).
+The chance is: **50% + 2.5% per point the counterspy's Authority exceeds yours** (clamped to 0–100%).
 
 #### On Success: What You Get
 
@@ -300,7 +312,6 @@ Your new hold starts with **0 Silver** in the treasury and no tech levels.
 
 - A province with a large Manpower Stockpile gives you a bigger starting army.
 - The hold that controlled the province keeps **control** until your army defeats any defenders or occupies it unopposed. If they have armies there, expect a battle at once.
-- Pariah provinces take 1 turn, but that hold may have little to lose and be willing to Counterspy aggressively.
 - The controlling hold is warned every turn, so long agitation gives them more chances to catch you.
 - You are only exposed on turns when you submit Rally Peasants. On any other turn you are safe from Counterspy, but make no progress.
 
@@ -312,7 +323,7 @@ Your new hold starts with **0 Silver** in the treasury and no tech levels.
 
 Silver is your hold's spendable currency, held in the **hold treasury**. It is spent on military recruitment, buildings, and special actions. The main source of Silver is taxing your provinces.
 
-When you tax a province, you collect its entire **Tax Stockpile**, plus a flat bonus from Silver Mine (+3), plus a seasonal bonus in Harvest (+2). The stockpile then resets to zero and begins regenerating next turn.
+When you tax a province, you collect its entire **Tax Stockpile**, plus a bonus from Silver Mine (+3) and Harvest (+2). The stockpile then resets to zero and begins regenerating next turn.
 
 ### Knowledge
 
@@ -357,7 +368,7 @@ Every province has both an **Owner** and a **Controller**. At game start, all pr
 
 At the end of Long Night, every province where the Controller differs from the Owner transfers **full ownership** to the controlling hold.
 
-Economic missions (taxing, recruiting, building and so on) require an owned province; social missions such as Travel, Infiltrate Province, Track Down and Rally Peasants, and Lead Army, may be conducted elsewhere.
+Economic missions (taxing, recruiting, building and so on) require an owned province; social missions such as Travel and Infiltrate Province, and Lead Army, may be conducted elsewhere.
 
 Most productive actions require you to both own and control a province.
 
@@ -406,7 +417,7 @@ A **Ringfort** has its own slot, separate from the others.
 | Smokehouse | Provinces with Fish | 3 Silver | +1 tax stockpile cap. +1 manpower stockpile cap | — |
 | Harbour | Town provinces | 3 Silver | +2 Silver from trade missions here. Trade missions here also raise one levy | — |
 | Grove | Any province | 3 Silver | +1 Knowledge when researching here. +1 Reputation when built | — |
-| Mead Hall | Town provinces | 8 Silver | Moves your capital here (one per hold). Pays Silver each turn equal to half the provinces you own, rounded down. Blocks bribery and Rally Peasants here | — |
+| Mead Hall | Town provinces | 8 Silver | Moves your capital here (one per hold). Pays Silver each turn for the provinces you own. Blocks bribery and Rally Peasants here | — |
 | Workyard | Any province | 3 Silver | Allows Produce Rams here. −1 Silver on other buildings in the province | — |
 | Ringfort | Any province | 6 Silver | Garrison and defence. Has its own slot and also costs Ringfort Points | — |
 
@@ -508,8 +519,8 @@ When an army occupies a province at resolution, the following rules apply based 
 | Relationship | Battle | Pillage | Province Capture | Reputation |
 |---|---|---|---|---|
 | **Allied** | No | No | No | None |
-| **Not allied, uncontested** (no opposing army present) | No | Yes | Yes | −[Silver seized] to the hold whose province was pillaged; −5 to captor if province captured without war |
-| **Not allied, contested** (opposing army present) | Yes | Yes | Yes | −5 to attacker per battle if no war declared; −5 to captor if province captured without war (the two stack); −[Silver seized] to the hold whose province was pillaged |
+| **Not allied, uncontested** (no opposing army present) | No | Yes | Yes | −1 per Silver seized to the hold whose province was pillaged; −5 to captor if province captured without war |
+| **Not allied, contested** (opposing army present) | Yes | Yes | Yes | −5 to attacker per battle if no war declared; −5 to captor if province captured without war (the two stack); −1 per Silver seized to the hold whose province was pillaged |
 
 **Allied** means both holds have a mutual alliance or defensive pact (both sides declared). A one-sided declaration has no effect.
 
@@ -533,8 +544,8 @@ Each army's Combat Strength is calculated at battle time:
 **Reputation:**
 
 | Tier | Huscarls | Levies |
-|---|---|---|
-| Honorable | +1 CS each | +25% of the number of levies other than Bondi, rounded |
+| --- | --- | --- |
+| Honorable | +1 CS each | +0.25 CS for each except Bondi, rounded |
 | Respected | +1 CS each | — |
 | Neutral | — | — |
 | Dishonorable | −1 CS each | — |
@@ -626,8 +637,8 @@ Characters who were killed or captured during the same battle are excluded from 
 When all opposing sides are forced to retreat or destroyed **and no garrison holds the ringfort**, the victorious side captures the province:
 
 - The **Controlled by** field changes to the winning hold.
-- The province's **Tax Stockpile** is immediately pillaged and added to the winner's treasury. The hold that lost control loses Reputation equal to the Silver seized (see [Reputation Deltas](#reputation-deltas)).
-- If the winner has no `at_war` relation with the previous controller, the winner also loses **−5 Reputation** for capturing without war — on top of the −5 for the undeclared battle itself.
+- The province's **Tax Stockpile** is immediately pillaged and added to the winner's treasury. The hold that lost control gets −1 Reputation for each Silver seized (see [Reputation Deltas](#reputation-deltas)).
+- If the winner has no `at_war` relation with the previous controller, the winner also gets **−5 Reputation** for capturing without war — on top of −5 for the undeclared battle itself.
 
 **Garrison exception:** If the defending side retreated into a Ringfort and a siege has started, control does **not** transfer. It transfers only when the siege ends: the garrison surrenders, is destroyed in an assault, or loses its Ringfort.
 
@@ -639,17 +650,15 @@ When all opposing sides are forced to retreat or destroyed **and no garrison hol
 
 #### Leader Death and Capture
 
-If a leader's army suffers **30% or more** casualties, that leader faces a death/capture roll. The base death probability `p` follows a quadratic curve: **10% at 30% casualties**, rising to **50% at 100% casualties**. Below 30% casualties, there is no risk.
+If a leader's army suffers **30% or more** casualties, that leader is in danger. The chance of death `p` rises along a curve: **10% at 30% casualties**, up to **50% at 100% casualties**. Below 30% casualties, there is no risk.
 
-A 20% band centered on `p` determines the outcome:
+A roll `r` between 0 and 1 decides, with a capture band of 10% on each side of `p`:
 
 | Roll range | Outcome |
 |---|---|
 | `r < p − 0.1` | Dies (normal) |
 | `p − 0.1 ≤ r < p + 0.1` | **Captured** |
 | `r ≥ p + 0.1` | Survives |
-
-If `p < 0.1`, the lower death band disappears (only capture and survival are possible). If `p > 0.9`, the upper survival band disappears.
 
 **On death:** The leader is marked dead, stripped of their title, hold and Discord roles, and announced in the graveyard channel.
 
@@ -703,7 +712,7 @@ Each turn of a siege, its timer drops by one. Each **Rams** unit ordered to fire
 
 When the timer reaches 0, the garrison **surrenders**: units are disbanded and control of the province transfers to the besieger.
 
-**Assault:** The besieger may storm the Ringfort instead of waiting, with `/army assault-management` and `assault: True`. Only the holds that ordered an assault, and their mutual allies, take part. If neither side is routed, the timer drops by 1 (0 means surrender). If the attackers take 50% or more casualties and the garrison survives, they are repelled: they retreat (or are destroyed in Long Night), the timer does not drop, and the siege lifts if no besiegers remain. If the garrison is destroyed, the siege ends and the province is captured. Leaders of assaulting armies face the usual death or capture check. **A garrison that takes 50% or more casualties does not retreat**; it stays in the Ringfort at its reduced strength.
+**Assault:** The besieger may storm the Ringfort instead of waiting, with `/army assault-management` and `assault: True`. Only the holds that ordered an assault, and their mutual allies, take part. If neither side is routed, the timer drops by 1 (0 means surrender). If the attackers take 50% or more casualties and the garrison survives, they are repelled: they retreat (or are destroyed in Long Night), the timer does not drop, and the siege lifts if no besiegers remain. If the garrison is destroyed, the siege ends and the province is captured. Leaders of assaulting armies face the usual check (see Leader Death). **A garrison that takes 50% or more casualties does not retreat**; it stays in the Ringfort at its reduced strength.
 
 **Auto-lift:** If all besieging field armies are absent from the province at resolution time — whether because they routed, were destroyed, or moved away — the siege is automatically lifted. The garrison and ringfort remain intact; the controlling hold is notified.
 
@@ -747,7 +756,7 @@ Only one character per hold may hold a given title. The Jarl grants and revokes 
 
 ### Authority Score
 
-Authority measures a character's standing and influence. It is used in Jarl succession contests, High Seat claims, spying, executions and captures. A character's Authority is **secret** from other players.
+Authority measures a character's standing and influence. It is used in Jarl succession contests, High Seat claims, spying, captures and executions. A character's Authority is **secret** from other players.
 
 Authority changes with every mission:
 
@@ -761,7 +770,11 @@ Authority changes with every mission:
 | Establish Relations | +1 | |
 | Infiltrate Province | −2 | Whatever the outcome |
 | Assault Management | +3 | |
-| End of every turn | −1 | Every character loses 1 Authority (minimum 0) |
+| Facilitate Foreign Trade | −1 | |
+| Remove Building | 0 | |
+| Sally Out | 0 | |
+| Claim Jarl | 0 | Only for a challenger who wins |
+| End of every turn | −1 | Every character (minimum 0) |
 | Counterspy | 0 | |
 | Claim High Seat | +12 | Only for the winner |
 | Research | 0 | |
@@ -775,13 +788,13 @@ Authority changes with every mission:
 | Lead Trade Mission | −1 | |
 | Hire Huscarls | −1 | Only on successful hire |
 | Bribe Hostile Army | −1 | Regardless of success or failure |
-| Travel | −1 | Hold gains +1 Knowledge |
-| Slander Opponent | −2 | Target also loses 5 Authority separately; outcome announced in #world-declarations (attacker's name not revealed) |
-| Bestow Praises | 0 | Target gains +2 Authority; outcome announced in #world-declarations |
-| Promote Hold | 0 | Hold gains +3 Reputation; announced in #world-declarations |
-| Infamize Hold | 0 | Hold loses −3 Reputation; announced in #world-declarations |
-| Track Down | 0 | Intel delivered to orders channel; no authority change |
-| Rally Peasants | 0 | Founds a new hold on success; no authority change |
+| Travel | −1 | Hold: +1 Knowledge |
+| Slander Opponent | −2 | Target: −5 Authority; outcome announced in #world-declarations (attacker's name not revealed) |
+| Bestow Praises | 0 | Target: +2 Authority; outcome announced in #world-declarations |
+| Promote Hold | 0 | Hold: +3 Reputation; announced in #world-declarations |
+| Infamize Hold | 0 | Hold: −3 Reputation; announced in #world-declarations |
+| Track Down | 0 | Intel delivered to orders channel |
+| Rally Peasants | 0 | Founds a new hold on success |
 
 ### Claim Jarl (Power Struggle)
 
@@ -794,7 +807,7 @@ When a character submits `/social claim-jarl`, they challenge the current Jarl a
 **Resolution:**
 1. The higher-Authority challenger wins. On a tie, a coin flip decides.
 2. The **winner** becomes Jarl.
-3. The **loser** takes a flee/capture/die check (d20):
+3. The **loser** takes a check (d20) that decides their fate:
 
 **Flee threshold** `T` = 10 − (winner's Authority − loser's Authority) + modifiers
 
@@ -809,30 +822,28 @@ Minimum threshold: 2. Maximum: 18.
 
 **Example T values (no ringfort, no army):**
 
-| Loser Auth | Winner Auth | T | Flee (≤ T−2) | Captured (T−1 to T+2) | Dies (≥ T+3) |
-|---|---|---|---|---|---|
-| 10 | 30 | 2 (floor) | impossible | 1–4 | 5+ |
+| Loser Auth | Winner Auth | T | Flees | Captured | Dies |
+| --- | --- | --- | --- | --- | --- |
+| 10 | 30 | 2 | impossible | 1–4 | 5+ |
 | 10 | 15 | 5 | ≤ 3 (15%) | 4–7 | 8+ |
 | 10 | 10 | 10 | ≤ 8 (40%) | 9–12 | 13+ |
 | 15 | 10 | 15 | ≤ 13 (65%) | 14–17 | 18+ |
-| 20 | 10 | 18 (cap) | ≤ 16 (80%) | 17–20 | impossible |
+| 20 | 10 | 18 | ≤ 16 (80%) | 17–20 | impossible |
 
-**Ringfort and army modifiers (equal auth baseline, T=10):**
+**Ringfort and army modifiers (equal Authority):**
 
 | Scenario | T | Flee chance |
-|---|---|---|
+| --- | --- | --- |
 | No modifiers | 10 | 40% |
 | Ringfort only | 14 | 60% |
 | Leading army only | 13 | 55% |
 | Both | 17 | 75% |
 
-A 20% capture band is always centered on T:
-
 | Roll | Outcome |
 |---|---|
-| ≤ T − 2 | **Flees.** Faction becomes **Rebel [Hold]** and title is stripped. If the loser is already leading an army, that army also becomes **Rebel [Hold]** and stays under their command. Otherwise, assigned as leader of a leaderless hold army outside the capital (also turned Rebel), or exiled to a random province within 2 hops of the capital if no such army exists. |
-| T − 1 to T + 2 | **Captured.** Status set to `"captured"`, held in the hold's capital jail (Authority kept). Faction is retained but the loser's Title is cleared (the Jarl title passes to the winner). Only the Jarl Discord role is removed if the loser held it. Announced in `#world-declarations`. |
-| ≥ T + 3 | **Dies.** Title, hold, and Discord roles removed; announced in the graveyard. |
+| ≤ T − 2 | **Flees.** Faction becomes **Rebel [Hold]** and title is stripped. If the loser is already leading an army, that army also becomes **Rebel [Hold]** and stays under their command. Otherwise, assigned as leader of a leaderless hold army outside the capital (also turned Rebel), or exiled to a random province up to 2 provinces from the capital if no such army exists. |
+| Up to T + 2 | **Captured.** Status set to `"captured"`, held in the hold's capital jail (Authority kept). Faction is retained but the loser's Title is cleared (the Jarl title passes to the winner). Only the Jarl Discord role is removed if the loser held it. Announced in `#world-declarations`. |
+| Above that | **Dies.** Title, hold, and Discord roles removed; announced in the graveyard. |
 
 When the usurper wins, the change is announced publicly. When the Jarl successfully defends, no announcement is made.
 
@@ -877,7 +888,7 @@ Alliances are formed via `/diplo propose-alliance`. **Both holds must submit the
 - Crossing-path conflicts do not occur between mutually allied armies
 - Both holds fight on the same side in battles
 
-An alliance can be broken by submitting `/diplo break-alliance` targeting the partner. This is unilateral: only one hold needs to submit. Breaking an alliance that has stood for a full year (6 turns) costs the breaking hold **−10 Reputation** (no penalty if both holds submit a break). Use `downgrade: True` to turn the alliance into a defensive pact instead, at −5 Reputation for an alliance that old.
+An alliance can be broken by submitting `/diplo break-alliance` targeting the partner. This is unilateral: only one hold needs to submit. Breaking an alliance that has stood for a full year (6 turns) means **−10 Reputation** for the breaking hold (nothing if both holds submit a break). Use `downgrade: True` to turn the alliance into a defensive pact instead, at −5 Reputation for an alliance that old.
 
 ### War Declarations
 
@@ -885,18 +896,18 @@ Use `/diplo declare-war [target_hold]` to declare war. Takes effect at turn reso
 
 **Effects of a war declaration:**
 - The holds enter the `at_war` state in the diplomacy grid
-- **Reputation penalty is proportional, not flat, and scoped to the declaration turn only.** The declaring hold's per-instance rate is fixed by the target's tier at declaration time — **−10** per battle/capture instance if the target is Honorable, **−5** if Respected, 0 otherwise — but the penalty is only charged for battle and capture instances between the two declared belligerents **on the turn the war is declared**. Declaring war and never fighting that turn costs no reputation. Fighting three times against an Honorable target the turn you declare costs −30 (−10 × 3). Combat against a third hold does not count. This tally is applied once, after battle resolution finishes, and does **not** carry over — fighting the same enemy on later turns of an ongoing war incurs no further reputation cost from this mechanic.
-- **Surprise-attack penalty (separate, additional, also declaration-turn only):** If you attack the target in a battle **on the same turn** you declare war on them, you incur a second, flat, one-time-per-pair penalty on top of the tiered penalty above: **−35** if the target is Honorable, **−25** if Respected, **−15** otherwise (waived entirely if the target is Pariah). This fires once per attacker/defender pair regardless of how many battles occur that turn, and stacks with the tiered per-instance penalty — declaring war on an Honorable hold and fighting them twice the same turn costs −20 (tiered) **and** −35 (surprise attack) = −55 total. It does not recur on later turns — it only ever applies to combat on the declaration turn itself.
-- **Undeclared-war combat (a different mechanic):** Attacking a hold you have **not** declared war on at all costs a flat **−5 Reputation per battle** (each province where you fight them counts separately, so two battles in one turn cost −10), every turn it happens, for as long as no `at_war` relation exists between the two holds (see [Reputation Deltas](#reputation-deltas)). Once you formally declare war on them, this flat penalty stops applying to that pair and the tiered/surprise-attack penalties above take over for that turn only.
+- **Reputation penalty for the fighting, on the declaration turn only.** The target's tier when you declare sets a rate for each battle or capture between the two of you **on the turn the war is declared**: **−10** if it is Honorable, **−5** if Respected, nothing otherwise. Declaring war and not fighting that turn costs nothing. Fighting an Honorable target three times that turn makes −30. Combat against a third hold does not count. The tally is applied once, after battles, and does **not** carry over to later turns.
+- **Surprise-attack penalty (on top, also declaration turn only):** If you attack the target in a battle **on the same turn** you declare war on it, you also get a flat, one-time change: **−35** if the target is Honorable, **−25** if Respected, **−15** otherwise (nothing if it is Pariah). It applies once per attacker and defender, however many battles they fight that turn.
+- **Undeclared-war combat (a different mechanic):** Attacking a hold you have **not** declared war on costs a flat **−5 Reputation per battle** (each province where you fight them counts separately), every turn it happens, for as long as no `at_war` relation exists between the two holds (see [Reputation Deltas](#reputation-deltas)). Once you formally declare war, the penalties above take over for that turn only.
 - **War opportunities (opt-in cascade):** Third parties are never forced into the war. Instead:
   - Any hold **directly (1st-order) allied** with the aggressor, any hold **directly allied** with the defender, and any hold holding a **defensive pact** with the defender (pact partners of the aggressor are excluded — pacts are defender-only) each receive a **war opportunity**: the right to declare war on the opposing principal before next turn resolves, at **no reputation cost** (the tiered penalty and the surprise-attack penalty are both waived) and with immediate freedom to move against them that same turn. The eligible hold's orders channel is notified when the opportunity is created.
-  - The opportunity **expires** at the start of the following turn's resolution if unexercised. On expiry, the hold's alliance or pact with the bonded ally is **automatically broken**, at **double** the normal long-standing-alliance penalty (**−20** if the bond is 6+ turns old, 0 otherwise). This is announced publicly in #world-declarations.
+  - The opportunity **expires** if it isn't used before next turn resolves. On expiry, the hold's alliance or pact with the bonded ally is **automatically broken** (**−20 Reputation** if the bond is 6+ turns old, 0 otherwise). This is announced publicly in #world-declarations.
   - Opportunities are 1st-order only — they do not chain to allies-of-allies, and exercising one does not itself create new opportunities.
   - A hold allied to **both** principals gets two independent opportunities. Exercising either one automatically discards the other with no extra penalty — declaring war on one principal already breaks the alliance with them through the normal "broke an alliance to declare war" path, so nothing is left for the other opportunity to protect.
 
 Once at war, armies from both holds may freely enter each other's provinces (hostile entry is always permitted).
 
-**High King aggression:** If the High King moves an army into, or fights in, territory held by a hold not cooperating with them, that hold receives a 1-turn war opportunity against the High Seat at no reputation cost. Declaring war on the High Seat has no other special gate.
+**High King aggression:** If the High King moves an army into, or fights in, territory held by a hold not cooperating with them, that hold receives a war opportunity against the High Seat at no reputation cost. Declaring war on the High Seat has no other special gate.
 
 ### Establish Relations
 
@@ -909,7 +920,7 @@ The `/social establish-relations` order creates a private Discord text channel b
 - Both hold roles are mentioned in the channel on creation
 - Both holds' orders channels receive a notification that relations have been established
 
-**If a channel for this pair already exists** (in either name order), no new channel is created. The mission still completes and Authority is still awarded.
+**If a channel for this pair already exists** (in either name order), no new channel is created. The mission still completes, with the same gains and costs.
 
 ### Breaking an Alliance
 
@@ -917,7 +928,7 @@ Use `/diplo break-alliance [target_hold]`. This is unilateral — only one hold 
 
 **Effects:**
 - The alliance is dissolved. Both holds' armies may still share provinces until the next turn resolves.
-- If the alliance had been in place for a full year (**6 or more turns**), the breaking hold loses **−10 Reputation**.
+- If the alliance had been in place for a full year (**6 or more turns**), the breaking hold gets **−10 Reputation**.
 
 ### Declare Peace
 
@@ -925,8 +936,8 @@ Use `/diplo declare-peace [target_hold]`. **Both holds must submit the command t
 
 **Effects:**
 - The `at_war` state is removed.
-- Each hold gains **+5 Reputation (Peace of Honour)** — but only if the war lasted **at least 4 turns** and saw **at least 2 battles** between the two holds. Wars that fall short of both thresholds grant no Reputation bonus.
-- **Defender's Honour:** The hold that did **not** start the war receives an extra **+5 Reputation**, under the same 4-turn, 2-battle minimum.
+- Each hold gets **+5 Reputation (Peace of Honour)** — but only if the war lasted **at least 4 turns** and saw **at least 2 battles** between the two holds. Wars that fall short of either grant no Reputation bonus.
+- **Defender's Honour:** The hold that did **not** start the war gets an extra **+5 Reputation**, under the same conditions.
 
 ### Defensive Pact
 
@@ -968,39 +979,42 @@ Use `/hold reputation` to see your hold's current score and tier.
 |---|---|
 | Promote Hold | +3 |
 | Infamize Hold | −3 |
-| Bribe Hostile Army (success) | −10 |
-| Oversee Construction (Grove) | +1 |
+| Administrate Province | +1 |
 | Research | +1 |
 | Facilitate Foreign Trade | +1 |
+| Bribe Hostile Army (success) | −10 |
+| Oversee Construction | Grove (+1) |
 | Lead Trade Mission with a partner off the map | See [Economic Missions](#economic-missions) |
-| Downgrade an alliance (6+ turns) | −5 |
-| Administrate Province | +1 |
-| Execute (public success, or any failure) | −10 |
-| Province Pillaged | −[Silver seized] to the hold controlling the pillaged province (applies to uncontested pillage and to the stockpile seized when a province is captured) |
-| Fight alongside allies in a battle | +1 (to each allied hold on all allied sides) |
-| Undeclared war combat | −5 to the attacking hold per battle where no `at_war` relation exists |
-| Province capture without war | −5 to the capturing hold if no `at_war` relation with the controller (by battle or by uncontested occupation; stacks with the undeclared war combat penalty) |
-| Declare War on an Honorable hold | −10 per battle/capture instance against that target on the declaration turn only (0 if no combat that turn) |
-| Declare War on a Respected hold | −5 per battle/capture instance against that target on the declaration turn only (0 if no combat that turn) |
-| Surprise attack (fight the target the same turn you declare war on them) | −35 (Honorable) / −25 (Respected) / −15 (otherwise, 0 if Pariah) — once per attacker/defender pair, stacks with the tiered penalty above |
-| Break a long-standing alliance (6+ turns) | −10 |
-| War-opportunity lapse (6+ turn bond, unexercised) | −20 |
-| Declare Peace — Peace of Honour (4+ turns, 2+ battles) | +5 each |
+| Break an alliance or pact (6+ turns old) | −10 |
+| Downgrade an alliance (6+ turns old) | −5 |
+| Let a war opportunity lapse (6+ turn bond) | −20 |
+| Declare war on an Honorable hold | −10 per battle or capture against it, on the turn of the declaration only |
+| Declare war on a Respected hold | −5 per battle or capture against it, on the turn of the declaration only |
+| Surprise attack on an Honorable hold | −35 on the turn war is declared, once per attacker and defender |
+| Surprise attack on a Respected hold | −25 on the turn war is declared, once per attacker and defender |
+| Surprise attack on a lesser hold | −15 on the turn war is declared, once per attacker and defender; none if Pariah |
+| Undeclared war combat | −5 per battle, to the attacker |
+| Province capture without war | −5 to the capturing hold, on top of undeclared war combat |
+| Province pillaged | −1 for each Silver seized, to the hold that controlled it |
+| Fight alongside allies in a battle | +1 to each of them |
+| Declare Peace: Peace of Honour (4+ turns, 2+ battles) | +5 each |
 | Defender's Honour (did not start the war, same threshold) | +5 additional to the non-initiating hold |
+| Public execution | −10 |
+| Failed execution, public or secret | −10 |
 
 ### Passive Reputation Changes
 
-At the end of each turn resolution, passive reputation adjustments are applied. **A hold doing nothing earns +1 Reputation per turn** (the base peace bonus), provided it is not at war.
+At the end of each turn resolution, passive reputation adjustments are applied. **A hold doing nothing gets +1 Reputation per turn** (the base peace bonus), provided it is not at war.
 
 | Condition | Effect |
 |---|---|
-| You are **not at war** with anyone this turn | +1 (base peace bonus) |
-| You hold the **High Seat** | +1 additional |
+| You are **not at war** with anyone this turn | +1 |
+| You hold the **High Seat** | +1 |
 | You are allied with a **Dishonorable** hold | −1 per such ally |
 | You are allied with a **Pariah** hold | −2 per such ally |
-| Your alliance has lasted **6+ turns** *(bordering holds only)* | +1/turn to both holds |
+| Your alliance has lasted **6+ turns** *(bordering holds only)* | +1 per turn, to both holds |
 | Alliance first reaches 6 turns *(bordering, one-time)* | +5 to both holds |
-| **6 consecutive turns of peace** | +3 bonus; repeats every 6 turns |
+| **6 consecutive turns of peace** | +3 each time, every 6 turns |
 
 > **Alliance adjacency requirement:** The long-standing alliance bonus and milestone only apply when the two allied holds share a border (at least one province from each hold is directly connected). Long-distance alliances do not qualify.
 
@@ -1008,7 +1022,7 @@ At the end of each turn resolution, passive reputation adjustments are applied. 
 
 Reputation also changes combat strength (see [Combat Strength](#combat-strength-cs)). Beyond that:
 
-- **Honorable** holds pay nothing for Recruit Character.
+- **Honorable** holds pay no Silver for Recruit Character.
 - **Pariah** holds cannot hire Huscarls and get no free Huscarls from levies.
 - **Pariah** holds have 1 extra character slot.
 - **Pariah** holds can bribe a Ringfort holder's armies.
@@ -1030,11 +1044,11 @@ The `/hold execute` and `/hold capture` commands are both **free actions** (do n
 - Any foreign character currently located at **your capital**
 - Any prisoner your hold has (execute only)
 
-Both orders are refused if your hold does not control its capital, and a character leading an army that is besieging your capital cannot be targeted.
+The order is refused if your hold does not control its capital, and a character leading an army that is besieging your capital cannot be targeted.
 
 ### Global Per-Target Limit
 
-A character may only be the target of **one** capture or execute attempt per turn, across all executors. Once any attempt (successful or failed) has been made against a character this turn, no further capture or execute orders may target them until the next turn's queue is cleared. This applies regardless of who made the previous attempt.
+A character may only be the target of **one** capture or execute attempt per turn, across all executors. Once any attempt (successful or failed) has been made against a character this turn, no further orders may target them until the next turn's queue is cleared. This applies regardless of who made the previous attempt.
 
 ### Resolution
 
@@ -1085,18 +1099,18 @@ A prisoner may attempt to escape with `/player escape` (or from `/hold prisoners
 - **Chance:** for every resolve spent captured, the chance rises by **5% + 1% per 10 Authority** (rounded down), up to **80%**. The count of resolves carries over through transfers and resets when the prisoner is freed. Prisoners keep their Authority while captured, so high-Authority prisoners escape much sooner:
 
 | Authority | Per resolve | Resolves to reach 80% |
-|---|---|---|
+| --- | --- | --- |
 | 0 | 5% | 16 |
 | 50 | 10% | 8 |
 | 100 | 15% | 6 |
 | 200 | 25% | 4 |
 
-- **Assist (+ up to 20%) is a betrayal:** any free, non-Jarl member of the **captor's** hold may secretly help one of their hold's prisoners escape, from `/hold prisoners`. It is a free action that stays on from turn to turn until withdrawn or the prisoner leaves the hold's hands (freed, escaped, died or transferred). Their Jarl is not told. Each assister adds **Authority × 0.4%** (+20% at 50 Authority); all assists together add at most **+20%**, so the final chance can reach **100%**. Assisters who are captured, die, leave the hold or become Jarl stop counting.
-- **Rescue (+75%):** if a member of the prisoner's **own** hold has a pending **Infiltrate Province** order on the province where the prisoner is held, the prisoner's escape attempts that turn get **+25%, plus 2% per point of the infiltrator's Authority**, up to **+75%** (reached at 25 Authority). Only the best infiltrator's bonus counts, however many hold members infiltrate. If the escape succeeds, every such infiltrator returns home with the prisoner (to the same destination) and their Infiltrate Province order ends. If the prisoner doesn't escape, the infiltration resolves as normal at end of turn.
-- **Guards (− 5% per 2 Silver):** the captor's Jarl may pay **2 Silver per turn for every −5%** on a prisoner, up to 40 Silver (−100%), so the chance can fall to **0%**. Setting or raising a guard pays this turn's cost immediately; lowering it gives no refund. Each resolve charges the next turn; a hold that can't pay for every guard keeps what it can afford (prisoners in name order) and is told. Guards (and assists) end when the prisoner is freed or changes hands.
+- **Assist (+ up to 20%) is a betrayal:** any free, non-Jarl member of the **captor's** hold may secretly help one of their hold's prisoners escape, from `/hold prisoners`. It is a free action that stays on from turn to turn until withdrawn or the prisoner leaves the hold's hands (freed, escaped, died or transferred). Their Jarl is not told. Each assister adds more the more Authority they have, up to **+20%** at 50 Authority; all assists together add at most **+20%**. Assisters who are captured, die, leave the hold or become Jarl stop counting.
+- **Rescue (+ up to 75%):** if a member of the prisoner's **own** hold has a pending **Infiltrate Province** order on the province where the prisoner is held, the prisoner's escape attempts that turn get **+25%, plus 2% per point of the infiltrator's Authority**, up to **+75%**. Only the best infiltrator's bonus counts, however many hold members infiltrate. If the escape succeeds, every such infiltrator returns home with the prisoner (to the same destination) and their Infiltrate Province order ends. If the prisoner doesn't escape, the infiltration resolves as normal at end of turn.
+- **Guards:** the captor's Jarl may pay **2 Silver per turn for every −5%** on a prisoner, up to 40 Silver. The chance can fall to **0%**. Setting or raising a guard pays this turn's cost immediately; lowering it gives no refund. Each resolve charges the next turn; a hold that can't pay for every guard keeps what it can afford (prisoners in name order) and is told. Guards (and assists) end when the prisoner is freed or changes hands.
 - **Final chance** = base + assist + rescue − guards, between 0% and 100%. The prisoner sees the full breakdown.
 - The roll happens immediately. A failed attempt still uses up that year's attempt, and the captor is told.
-- **Exposing traitors:** after a **successful** escape, each assister is exposed in their own (the captor) hold's orders channel with a **(100 − Authority)%** chance, rolled separately (100% at 0 Authority, 50% at 50, 0% at 100 or more). A failed escape never exposes anyone.
+- **Exposing traitors:** after a **successful** escape, each assister is exposed in their own (the captor) hold's orders channel with a **(100 − Authority)%** chance, rolled separately. A failed escape never exposes anyone.
 - **On success:** the prisoner is freed and goes to their hold capital. If the captor controls that capital, they go to the nearest province the captor doesn't control, preferring one their own hold controls. Both holds are told, and the escape is announced in `#world-declarations`.
 
 Prisoners are also freed when their own hold takes the province they are held in. If another hold takes it, that hold becomes their captor.
@@ -1138,11 +1152,9 @@ When elimination is triggered:
 - The hold is dissolved and its Discord role is removed.
 - Its orders channel and team-chat channel are deleted.
 - Its private diplomatic channels (created via Establish Relations) are archived, not deleted: renamed with an `archived-` prefix, locked to read-only for other holds, and hidden from everyone else.
-- All non-dead characters in the hold are converted to **Outlaw** status — they retain their character name and Authority but have no hold affiliation. This includes characters who were captured at the time of elimination (they remain captured but lose their faction).
+- All non-dead characters in the hold are converted to **Outlaw** status — they retain their character name and Authority but have no hold affiliation. This includes characters who were captured at the time of elimination (they remain captured but lose their faction). Prisoners held by the eliminated hold are freed.
 
-Prisoners held by the eliminated hold are freed.
-
-Outlaw survivors may subsequently attempt `/social rally-peasants` if they meet the Authority requirement, or may potentially be absorbed by another hold if one has an open character slot.
+Outlaw survivors may subsequently attempt `/social rally-peasants` if they meet the Authority requirement, or may join another hold if one has an open character slot.
 
 > **Eliminated dead:** Characters who were dead at the time of elimination are not converted — they have already been removed from play.
 
@@ -1162,10 +1174,10 @@ The bot recalculates province stats before and after each resolution. This is wh
 
 **Manpower stockpile cap:** the province type's base, Seafaring 3 (+2), Smokehouse (+1).
 
-**Silver bonus when taxing:** Silver Mine (+3), Harvest (+2).
+**Silver bonus when taxing:** Silver Mine (+3) and Harvest (+2).
 
 **Extra units when recruiting levies:** Thaw (+1).
 
-**Passive Silver income:** a Mead Hall pays half the number of provinces you own, rounded down, every turn.
+**Passive Silver income:** a Mead Hall pays 1 Silver for every 2 provinces you own, every turn.
 
 Building discounts are in [Section 6](#building-discounts).

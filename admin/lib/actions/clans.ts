@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -20,12 +21,14 @@ const ClanSchema = z.object({
 const UpdateClanSchema = ClanSchema.omit({ clan_name: true });
 
 export async function listClans() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM clans ORDER BY clan_name`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createClan(data: FormData) {
+  await requireRole("protected");
   const parsed = ClanSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -49,6 +52,7 @@ export async function createClan(data: FormData) {
 }
 
 export async function updateClan(pk: string, data: FormData) {
+  await requireRole("protected");
   const parsed = UpdateClanSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -75,6 +79,7 @@ export async function updateClan(pk: string, data: FormData) {
 }
 
 export async function deleteClan(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM clans WHERE clan_name = ${pk}`;

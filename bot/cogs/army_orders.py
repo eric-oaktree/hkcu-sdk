@@ -103,6 +103,11 @@ def _hire_meta(count: int, attach: str | None, unit: str) -> str:
     return f"{count};{attach or ''};{named}".rstrip(";")
 
 
+# Command options are fixed when the bot starts.
+_HIRE_MAX = game().order("hire_samurai", "max_units")
+_RALLY_MAX = game().order("rally_samurai", "max_units")
+
+
 class ArmyOrdersCog(OrderBase):
     """Army and military action commands."""
 
@@ -162,6 +167,7 @@ class ArmyOrdersCog(OrderBase):
 
             # Verify the target province is actually connected to the army's location
             army_location = army_row.get("location", "")
+            await self._require_presence(character, army_location, "move_army")
             all_provinces, connections, all_knowledge, all_alliances = (
                 await asyncio.gather(
                     provinces.get_all_provinces(self.bot.db),
@@ -299,7 +305,7 @@ class ArmyOrdersCog(OrderBase):
     @_unit_choice("unit", game().elites)
     @army_group.command(
         name="hire-samurai",
-        description=f"Recruit up to 3 Samurai for {game().unit_cost(game().elites)} Mon each.",
+        description=f"Recruit up to {_HIRE_MAX} Samurai for {game().unit_cost(game().elites)} Mon each.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -316,7 +322,7 @@ class ArmyOrdersCog(OrderBase):
         self,
         interaction: discord.Interaction,
         province: str,
-        count: app_commands.Range[int, 1, 3],
+        count: app_commands.Range[int, 1, _HIRE_MAX],
         set_for: str | None = None,
         attach: str | None = None,
         unit: str | None = None,
@@ -620,7 +626,7 @@ class ArmyOrdersCog(OrderBase):
     @_unit_choice("unit", game().elites)
     @army_group.command(
         name="rally-samurai",
-        description="Must be the Shogun. Recruit up to 5 Samurai for "
+        description=f"Must be the Shogun. Recruit up to {_RALLY_MAX} Samurai for "
         f"{game().unit_cost(game().elites, supreme=True)} Mon each.",
     )
     @require_unlocked()
@@ -638,7 +644,7 @@ class ArmyOrdersCog(OrderBase):
         self,
         interaction: discord.Interaction,
         province: str,
-        count: app_commands.Range[int, 1, 5],
+        count: app_commands.Range[int, 1, _RALLY_MAX],
         set_for: str | None = None,
         attach: str | None = None,
         unit: str | None = None,
@@ -767,7 +773,7 @@ class ArmyOrdersCog(OrderBase):
 
     @army_group.command(
         name="known-armies",
-        description="List your clan's armies and any foreign armies within 2 provinces of your territory.",
+        description="List your clan's armies and any foreign armies in sight of your territory.",
     )
     @require_unlocked()
     async def known_armies(self, interaction: discord.Interaction) -> None:
@@ -789,6 +795,7 @@ class ArmyOrdersCog(OrderBase):
             faction = character.get("faction", "")
 
             from bot.services.queries import provinces as prov_q, armies, characters
+            from bot.services.queries import knowledge as know_queries
 
             all_provinces, all_armies, all_characters, connections, all_fortresses = (
                 await asyncio.gather(
@@ -807,7 +814,7 @@ class ArmyOrdersCog(OrderBase):
                 if c.get("discord_id")
             }
 
-            # Build the visible province set: owned + provinces within 2 hops + user's current location
+            # Build the visible province set: owned + provinces in sight + user's current location
             current_location = character.get("current_location", "")
 
             owned = {
@@ -830,7 +837,8 @@ class ArmyOrdersCog(OrderBase):
 
             visible = set(owned)
             frontier = set(owned)
-            for _ in range(2):
+            know = await know_queries.get_clan_knowledge(self.bot.db, faction)
+            for _ in range(game().vision_range(know)):
                 next_frontier: set[str] = set()
                 for name in frontier:
                     next_frontier |= get_adjacent(name)

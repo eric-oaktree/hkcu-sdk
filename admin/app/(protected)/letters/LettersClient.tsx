@@ -4,6 +4,7 @@ import CrudClient from "@/components/ui/CrudClient";
 import { type Column } from "@/components/ui/DataTable";
 import { createLetter, updateLetter, deleteLetter } from "@/lib/actions/letters";
 import { useToast } from "@/components/ui/Toast";
+import { T } from "@/components/ui/Pack";
 
 type Letter = {
   id: number;
@@ -79,8 +80,8 @@ function LetterForm({ row, onDone }: { row: Letter | null; onDone: () => void })
       <div className="grid grid-cols-2 gap-3">
         <div><label className={l}>Sender Character</label><input name="sender_character" defaultValue={row?.sender_character ?? ""} className={f} /></div>
         <div><label className={l}>Sender Title</label><input name="sender_title" defaultValue={row?.sender_title ?? ""} className={f} /></div>
-        <div><label className={l}>Sender Clan</label><input name="sender_clan" defaultValue={row?.sender_clan ?? ""} className={f} /></div>
-        <div><label className={l}>Recipient Clan</label><input name="recipient_clan" defaultValue={row?.recipient_clan ?? ""} className={f} /></div>
+        <div><label className={l}><T>Sender Clan</T></label><input name="sender_clan" defaultValue={row?.sender_clan ?? ""} className={f} /></div>
+        <div><label className={l}><T>Recipient Clan</T></label><input name="recipient_clan" defaultValue={row?.recipient_clan ?? ""} className={f} /></div>
       </div>
       <div>
         <label className={l}>Recipient Discord ID (personal letters)</label>

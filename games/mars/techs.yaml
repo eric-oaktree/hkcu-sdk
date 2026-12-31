@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schemas/techs.schema.json
+trees:
+  logistics:
+    name: Logistics
+    emoji: "🚚"
+    levels:
+      1: {stockpile_cap: 1}               # unlocks Quartermaster
+      2: {friendly_move_range: 2}
+      3: {administrate_province: 1, character_slots: 1}
+  arms:
+    name: Arms
+    emoji: "🔫"
+    levels:
+      1: {buy_guns: 1, gun_recovery: 0.3}  # unlocks Security Chief
+      2: {leader_strength: 3, bribe_immunity: 1}
+      3: {elite_support_cap: 2, no_pillage: 1}
+  science:
+    name: Science
+    emoji: "🔬"
+    levels:
+      1: {fortress_points: 1}             # unlocks Chief Scientist and Printer Works
+      2: {recruit_character: 1, winter_loss_reduction: 0.1}
+      3: {construction_knowledge: 2, urban_regen: 1}
+  terraforming:
+    name: Terraforming
+    emoji: "🌱"
+    levels:
+      1: {cross_mountains: 1}
+      2: {capital_regen: 1, capital_free_levies: 1}
+breakpoints: [4, 9, 15, 22, 30, 40, 52, 66, 82, 100, 120]

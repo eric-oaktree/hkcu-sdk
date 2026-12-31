@@ -1,5 +1,7 @@
 # Game packs
 
+New to this? Start with the [tutorial](tutorial.md).
+
 A pack is a folder in `games/`. `GAME_PACK` picks one by name, or by path if it contains
 a `/`. The default is `norse`.
 
@@ -16,8 +18,33 @@ games/mygame/
   map/provinces.csv, map/connections.csv      see map-format.md
 ```
 
-Run `python -m bot.game validate mygame` after every edit. It checks names across files,
-unknown settings, unreachable provinces and more.
+## Commands
+
+All start with `uv run python -m bot.game`. `--help` after any of them lists its options.
+
+| Command | What it does |
+|---|---|
+| `new mygame` | Copies a template. Asks for the name, factions and systems, or takes `--name`, `--factions`, `--without` and `--minimal`. With factions, it draws an even map for them |
+| `validate mygame` | Lists every mistake, with its file and line, and suggests the word you meant. Run it after every edit |
+| `preview mygame` | Writes `previews/mygame.html`: the map, the factions at the start and the player guides. `--open` shows it in your browser |
+| `battle mygame "Raiders 10, Huscarls 2" "Bondi 12"` | The odds of a battle, over every roll of the dice. Takes `--terrain`, `--river`, `--sea` and techs |
+| `simulate mygame` | Bots play 40 games and the report shows whether the start is fair. Takes `--games`, `--years` and `--players` |
+| `info mygame` | Who starts where |
+| `guides mygame` | Writes the admin site's player guides |
+
+`simulate` resolves turns with the bot's own code, on a throwaway Postgres that it starts in
+Docker and removes. `--database URL` uses a server of yours instead: it only gets new
+databases, which are dropped again. The bots attack, build, trade and research, but don't
+make alliances, spy, assault fortresses or bluff. Trust them on starting positions, not on
+strategy.
+
+`battle` leaves out sieges and allied armies.
+
+## Help from your editor
+
+The first line of each YAML file names a schema in `schemas/`. Editors that support it complete
+settings, explain them and mark mistakes as you type. In VS Code, install the *YAML* extension
+by Red Hat; JetBrains editors understand it as they are.
 
 ## Player guides
 
@@ -54,8 +81,9 @@ A second copy of a building in one province adds nothing, except for `guns_per_t
 | `name`, `setting` | Shown in the CLI and given to Umpire Assist |
 | `rules_guide` | Optional path from the repo root to the house rules. Default: `rules.md` in the pack |
 | `calendar.start_year` | First year |
+| `calendar.timezone` | Time zone of deadlines, such as `Europe/Oslo`. Default: `America/New_York` |
 | `calendar.seasons` | In order: `name`, `turns`, `effects`. Their turns add up to a year |
-| `titles.leader`, `titles.supreme` | Faction leader, and the single ruler of the realm |
+| `titles.leader`, `titles.supreme` | Faction leader, and the single ruler of the realm (not needed with `systems.supreme` off) |
 | `titles.officers` | `name`, `requires` (one tech level), `effects` |
 | `regions` | Region name → the `config.yaml` channel key of its Discord category |
 | `npc_factions` | Factions hidden from player lists |
@@ -87,20 +115,83 @@ changed too.
 
 ## rules.yaml
 
-`combat`, `economy` and `characters` need every key shown in the example. The less
-obvious ones:
+Everything you can set is in this file, and the example lists all of it. You never have to
+edit code to change a number.
+
+In `combat`, `economy` and `characters`, the settings without a comment in the example are
+required. All others have a default, so you can leave them out. [settings.md](settings.md)
+lists them with their defaults:
+
+| Section | What it decides |
+|---|---|
+| `systems` | Which whole systems the game has: guns, the supreme title, prisoners, reputation and rebellion |
+| `authority`, `reputation`, `diplomacy` | What war, peace, battles, alliances and executions change |
+| `captivity` | Odds of capture, execution and escape, and the price of guards |
+| `contest`, `rebellion` | Claiming the leadership, and founding a faction |
+
+Switching a system off removes its commands and its rules in the player guides. Decide before
+the game starts: turning `captivity` off while someone is a prisoner leaves them stuck.
+
+The less obvious required settings:
 
 | Setting | Meaning |
 |---|---|
 | `combat.die` | Both sides roll 1 to this |
 | `combat.retreat_recovery` | Share of its size a routed army needs in reinforcements |
-| `combat.elite_support_rate`, `_cap` | Strength per 3 basic units, up to the cap for each elite |
+| `combat.elite_support_rate`, `_cap` | Strength per `levies_per_support` basic units, up to the cap for each elite |
 | `combat.winter_loss_rate` | Share of units lost each winter turn |
 | `combat.move_range` | Provinces per move order through any territory |
 | `economy.building_slots` | Per province, before tech. The most is 5 |
 
 Battle damage is `round((terrain modifier + river modifier + roll) / 100 × strength)`, so
 a bigger die makes battles bloodier as well as more random.
+
+`orders` is optional. It sets what each order gains and costs, along with its odds and limits:
+
+```yaml
+orders:
+  require_presence: true
+  travel: {authority: 0, mon: -1, range: 3}
+  tax_province: {reputation: -1}
+  infiltrate_province: {capture_chance: 10}
+```
+
+Set an order to `false` to remove it from the game: `slander_opponent: false`.
+
+Any order can change `authority`, `reputation`, `knowledge` and `mon`. Anything you leave out
+keeps its default. [orders.md](orders.md) lists every order, setting and default. Restart the bot
+after a change: some command options are fixed at startup.
+
+To add an order of your own, describe it under `custom_orders`. It takes requirements, a price,
+a chance of success and what it changes:
+
+```yaml
+custom_orders:
+  hold_a_blot:
+    name: Hold a Blót
+    description: Feast and sacrifice for the favour of the gods.
+    requires: {building: Grove}
+    cost: {mon: 3}
+    gains: {authority: 2}
+```
+
+Players give it with `/special hold-a-blot`, and it appears in the player guides. The full list of
+what you can combine is in [orders.md](orders.md#your-own-orders). If you remove one during a
+game, characters who had it planned lose the order.
+
+| Setting | Meaning |
+|---|---|
+| `orders.travel.range` | Most provinces a character can travel in a turn, or `unlimited` (default). Every border counts as one step, mountains included. It limits only the Travel order, so use it with `require_presence`: otherwise other orders still move characters any distance |
+| `orders.require_presence` | `false` (default): an order moves the character to where it takes place. `true`: the character must already be there, by a Travel order on an earlier turn, or the order is refused. `letter`: the character stays put, and can act where they are or send the order by letter to a province within `letter_range` |
+| `orders.letter_range` | With `require_presence: letter`, how many provinces away an order by letter can reach, or `unlimited` (default). Every border counts as one step, mountains included |
+
+With `require_presence`, orders run from the capital need the character at the capital, and
+leading an army needs them where the army is. New players start in their capital. Turning it
+on during a game cancels pending orders from characters who are elsewhere.
+
+Some orders are always given in person, even with `letter`: Lead Army, Assault Management,
+Sally Out, Firearm Drill, Infiltrate Province, Counterspy, Claim Daimyo and Rally Peasants.
+They put the character at the head of an army or in danger where they act.
 
 - `terrain`: `attack`, `defend` and `emoji` for each type.
 - `fortress_levels`: numbered from 1. `attack` and `defend` replace the terrain's in an assault.

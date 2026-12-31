@@ -148,12 +148,20 @@ class StatusCog(OrderBase):
             title = matching_titles[0] if matching_titles else ""
 
             existing = await characters.get_character(self.bot.db, user_id)
+            # Where orders need presence, a new character must start somewhere.
+            start = {}
+            if existing is None and faction and game().require_presence:
+                clan_row = next(
+                    r for r in clan_records if r.get("clan_name") == faction
+                )
+                start["current_location"] = clan_row.get("capital") or ""
             await characters.upsert_character(
                 self.bot.db,
                 user_id,
                 character_name=nickname,
                 faction=faction,
                 title=title,
+                **start,
             )
 
             if existing is not None:
@@ -1363,9 +1371,12 @@ class StatusCog(OrderBase):
         )
         if refusal:
             return refusal
-        step = _jail.GUARD_MON_PER_STEP
-        if mon < 0 or mon > _jail.GUARD_MAX_MON or mon % step:
-            return f"Guards cost multiples of {step} Mon, up to {_jail.GUARD_MAX_MON}."
+        if mon not in _jail.guard_levels():
+            rules = game().captivity
+            return (
+                f"Guards cost multiples of {rules['guard_cost']} Mon, up to "
+                f"{rules['guard_max_cost']}."
+            )
         name = prisoner.get("character_name", prisoner["discord_id"])
         faction = character.get("faction", "")
         paid = int(prisoner.get("escape_guard_paid") or 0)

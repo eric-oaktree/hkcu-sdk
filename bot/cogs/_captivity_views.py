@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 import discord
 
 from bot.cogs import _jail
+from bot.game import game
+from bot.game.orders import signed
 
 if TYPE_CHECKING:
     from bot.cogs.status import StatusCog
@@ -57,6 +59,13 @@ def _target_line(target: dict, secret: bool, selected: bool) -> str:
     return f"▸ {line}" if selected else f"• {line}"
 
 
+def _execution_cost() -> str:
+    change = game().rep("execution")
+    if not change:
+        return ""
+    return f" A public execution: **{signed(change)} reputation** for your clan."
+
+
 def _breakdown_block(target: dict, secret: bool, own_authority: int) -> str:
     rows = _jail.visible_breakdown(
         secret=secret, leads_army=target["leads_army"], foreign=target["foreign"]
@@ -71,7 +80,8 @@ def _breakdown_block(target: dict, secret: bool, own_authority: int) -> str:
     lines.append("─" * 28)
     lines.append(f"{'Threshold at least':<24}{threshold:>4} / 20")
     lines.append(f"{'Chance at least':<24}{threshold * 5:>3}%")
-    bonus = 5 * (_jail.AUTHORITY_SWING + min(_jail.AUTHORITY_SWING, own_authority))
+    swing = game().captivity["authority_swing"]
+    bonus = 5 * (swing + min(swing, own_authority))
     return (
         "```\n" + "\n".join(lines) + "\n```"
         f"Your Authority is **{own_authority}**; theirs is hidden. Each point you "
@@ -252,10 +262,7 @@ class TargetPanelView(_OwnedView):
         else:
             embed = discord.Embed(
                 title="Execution orders",
-                description=(
-                    "Resolves at **end of turn**. A public execution costs your "
-                    "clan **−10 reputation**."
-                ),
+                description="Resolves at **end of turn**." + _execution_cost(),
                 color=COLOR_EXECUTE,
             )
             embed.add_field(
@@ -425,8 +432,9 @@ class PrisonersView(_OwnedView):
         embed.set_footer(
             text=(
                 "Release frees a prisoner now. Transfer hands them to another clan "
-                "immediately; no acceptance is needed. Guard: every 2 Mon per turn "
-                "cuts their escape chance by 5%, paid now and renewed each resolve. "
+                "immediately; no acceptance is needed. Guard: every "
+                f"{game().captivity['guard_cost']} Mon per turn cuts their escape "
+                f"chance by {game().captivity['guard_effect']}%, paid now and renewed each resolve. "
                 "Execute opens the execution panel with that prisoner selected."
             )
         )
@@ -496,9 +504,7 @@ class PrisonersView(_OwnedView):
                         value=str(mon),
                         default=mon == current,
                     )
-                    for mon in range(
-                        0, _jail.GUARD_MAX_MON + 1, _jail.GUARD_MON_PER_STEP
-                    )
+                    for mon in _jail.guard_levels()
                 ][:MAX_OPTIONS],
             )
             guard_select.callback = self._on_guard_level
@@ -607,14 +613,15 @@ def captive_embed(
         ),
         inline=False,
     )
+    rules = game().captivity
     resolves = int(character.get("captured_resolves") or 0)
     helpers = odds["assisters"]
     helper_text = f"{helpers} helper{'s' if helpers != 1 else ''}"
     year_text = f" (year {year})" if year else ""
     lines = [
         f"{'Resolves captured':<20}{resolves:>4} × {odds['rate']}%",
-        f"{'Base chance':<20}{odds['base']:>3}%   (max {_jail.ESCAPE_MAX_PCT}%)",
-        f"{'Inside help':<20}{'+' + str(odds['assist']):>3}%   ({helper_text}, max +{_jail.ASSIST_MAX_PCT}%)",
+        f"{'Base chance':<20}{odds['base']:>3}%   (max {rules['escape_max']}%)",
+        f"{'Inside help':<20}{'+' + str(odds['assist']):>3}%   ({helper_text}, max +{rules['assist_max']}%)",
         f"{'Rescue':<20}{'+' + str(odds['rescue']):>3}%   ({odds['rescuers']} infiltrating {where})",
         f"{'Guards':<20}{'−' + str(odds['guard']):>3}%   ({odds['guard_mon']} Mon/turn)",
         "─" * 32,
@@ -625,10 +632,12 @@ def captive_embed(
         name="Escape",
         value=(
             "```\n" + "\n".join(lines) + "\n```"
-            f"You gain {odds['rate']}% per resolve: 5%, plus 1% for every 10 "
-            "Authority you have. Members of your captors' clan may secretly help "
-            f"you. A clanmate infiltrating {where} this turn adds 25% plus 2% per "
-            f"Authority (up to +{_jail.RESCUE_BONUS_PCT}%; the best one counts) and "
+            f"You gain {odds['rate']}% per resolve: "
+            f"{rules['escape_per_turn']}%, plus 1% for every "
+            f"{rules['escape_authority_step']} Authority you have. Members of your captors' clan may secretly help "
+            f"you. A clanmate infiltrating {where} this turn adds "
+            f"{rules['rescue_base']}% plus {rules['rescue_per_authority']}% per "
+            f"Authority (up to +{rules['rescue_max']}%; the best one counts) and "
             "comes home with you. Your captors can pay for guards. If you escape you go to your "
             "capital, or to the nearest province your captors don't control if they "
             "hold it."
@@ -701,7 +710,7 @@ class AssistView(_OwnedView):
             f"prisoners escape. It is a free action, stays on until you stop it, and "
             f"your Daimyo isn't told. Your Authority adds **+{self.bonus}%** to their "
             f"escape chance (all assists together add at most "
-            f"+{_jail.ASSIST_MAX_PCT}%). If they escape, there is a **{self.reveal}%** "
+            f"+{game().captivity['assist_max']}%). If they escape, there is a **{self.reveal}%** "
             f"chance your clan learns you helped."
         )
 

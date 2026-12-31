@@ -1,0 +1,174 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Game pack: buildings.yaml",
+ "type": "object",
+ "properties": {
+  "default_cost": {
+   "type": "integer",
+   "description": "Price of a building without a cost",
+   "minimum": 0
+  },
+  "buildings": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "description": "Universal, RGO (needs resource) or a province type"
+     },
+     "resource": {
+      "type": "string",
+      "description": "Resource an RGO building needs"
+     },
+     "cost": {
+      "type": "integer",
+      "description": "Price",
+      "minimum": 0
+     },
+     "description": {
+      "type": "string",
+      "description": "What players are told"
+     },
+     "requires": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer",
+       "description": "Level"
+      },
+      "description": "The tech level it needs, such as {learning: 1}"
+     },
+     "unit": {
+      "type": "string",
+      "description": "Levy the province raises"
+     },
+     "effects": {
+      "type": "object",
+      "properties": {
+       "tax_yield": {
+        "type": "number",
+        "description": "Extra money each time the province is taxed."
+       },
+       "regen": {
+        "type": "number",
+        "description": "Tax and manpower regeneration per turn."
+       },
+       "tax_cap": {
+        "type": "number",
+        "description": "Tax stockpile cap."
+       },
+       "manpower_cap": {
+        "type": "number",
+        "description": "Manpower stockpile cap."
+       },
+       "levy_bonus": {
+        "type": "number",
+        "description": "Extra units each time levies are raised."
+       },
+       "building_discount": {
+        "type": "number",
+        "description": "Money off other buildings in the province."
+       },
+       "trade_income": {
+        "type": "number",
+        "description": "Extra money from a trade mission run here."
+       },
+       "trade_knowledge": {
+        "type": "number",
+        "description": "Extra knowledge from a trade mission run here."
+       },
+       "trade_levies": {
+        "type": "number",
+        "description": "Flag. A trade mission here also raises one levy."
+       },
+       "research_knowledge": {
+        "type": "number",
+        "description": "Extra knowledge from researching here."
+       },
+       "research_income": {
+        "type": "number",
+        "description": "Money from researching here."
+       },
+       "elite_discount": {
+        "type": "number",
+        "description": "Money off each elite unit hired here."
+       },
+       "guns_per_turn": {
+        "type": "number",
+        "description": "Guns made each turn."
+       },
+       "construction_reputation": {
+        "type": "number",
+        "description": "Reputation gained when it is built."
+       },
+       "siege_works": {
+        "type": "number",
+        "description": "Flag. Allows producing siege weapons here."
+       },
+       "laboratory": {
+        "type": "number",
+        "description": "Flag. Allows converting money into knowledge here."
+       },
+       "seat": {
+        "type": "number",
+        "description": "Flag. Moves the capital here, one per faction, pays passive income, and blocks bribery and rebellion in the province."
+       },
+       "fortress": {
+        "type": "number",
+        "description": "Flag. This is the fortress: own slot, levels, garrison and sieges."
+       },
+       "income": {
+        "type": "number",
+        "description": "Money each turn."
+       },
+       "knowledge_per_turn": {
+        "type": "number",
+        "description": "Knowledge each turn."
+       },
+       "reputation_per_turn": {
+        "type": "number",
+        "description": "Reputation each turn."
+       },
+       "fortress_points": {
+        "type": "number",
+        "description": "Fortress Points each turn."
+       },
+       "defense": {
+        "type": "number",
+        "description": "Added to the terrain modifier of the province's controller when defending it in a field battle. Assaults on a fortress don't count."
+       },
+       "siege_turns": {
+        "type": "number",
+        "description": "Extra turns a fortress here holds out."
+       },
+       "no_pillage": {
+        "type": "number",
+        "description": "Flag. The province can't be pillaged."
+       },
+       "winter_loss_reduction": {
+        "type": "number",
+        "description": "Fraction taken off the winter loss rate of the controller's armies and garrison here (0.15 = 15 points)."
+       },
+       "spy_defense": {
+        "type": "number",
+        "description": "Added to the chance in 100 of catching, and of killing, spies who infiltrate the province."
+       }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "See docs/effects.md"
+     }
+    },
+    "required": [],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Name: the building"
+  }
+ },
+ "required": [
+  "buildings"
+ ],
+ "additionalProperties": false,
+ "description": ""
+}

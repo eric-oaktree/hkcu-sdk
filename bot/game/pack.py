@@ -14,6 +14,18 @@ from pathlib import Path
 
 import yaml
 
+from bot.game import custom, schema
+from bot.game.orders import (
+    IN_PERSON,
+    LETTER,
+    MISSION_ORDERS,
+    ORDER_COMMANDS,
+    ORDERS,
+    UNLIMITED,
+)
+from bot.game.settings import SYSTEM_COMMANDS, SYSTEM_ORDERS, fill
+from bot.game.spelling import did_you_mean
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GAMES_DIR = REPO_ROOT / "games"
 DEFAULT_PACK = "norse"
@@ -24,6 +36,7 @@ UNIT_ROLES = ("levy", "elite", "siege")
 NEUTRAL_CLAN = "NPC"
 
 _TRUE = {"true", "yes", "y", "1", "x"}
+_FALSE = {"", "false", "no", "n", "0"}
 
 
 class PackError(ValueError):
@@ -143,6 +156,7 @@ class GamePack:
     rules_guide: Path
     # game.yaml
     start_year: int
+    timezone: str  # of the times given to /admin set-deadline
     seasons: list[Season]
     leader_title: str
     supreme_title: str
@@ -155,6 +169,16 @@ class GamePack:
     combat: dict
     economy: dict
     characters: dict
+    # Optional settings, filled in from bot/game/settings.py like the three above.
+    authority: dict
+    reputation: dict
+    diplomacy: dict
+    captivity: dict
+    contest: dict
+    rebellion: dict
+    systems: dict[str, bool]  # read with has()
+    orders: dict  # the pack's changes to bot/game/orders.py; read with order()
+    custom_orders: dict[str, custom.CustomOrder]  # orders of its own, by mission key
     reputation_tiers: list[tuple[str, int]]
     trade_partners: dict[str, dict]
     start_units: dict[str, dict[str, int]]
@@ -171,6 +195,8 @@ class GamePack:
     factions: dict[str, Faction]
     provinces: dict[str, Province]
     connections: list[Connection]
+    # Names in the files that mean nothing to the engine. validate() reports them.
+    unknown_settings: list[str] = field(default_factory=list)
     _terrain_default: Terrain = field(init=False)
 
     def __post_init__(self) -> None:
@@ -197,6 +223,47 @@ class GamePack:
 
     def season_effect(self, turn: int | str, effect: str) -> int:
         return self.season(turn).effects.get(effect, 0)
+
+    def bonus(
+        self,
+        effect: str,
+        *,
+        knowledge: dict | None = None,
+        buildings=(),
+        title: str | None = "",
+        turn: int | str | None = None,
+    ) -> int | float:
+        """An effect's total over the sources given: tech, buildings, title, season."""
+        season = 0 if turn is None else self.season_effect(turn, effect)
+        return (
+            self.tech(knowledge, effect)
+            + self.building(buildings, effect)
+            + self.officer(title, effect)
+            + season
+        )
+
+    def bonus_note(self, effect: str, **sources) -> str:
+        """Who gives a bonus, e.g. "Harbour, Steward". Takes what bonus() takes."""
+        knowledge, title = sources.get("knowledge"), sources.get("title")
+        turn = sources.get("turn")
+        names = [
+            f"{tree.name} {level}"
+            for tree in self.trees.values()
+            for level, effects in sorted(tree.levels.items())
+            if effects.get(effect)
+            and int((knowledge or {}).get(tree.slot) or 0) >= level
+        ]
+        buildings = dict.fromkeys(sources.get("buildings") or ())
+        names += [b for b in buildings if self.building((b,), effect)]
+        if self.officer(title, effect):
+            names.append(str(title).strip())
+        if turn is not None and self.season_effect(turn, effect):
+            names.append(self.season(turn).name)
+        return ", ".join(names)
+
+    def vision_range(self, knowledge: dict | None) -> int:
+        """Provinces from its own land at which a faction sees armies."""
+        return self.combat["vision_range"] + int(self.tech(knowledge, "vision_range"))
 
     def is_winter(self, turn: int) -> bool:
         return self.season_effect(turn, "winter") > 0
@@ -281,6 +348,73 @@ class GamePack:
             slots += self.tech(knowledge, "urban_building_slots")
         return min(slots, 5)
 
+    def rally_attempts(self, tier: str) -> int:
+        """Turns a rebellion takes against a tier. "" is no controller; 0, impossible."""
+        return self.rebellion[f"attempts_{tier or 'uncontrolled'}"]
+
+    def recruit_cost(self, tier: str) -> int:
+        top = tier == "honorable"
+        return self.characters["recruit_cost_honorable" if top else "recruit_cost"]
+
+    @property
+    def require_presence(self) -> bool:
+        """Orders don't move characters: they must be there already, or send a letter."""
+        return self.orders.get("require_presence") in (True, LETTER)
+
+    @property
+    def letter_range(self) -> int | None:
+        """How many provinces away an order by letter reaches. None means unlimited."""
+        value = self.orders.get("letter_range", UNLIMITED)
+        return None if value == UNLIMITED else value
+
+    def by_letter(self, mission: str | None) -> bool:
+        """Can this order be given by letter, leaving the character where they are?"""
+        own = self.custom_orders.get(mission or "")
+        return (
+            self.orders.get("require_presence") == LETTER
+            and bool(mission)
+            and mission != "move"
+            and mission not in IN_PERSON
+            and not (own and own.in_person)
+        )
+
+    def has(self, system: str) -> bool:
+        """Is a system (SYSTEMS in bot/game/settings.py) part of this game?"""
+        return self.systems.get(system, True)
+
+    def allows(self, order: str) -> bool:
+        """Is an order (a key of ORDERS) part of this game?"""
+        return self.orders.get(order) is not False and all(
+            self.has(system) or order not in orders
+            for system, orders in SYSTEM_ORDERS.items()
+        )
+
+    def allows_mission(self, mission: str | None) -> bool:
+        """allows(), for a mission key. Having no mission is allowed."""
+        if not mission or mission == "idle" or mission in self.custom_orders:
+            return True
+        order = MISSION_ORDERS.get(mission)
+        return order is not None and self.allows(order)
+
+    def removed_commands(self) -> set[str]:
+        """Slash commands this game doesn't have, as "army count-guns"."""
+        gone = {ORDER_COMMANDS[name] for name in ORDERS if not self.allows(name)}
+        for system, commands in SYSTEM_COMMANDS.items():
+            if not self.has(system):
+                gone.update(commands)
+        return gone
+
+    def order(self, name: str, key: str, *, ronin: bool = False) -> int | float | None:
+        """A setting of an order (bot/game/orders.py). None means unlimited."""
+        if key == "reputation" and not self.has("reputation"):
+            return 0
+        if ronin and f"{key}_ronin" in ORDERS[name]:
+            key = f"{key}_ronin"
+        given = self.orders.get(name)
+        given = given if isinstance(given, dict) else {}
+        value = given.get(key, ORDERS[name][key].default)
+        return None if value == UNLIMITED else value
+
     def move_range(self, knowledge: dict | None) -> int:
         """Provinces per move order. Past combat.move_range, friendly ones only."""
         return self.combat["move_range"] + self.tech(knowledge, "friendly_move_range")
@@ -300,6 +434,10 @@ class GamePack:
 
     def buildings_with(self, effect: str) -> list[str]:
         return [b.name for b in self.buildings.values() if b.effects.get(effect)]
+
+    def seat_income(self, provinces: int) -> int:
+        """Money a faction with a seat gets each turn for the provinces it owns."""
+        return provinces // self.economy["provinces_per_seat_income"]
 
     def is_building(self, name: str | None, effect: str) -> bool:
         return bool(name) and self.building((name,), effect) > 0
@@ -400,7 +538,13 @@ class GamePack:
         types = list(self.province_types.values())
         return next((t for t in types if t.name.lower() == wanted), types[-1])
 
+    def rep(self, key: str) -> int:
+        """A change to a faction's score, from the `reputation` settings."""
+        return self.reputation[key] if self.has("reputation") else 0
+
     def reputation_tier(self, score: int) -> str:
+        if not self.has("reputation"):
+            return "neutral"
         for tier, minimum in self.reputation_tiers:
             if score >= minimum:
                 return tier
@@ -430,28 +574,83 @@ _FALLBACK_COLORS = (
 # ---------------------------------------------------------------------------
 
 
+# Columns of the map files: required, optional.
+_PROVINCE_COLUMNS = (
+    ("name", "x", "y", "terrain", "type"),
+    ("resource", "coastal", "region", "owner", "fortress", "buildings"),
+)
+_CONNECTION_COLUMNS = (("a", "b"), ("river", "crossing", "mountain"))
+
+
+class _Settings(dict):
+    """A mapping from a YAML file that remembers its line and those of its keys."""
+
+    line: int | None = None
+    lines: dict
+
+
+class _Loader(yaml.SafeLoader):
+    """Loads mappings as _Settings, and refuses to let one key replace another."""
+
+    def settings(self, node):
+        data = _Settings()
+        yield data
+        data.line = node.start_mark.line + 1
+        data.lines = {}
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key, line = self.construct_object(key_node), key_node.start_mark.line + 1
+            if key in data.lines:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"{key!r} is listed twice", key_node.start_mark
+                )
+            data.lines[key] = line
+        data.update(self.construct_mapping(node))
+
+
+_Loader.add_constructor("tag:yaml.org,2002:map", _Loader.settings)
+
+
 def _read_yaml(path: Path) -> dict:
     if not path.exists():
         raise PackError(f"{path}: file is missing")
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
+    except yaml.MarkedYAMLError as e:
+        # The parser stops where it gets stuck, often just after the mistake.
+        mark = e.problem_mark or e.context_mark
+        line = f":{mark.line + 1}" if mark else ""
+        why = ", ".join(t for t in (e.context, e.problem) if t)
+        raise PackError(f"{path}{line}: not valid YAML: {why}") from e
     except yaml.YAMLError as e:
         raise PackError(f"{path}: not valid YAML: {e}") from e
     if not isinstance(data, dict):
-        raise PackError(f"{path}: expected a mapping at the top level")
+        raise PackError(f"{path}: expected settings, such as 'name: My Game'")
     return data
 
 
-def _read_csv(path: Path, required: tuple[str, ...]) -> list[dict[str, str]]:
+def _read_csv(
+    path: Path, required: tuple[str, ...], optional: tuple[str, ...]
+) -> list[dict[str, str]]:
     if not path.exists():
         raise PackError(f"{path}: file is missing")
     with path.open(newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
-        missing = [c for c in required if c not in (reader.fieldnames or [])]
+        columns = [c for c in reader.fieldnames or [] if c and c.strip()]
+        missing = [c for c in required if c not in columns]
         if missing:
             raise PackError(f"{path}: missing column(s): {', '.join(missing)}")
+        for column in columns:
+            if column not in required + optional:
+                left = [c for c in required + optional if c not in columns]
+                raise PackError(
+                    f"{path}: unknown column {column!r}{did_you_mean(column, left)}"
+                )
         rows = []
         for line, row in enumerate(reader, start=2):
+            if any(v.strip() for v in row.pop(None, None) or []):
+                raise PackError(f"{path}:{line}: more values than there are columns")
             clean = {k: (v or "").strip() for k, v in row.items() if k}
             if any(clean.values()):
                 clean["_line"] = str(line)
@@ -471,8 +670,13 @@ def _number(row: dict, col: str, path: Path, kind=float, default=0):
         ) from None
 
 
-def _flag(row: dict, col: str) -> bool:
-    return row.get(col, "").lower() in _TRUE
+def _flag(row: dict, col: str, path: Path) -> bool:
+    raw = row.get(col, "").lower()
+    if raw not in _TRUE | _FALSE:
+        raise PackError(
+            f"{path}:{row['_line']}: {col} must be yes or blank, got {row[col]!r}"
+        )
+    return raw in _TRUE
 
 
 def _unit_costs(unit: dict, economy: dict) -> dict[str, int]:
@@ -502,17 +706,21 @@ def load_pack(path: str | Path) -> GamePack:
 
 
 def _build(path: Path) -> GamePack:
-    g = _read_yaml(path / "game.yaml")
-    r = _read_yaml(path / "rules.yaml")
-    u = _read_yaml(path / "units.yaml")
-    t = _read_yaml(path / "techs.yaml")
-    b = _read_yaml(path / "buildings.yaml")
-    f = _read_yaml(path / "factions.yaml")
+    files = {name: _read_yaml(path / name) for name in schema.FILES}
+    broken, unknown = [], []
+    for name, data in files.items():
+        wrong, extra = schema.problems(name, data)
+        broken += wrong
+        unknown += extra
+    if broken:
+        # A misspelled name often explains a missing one, so report both.
+        raise PackError("\n".join(broken + unknown))
+    g, r, u, t, b, f = files.values()
 
     prov_csv = path / "map" / "provinces.csv"
     conn_csv = path / "map" / "connections.csv"
     provinces: dict[str, Province] = {}
-    for row in _read_csv(prov_csv, ("name", "x", "y", "terrain", "type")):
+    for row in _read_csv(prov_csv, *_PROVINCE_COLUMNS):
         name = row["name"]
         if name in provinces:
             raise PackError(f"{prov_csv}:{row['_line']}: duplicate province {name!r}")
@@ -523,7 +731,7 @@ def _build(path: Path) -> GamePack:
             terrain=row["terrain"],
             type=row["type"],
             resource=row.get("resource", ""),
-            coastal=_flag(row, "coastal"),
+            coastal=_flag(row, "coastal", prov_csv),
             region=row.get("region", ""),
             owner=row.get("owner", ""),
             fortress=_number(row, "fortress", prov_csv, int),
@@ -535,11 +743,11 @@ def _build(path: Path) -> GamePack:
         Connection(
             row["a"],
             row["b"],
-            river=_flag(row, "river"),
-            crossing=_flag(row, "crossing"),
-            mountain=_flag(row, "mountain"),
+            river=_flag(row, "river", conn_csv),
+            crossing=_flag(row, "crossing", conn_csv),
+            mountain=_flag(row, "mountain", conn_csv),
         )
-        for row in _read_csv(conn_csv, ("a", "b"))
+        for row in _read_csv(conn_csv, *_CONNECTION_COLUMNS)
     ]
 
     units = {
@@ -566,12 +774,13 @@ def _build(path: Path) -> GamePack:
         setting=g.get("setting", ""),
         rules_guide=(REPO_ROOT / guide) if guide else path / "rules.md",
         start_year=int(g["calendar"]["start_year"]),
+        timezone=str(g["calendar"].get("timezone", "America/New_York")),
         seasons=[
             Season(s["name"], int(s["turns"]), s.get("effects") or {})
             for s in g["calendar"]["seasons"]
         ],
         leader_title=g["titles"]["leader"],
-        supreme_title=g["titles"]["supreme"],
+        supreme_title=g["titles"].get("supreme") or "",
         officers=[
             Officer(o["name"], o.get("requires") or {}, o.get("effects") or {})
             for o in g["titles"].get("officers") or []
@@ -584,9 +793,18 @@ def _build(path: Path) -> GamePack:
             if names_file.exists()
             else []
         ),
-        combat=r["combat"],
-        economy=r["economy"],
-        characters=r["characters"],
+        combat=fill("combat", r["combat"]),
+        economy=fill("economy", r["economy"]),
+        characters=fill("characters", r["characters"]),
+        authority=fill("authority", r.get("authority")),
+        reputation=fill("reputation", r.get("reputation")),
+        diplomacy=fill("diplomacy", r.get("diplomacy")),
+        captivity=fill("captivity", r.get("captivity")),
+        contest=fill("contest", r.get("contest")),
+        rebellion=fill("rebellion", r.get("rebellion")),
+        systems=r.get("systems") or {},
+        orders=r.get("orders") or {},
+        custom_orders=custom.build(r.get("custom_orders")),
         reputation_tiers=sorted(
             r["reputation_tiers"].items(), key=lambda kv: -int(kv[1])
         ),
@@ -642,6 +860,7 @@ def _build(path: Path) -> GamePack:
         },
         provinces=provinces,
         connections=connections,
+        unknown_settings=unknown,
     )
 
 

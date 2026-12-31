@@ -1,0 +1,8 @@
+name,x,y,terrain,type,resource,coastal,region,owner,fortress,buildings
+Red Keep,0.10,0.50,Plains,City,,yes,Heartland,Red,1,
+Red Fields,0.30,0.50,Plains,Village,,,Heartland,Red,,
+Blue Keep,0.90,0.50,Plains,City,,yes,Heartland,Blue,1,
+Blue Fields,0.70,0.50,Plains,Village,,,Heartland,Blue,,
+North Hills,0.50,0.15,Hills,Village,,,Heartland,,,
+Crossroads,0.50,0.50,Plains,Village,,,Heartland,,,
+South Hills,0.50,0.85,Hills,Village,,,Heartland,,,

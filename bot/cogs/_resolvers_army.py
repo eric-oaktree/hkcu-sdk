@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import random
 from typing import TYPE_CHECKING
+from bot.cogs._order_effects import OrderEffects
 from bot.game import game
 
 if TYPE_CHECKING:
@@ -54,11 +55,11 @@ async def _create_shogun_aggression_opportunity(
     has acted.
     """
     from bot.services.queries import diplomacy as diplo_queries
-    from bot.cogs.resolvers import _absolute_turn
+    from bot.cogs.resolvers import _absolute_turn, no_rep_cost, opportunity_deadline
 
     shogun_clan = state.shogun_clan
     current_abs_turn = _absolute_turn(state.current_year, state.current_turn)
-    expires_turn = current_abs_turn + 1
+    expires_turn = current_abs_turn + game().diplomacy["war_opportunity_turns"]
 
     await diplo_queries.create_war_opportunity(
         cog.bot.db,
@@ -73,9 +74,24 @@ async def _create_shogun_aggression_opportunity(
     await cog._post_to_channel(
         orders_channel,
         f"The Shogunate (**{shogun_clan}**) has committed aggression against your "
-        "clan. You may declare war on the Shogunate before next turn resolves at "
-        "**no reputation cost**.",
+        "clan. You may declare war on the Shogunate "
+        f"{opportunity_deadline()}{no_rep_cost()}.",
     )
+
+
+def _elite_price(
+    price: int, state: "GameState", character: dict, buildings: list[str]
+) -> int:
+    """Price of an elite after every discount, never below 1."""
+    faction = character.get("faction", "")
+    discount = game().bonus(
+        "elite_discount",
+        knowledge=next((k for k in state.knowledge if k.get("clan") == faction), None),
+        buildings=buildings,
+        title=character.get("title"),
+        turn=state.current_turn,
+    )
+    return max(1, price - discount)
 
 
 async def resolve_hire_samurai(
@@ -89,6 +105,7 @@ async def resolve_hire_samurai(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "hire_samurai")
     clan_mon_delta: dict[str, int] = {}
 
     for character in characters:
@@ -152,9 +169,7 @@ async def resolve_hire_samurai(
                 "building_slot_5",
             )
         ]
-        elite_cost = max(
-            1, game().units[unit].cost - game().building(buildings, "elite_discount")
-        )
+        elite_cost = _elite_price(game().units[unit].cost, state, character, buildings)
 
         clan_row = next((c for c in state.clans if c.get("clan_name") == faction), None)
 
@@ -197,11 +212,9 @@ async def resolve_hire_samurai(
             target_army_name=target_army_name,
         )
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": max(0, current_auth - 1)}))
-        character["authority"] = max(0, current_auth - 1)
+        fx.apply(updates, character)
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state)
+        await cog._append_character_log(character, state, **fx.log())
         await cog._post_to_channel(
             orders_channel,
             f"**{name}** hired {actual_count} {unit_name} in **{province_name}**, added to army **{army_name}**.",
@@ -220,6 +233,7 @@ async def resolve_hire_samurai(
     if clan_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, clan_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -234,6 +248,7 @@ async def resolve_rally_samurai(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "rally_samurai")
     clan_mon_delta: dict[str, int] = {}
 
     for character in characters:
@@ -306,10 +321,8 @@ async def resolve_rally_samurai(
                 "building_slot_5",
             )
         ]
-        elite_cost = max(
-            1,
-            game().units[unit].cost_supreme
-            - game().building(buildings, "elite_discount"),
+        elite_cost = _elite_price(
+            game().units[unit].cost_supreme, state, character, buildings
         )
 
         # Affordability check using running delta
@@ -342,7 +355,8 @@ async def resolve_rally_samurai(
         )
 
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state)
+        fx.apply(updates, character)
+        await cog._append_character_log(character, state, **fx.log())
         army_suffix = f" for army **{target_army_name}**" if target_army_name else ""
         await cog._post_to_channel(
             orders_channel,
@@ -363,6 +377,7 @@ async def resolve_rally_samurai(
     if clan_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, clan_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -377,6 +392,7 @@ async def resolve_produce_siege_weapons(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "produce_siege_weapons")
     clan_mon_delta: dict[str, int] = {}
 
     for character in characters:
@@ -477,7 +493,8 @@ async def resolve_produce_siege_weapons(
         )
 
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state)
+        fx.apply(updates, character)
+        await cog._append_character_log(character, state, **fx.log())
         army_suffix = f" for army **{target_army_name}**" if target_army_name else ""
         await cog._post_to_channel(
             orders_channel,
@@ -498,6 +515,7 @@ async def resolve_produce_siege_weapons(
     if clan_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, clan_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -518,6 +536,7 @@ async def resolve_firearm_drill(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "firearm_drill")
     clan_gun_delta: dict[str, int] = {}
     gun_units = game().gun_units
 
@@ -629,7 +648,8 @@ async def resolve_firearm_drill(
             cog._drilled_armies.add(army_name)
 
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state)
+        fx.apply(updates, character)
+        await cog._append_character_log(character, state, **fx.log())
 
         converted_str = game().unit_list(converted)
         msg = (
@@ -655,6 +675,7 @@ async def resolve_firearm_drill(
     if gun_clan_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, gun_clan_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -671,13 +692,15 @@ async def resolve_bribe_army(
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
     """Resolve /army bribe-hostile-army (province-wide)."""
-    from bot.cogs.resolvers import _movement_update, _update_rep_notify
+    from bot.cogs.resolvers import _movement_update
     from bot.cogs._resolvers_battles import _calculate_army_cs
     from bot.services.queries import armies as army_queries
     from bot.services.queries import clans as clan_queries
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "bribe_hostile_army")
+    reach = fx.value("range")
     clan_mon_delta: dict[str, int] = {}
 
     for character in characters:
@@ -688,7 +711,6 @@ async def resolve_bribe_army(
         name = character.get("character_name", "Unknown")
         faction = character.get("faction", "")
         orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
-        current_auth = int(character.get("authority") or 0)
 
         # Parse order_meta: "{province};{bribe_amount}"
         meta = character.get("order_meta") or ""
@@ -713,8 +735,7 @@ async def resolve_bribe_army(
                 f"No Mon spent.",
             )
             await cog._append_mission_log(character, state)
-            updates.append((discord_id, {"authority": max(0, current_auth - 1)}))
-            character["authority"] = max(0, current_auth - 1)
+            fx.apply(updates, character, only=("authority",))
             updates.append((discord_id, _movement_update(character)))
             continue
 
@@ -760,7 +781,7 @@ async def resolve_bribe_army(
             )
         )
 
-        # Proximity check: target province must be within 2 provinces of a controlled province or friendly army
+        # Proximity check: target province must be near a controlled province or friendly army
         controlled_provinces = {
             p.get("province_name", "")
             for p in state.provinces
@@ -772,7 +793,7 @@ async def resolve_bribe_army(
         anchor_provinces = controlled_provinces | friendly_army_provinces
         in_range_provinces = set(anchor_provinces)
         frontier = set(anchor_provinces)
-        for _ in range(2):
+        for _ in range(reach):
             next_frontier: set[str] = set()
             for anchor in frontier:
                 for edge in state.province_connections:
@@ -789,10 +810,9 @@ async def resolve_bribe_army(
             await cog._post_to_channel(
                 orders_channel,
                 f"**{name}** attempted to bribe armies in **{province}** — OUT OF RANGE. "
-                f"Must be within 2 provinces of a controlled province or friendly army. {bribe_amount} Mon spent.",
+                f"Must be within {reach} province(s) of a controlled province or friendly army. {bribe_amount} Mon spent.",
             )
-            updates.append((discord_id, {"authority": max(0, current_auth - 1)}))
-            character["authority"] = max(0, current_auth - 1)
+            fx.apply(updates, character, only=("authority",))
             updates.append((discord_id, _movement_update(character)))
             continue
 
@@ -834,10 +854,7 @@ async def resolve_bribe_army(
                         f"every hostile army there belongs to the clan holding the Fortress. "
                         f"{bribe_amount} Mon spent.{_excluded_note(excluded)}",
                     )
-                    updates.append(
-                        (discord_id, {"authority": max(0, current_auth - 1)})
-                    )
-                    character["authority"] = max(0, current_auth - 1)
+                    fx.apply(updates, character, only=("authority",))
                     updates.append((discord_id, _movement_update(character)))
                     continue
                 target_clans = [c for c in target_clans if c != fortress_holder]
@@ -865,8 +882,7 @@ async def resolve_bribe_army(
                     target_ch,
                     f"An enemy bribe attempt on your armies in **{province}** was thwarted by your Court.",
                 )
-            updates.append((discord_id, {"authority": max(0, current_auth - 1)}))
-            character["authority"] = max(0, current_auth - 1)
+            fx.apply(updates, character, only=("authority",))
             updates.append((discord_id, _movement_update(character)))
             continue
 
@@ -924,8 +940,11 @@ async def resolve_bribe_army(
                 f"BRIBE: **{name}** ({faction}) captured armies in **{province}** "
                 f"({flipped_summary}) with a bid of {bribe_amount} Mon (total CS was {total_cs}).",
             )
-            await _update_rep_notify(
-                cog, faction, -10, state=state, reason="Bribed enemy armies"
+            fx.apply(
+                updates,
+                character,
+                reason="Bribed enemy armies",
+                only=("reputation", "knowledge", "mon"),
             )
             for orig_clan, army_names in flipped_by_clan.items():
                 target_ch = cog._get_named_channel(f"{orig_clan.lower()}_orders")
@@ -949,8 +968,7 @@ async def resolve_bribe_army(
                     f"An enemy bribe attempt on your armies in **{province}** failed.",
                 )
 
-        updates.append((discord_id, {"authority": max(0, current_auth - 1)}))
-        character["authority"] = max(0, current_auth - 1)
+        fx.apply(updates, character, only=("authority",))
         updates.append((discord_id, _movement_update(character)))
 
     # Apply Mon deltas to clan treasuries
@@ -966,6 +984,7 @@ async def resolve_bribe_army(
     if clan_updates:
         await clan_queries.update_clans_bulk(cog.bot.db, clan_updates)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -982,6 +1001,7 @@ async def resolve_sally_out(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "sally_out")
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -1055,10 +1075,12 @@ async def resolve_sally_out(
         await cog._post_to_channel(orders_channel, msg)
         await cog._post_to_channel(umpire_channel, msg)
         messages.append(msg)
+        fx.apply(updates, character)
 
         await cog._append_mission_log(character, state)
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1326,6 +1348,21 @@ def _hostile_army_locations(
     }
 
 
+def _end_beside_army(character: dict, army_row: dict | None) -> dict:
+    """Clear a lead-army order whose army didn't march.
+
+    The character goes on to the ordered province alone, unless the pack makes
+    characters travel by order: then they stay with the army.
+    """
+    from bot.cogs.resolvers import _movement_update
+
+    update = _movement_update(character)
+    if game().require_presence:
+        stay = army_row.get("location") if army_row else None
+        update["current_location"] = stay or character.get("current_location", "")
+    return update
+
+
 async def resolve_move_army(
     cog: "ResolversCog",
     characters: list[dict],
@@ -1343,6 +1380,7 @@ async def resolve_move_army(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "lead_army")
     army_updates: list[tuple[str, dict]] = []
 
     # Winter: armies cannot move
@@ -1354,13 +1392,6 @@ async def resolve_move_army(
             name = character.get("character_name", "Unknown")
             faction = character.get("faction", "")
             orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
-            await cog._post_to_channel(
-                orders_channel,
-                f"**{name}** completed a mission in **{character.get('location', 'Unknown')}**.",
-            )
-            await cog._append_mission_log(character, state)
-            updates.append((char_id, _movement_update(character)))
-            # Still assign as leader even though the move is canceled
             army_name = character.get("order_meta", "")
             army_row = next(
                 (
@@ -1370,6 +1401,14 @@ async def resolve_move_army(
                 ),
                 None,
             )
+            update = _end_beside_army(character, army_row)
+            await cog._post_to_channel(
+                orders_channel,
+                f"**{name}** completed a mission in **{update['current_location'] or 'Unknown'}**.",
+            )
+            await cog._append_mission_log(character, state)
+            updates.append((char_id, update))
+            # Still assign as leader even though the move is canceled
             if army_row is not None:
                 army_row["leader_id"] = char_id
                 army_updates.append((army_name, {"leader_id": char_id}))
@@ -1467,7 +1506,7 @@ async def resolve_move_army(
                     faction,
                 )
                 await cog._append_mission_log(character, state)
-                updates.append((char_id, _movement_update(character)))
+                updates.append((char_id, _end_beside_army(character, None)))
             continue
 
         # Passage check: hostile armies may be engaged but not marched past.
@@ -1534,12 +1573,13 @@ async def resolve_move_army(
 
         if army_name in armies_in_pending:
             orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
+            update = _end_beside_army(character, army_row)
             await cog._post_to_channel(
                 orders_channel,
-                f"**{name}** completed a mission in **{character.get('location', 'Unknown')}**.",
+                f"**{name}** completed a mission in **{update['current_location'] or 'Unknown'}**.",
             )
             await cog._append_mission_log(character, state)
-            updates.append((char_id, _movement_update(character)))
+            updates.append((char_id, update))
             continue
 
         drilled = getattr(cog, "_drilled_armies", set())
@@ -1742,9 +1782,7 @@ async def resolve_move_army(
             else:
                 army_updates.append((army_name, {"leader_id": char_id}))
 
-            current_auth = int(character.get("authority") or 0)
-            updates.append((char_id, {"authority": current_auth + 3}))
-            character["authority"] = current_auth + 3
+            fx.apply(updates, character)
             updates.append((char_id, _movement_update(character)))
 
             if is_hold:
@@ -1851,6 +1889,7 @@ async def resolve_move_army(
             opportunity_granted.add(controlling_clan)
             await _create_shogun_aggression_opportunity(cog, state, controlling_clan)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1866,6 +1905,7 @@ async def resolve_assault(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "assault_management")
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -1923,9 +1963,7 @@ async def resolve_assault(
         army_row["leader_id"] = discord_id
         await army_queries.update_army(cog.bot.db, army_name, leader_id=discord_id)
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": current_auth + 3}))
-        character["authority"] = current_auth + 3
+        fx.apply(updates, character)
         updates.append((discord_id, _movement_update(character)))
 
         action = "assaulting" if assault else "maintaining siege at"
@@ -1935,4 +1973,5 @@ async def resolve_assault(
         )
         await cog._append_mission_log(character, state)
 
+    await fx.settle()
     return updates, messages

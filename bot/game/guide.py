@@ -13,7 +13,8 @@ import re
 
 from jinja2 import Environment, StrictUndefined
 
-from bot.game import vocab
+from bot.game import custom, vocab
+from bot.game.orders import COMMON, LETTER, ORDER_COMMANDS, ORDERS, signed
 from bot.game.pack import REPO_ROOT, GamePack
 
 TEMPLATES = REPO_ROOT / "bot" / "game" / "guides"
@@ -40,7 +41,7 @@ TECH_TEXT = {
     "cross_mountains": "Armies can cross mountain borders",
     "winter_loss_reduction": "−{pct} Winter losses",
     "leader_strength": "{n} CS from a battle leader",
-    "elite_support_rate": "{n} CS per 3 basic units supporting Samurai",
+    "elite_support_rate": "{n} CS per group of basic units supporting Samurai",
     "elite_support_cap": "{n} to the most support each Samurai unit can get",
     "free_elite_on_recruit": "A large enough levy also raises one Samurai unit",
     "unlimited_garrison": "No limit on Fortress garrisons",
@@ -49,6 +50,18 @@ TECH_TEXT = {
     "fortress_points": "{n} Fortress Point(s) per turn",
     "gun_recovery": "{npct} average share of guns recovered after battle",
     "construction_knowledge": "{n} Knowledge per building constructed",
+    "tax_yield": "{n} Mon each time one of your provinces is taxed",
+    "levy_bonus": "{n} unit(s) each time you raise levies",
+    "trade_income": "{n} Mon from trade missions",
+    "trade_knowledge": "{n} Knowledge from trade missions",
+    "research_knowledge": "{n} Knowledge when researching",
+    "research_income": "{n} Mon when researching",
+    "elite_discount": "−{v} Mon per Samurai unit hired",
+    "income": "{n} Mon per turn",
+    "knowledge_per_turn": "{n} Knowledge per turn",
+    "reputation_per_turn": "{n} Reputation per turn",
+    "vision_range": "Foreign armies are seen {v} province(s) further away",
+    "spy_defense": "Spies in your provinces are {v} points likelier to be caught or killed",
 }
 BUILDING_TEXT = {
     "tax_yield": "{n} Mon each time the province is taxed",
@@ -64,18 +77,37 @@ BUILDING_TEXT = {
     "research_income": "{n} Mon when researching here",
     "elite_discount": "−{v} Mon per Samurai unit hired here",
     "guns_per_turn": "{n} gun(s) per turn",
-    "construction_reputation": "+1 Reputation when built",
+    "construction_reputation": "{n} Reputation when built",
     "siege_works": "Allows Produce Siege Weapons here",
     "laboratory": "Allows Conduct Experiments here",
-    "seat": "Moves your capital here (one per clan). Pays Mon each turn equal to half "
-    "the provinces you own, rounded down. Blocks bribery and Rally Peasants here",
+    "seat": "Moves your capital here (one per clan). Pays Mon each turn for the provinces "
+    "you own. Blocks bribery and Rally Peasants here",
     "fortress": "Garrison and defence. Has its own slot and also costs Fortress Points",
+    "income": "{n} Mon per turn",
+    "knowledge_per_turn": "{n} Knowledge per turn",
+    "reputation_per_turn": "{n} Reputation per turn",
+    "fortress_points": "{n} Fortress Point(s) per turn",
+    "defense": "{n} to the terrain modifier of the clan controlling the province when "
+    "it defends here in the field",
+    "siege_turns": "{n} turn(s) before a besieged Fortress here surrenders",
+    "no_pillage": "The province can't be pillaged",
+    "winter_loss_reduction": "−{pct} Winter losses for the controlling clan's armies and "
+    "garrison here",
+    "spy_defense": "Spies here are {v} points likelier to be caught or killed",
 }
 OFFICER_TEXT = {
     "leader_strength": "{n} CS when leading an army, and first choice as battle leader",
     "tax_knowledge": "{n} Knowledge when taxing or administrating a province",
     "research_income": "{n} Mon when researching",
     "choose_tech": "May choose tech advances, like the Daimyo",
+    "tax_yield": "{n} Mon when taxing or administrating a province",
+    "levy_bonus": "{n} unit(s) when raising levies",
+    "building_discount": "−{v} Mon on buildings they construct",
+    "trade_income": "{n} Mon from trade missions they lead",
+    "trade_knowledge": "{n} Knowledge from trade missions they lead",
+    "research_knowledge": "{n} Knowledge when researching",
+    "elite_discount": "−{v} Mon per Samurai unit they hire",
+    "authority_per_turn": "{n} Authority per turn",
 }
 SEASON_TEXT = {
     "tax_yield": "{n} Mon each time a province is taxed",
@@ -83,7 +115,84 @@ SEASON_TEXT = {
     "building_discount": "−{v} Mon on every building",
     "winter": "Army attrition and Samurai upkeep. No army movement, recruiting or retreat",
     "consolidate": "When it ends, provinces you control become yours",
+    "trade_income": "{n} Mon from trade missions",
+    "trade_knowledge": "{n} Knowledge from trade missions",
+    "research_knowledge": "{n} Knowledge when researching",
+    "research_income": "{n} Mon when researching",
+    "elite_discount": "−{v} Mon per Samurai unit hired",
 }
+
+
+# Reputation changes besides those of orders: setting, what it is for, and a note on it.
+# {year} is the turns in a year, {turns} and {battles} what earns peace its bonus.
+REPUTATION_TEXT = (
+    ("break_alliance", "Break an alliance or pact ({year}+ turns old)", ""),
+    ("downgrade_alliance", "Downgrade an alliance ({year}+ turns old)", ""),
+    ("ignore_bond", "Let a war opportunity lapse ({year}+ turn bond)", ""),
+    ("war_on_honorable", "Declare war on an Honorable clan", "{per_fight}"),
+    ("war_on_respected", "Declare war on a Respected clan", "{per_fight}"),
+    ("surprise_honorable", "Surprise attack on an Honorable clan", "{surprise}"),
+    ("surprise_respected", "Surprise attack on a Respected clan", "{surprise}"),
+    (
+        "surprise_other",
+        "Surprise attack on a lesser clan",
+        "{surprise}; none if Pariah",
+    ),
+    ("undeclared_battle", "Undeclared war combat", "per battle, to the attacker"),
+    (
+        "undeclared_capture",
+        "Province capture without war",
+        "to the capturing clan, on top of undeclared war combat",
+    ),
+    (
+        "pillage_per_money",
+        "Province pillaged",
+        "for each Mon seized, to the clan that controlled it",
+    ),
+    ("fight_beside_ally", "Fight alongside allies in a battle", "to each of them"),
+    (
+        "peace_of_honour",
+        "Declare Peace: Peace of Honour ({turns}+ turns, {battles}+ battles)",
+        "each",
+    ),
+    (
+        "defenders_honour",
+        "Defender's Honour (did not start the war, same threshold)",
+        "additional to the non-initiating clan",
+    ),
+    ("execution", "Public execution", ""),
+    ("failed_execution", "Failed execution, public or secret", ""),
+)
+PASSIVE_TEXT = (
+    ("peace", "You are **not at war** with anyone this turn", ""),
+    ("supreme", "You hold the **Shogunate**", ""),
+    (
+        "ally_dishonorable",
+        "You are allied with a **Dishonorable** clan",
+        "per such ally",
+    ),
+    ("ally_pariah", "You are allied with a **Pariah** clan", "per such ally"),
+    (
+        "long_alliance",
+        "Your alliance has lasted **{year}+ turns** *(bordering clans only)*",
+        "per turn, to both clans",
+    ),
+    (
+        "alliance_milestone",
+        "Alliance first reaches {year} turns *(bordering, one-time)*",
+        "to both clans",
+    ),
+    (
+        "peace_streak",
+        "**{year} consecutive turns of peace**",
+        "each time, every {year} turns",
+    ),
+)
+TIERS = ("honorable", "respected", "neutral", "dishonorable", "pariah")
+
+
+def _percent(share: float) -> str:
+    return f"{share * 100:.4g}%"
 
 
 def _signed(value) -> str:
@@ -94,10 +203,10 @@ def _count(n: float, noun: str) -> str:
     return f"{n:g} {noun}" + ("" if n == 1 else "s")
 
 
-def _describe(effects: dict, text: dict[str, str]) -> list[str]:
+def _describe(effects: dict, text: dict[str, str], skip=()) -> list[str]:
     out = []
     for name, value in effects.items():
-        if not value:
+        if not value or name in skip:
             continue
         pct = f"{abs(value):.0%}"
         line = text[name].format(
@@ -132,6 +241,323 @@ class _Facts:
 
     def restore(self, text: str) -> str:
         return re.sub("\ue000(\\d+)\ue001", lambda m: self.names[int(m[1])], text)
+
+    # -- what is in this game ---------------------------------------------------
+
+    def has(self, system: str) -> bool:
+        return self.pack.has(system)
+
+    def allows(self, *orders: str) -> bool:
+        """Are all these orders in this game?"""
+        return all(self.pack.allows(name) for name in orders)
+
+    def listed(self, *orders: str) -> str:
+        """The orders among these that are in this game, e.g. "Travel, Research"."""
+        gone = self._idle
+        return ", ".join(
+            name.replace("_", " ").title()
+            for name in orders
+            if self.pack.allows(name) and not gone.get(name)
+        )
+
+    def command_list(self, *orders: str) -> str:
+        return _join([f"`/{ORDER_COMMANDS[n]}`" for n in orders if self.allows(n)])
+
+    # -- the pack's own orders ----------------------------------------------------
+
+    def _custom_needs(self, order: custom.CustomOrder) -> str:
+        """What an order of the pack's own takes, besides its price."""
+        needs = order.requires
+        # A type, building, resource or title is a pack name; a tier is the engine's.
+        found = [custom.WHERE[order.where]]
+        if needs.get("province_type"):
+            found.append(f"a {self.name(needs['province_type'])} province")
+        if needs.get("resource"):
+            found.append(f"a province with {self.name(needs['resource'])}")
+        if needs.get("building"):
+            found.append(f"{self.name(needs['building'])} in the province")
+        if needs.get("tech"):
+            found.append(self._requires(needs["tech"]))
+        if needs.get("title"):
+            found.append(f"the title {self.name(needs['title'])}")
+        if needs.get("authority"):
+            found.append(f"{needs['authority']} Authority")
+        if needs.get("reputation"):
+            found.append(f"{needs['reputation'].title()} Reputation or better")
+        if needs.get("season"):
+            found.append(f"only in {self.name(needs['season'])}")
+        if order.per_turn:
+            found.append(
+                f"at most {_count(order.per_turn, 'character')} per clan a turn"
+            )
+        text = "; ".join(found)
+        return text[0].upper() + text[1:]
+
+    @property
+    def custom_orders(self) -> list[dict]:
+        """The pack's own orders, as the templates show them."""
+        shown = []
+        for order in self.pack.custom_orders.values():
+            effect = custom.described(order.gains)
+            if order.chance < 100:
+                effect = f"{order.chance}% chance: {effect}"
+                missed = custom.described(order.failure) or "nothing"
+                effect += f". Otherwise: {missed}"
+            options = " [target]" if order.target else ""
+            if order.where != "capital":
+                options += " [province (optional)]"
+            in_capital = order.where == "capital"
+            shown.append(
+                {
+                    "name": self.name(order.name),
+                    "command": f"/{order.command}",
+                    "options": options,
+                    "description": self.name(order.description or order.name),
+                    "effect": effect,
+                    "cost": custom.described(order.cost, cost=True),
+                    "needs": self._custom_needs(order),
+                    "movement": self.movement(
+                        "moves to",
+                        "your clan's capital" if in_capital else "the chosen province",
+                        order.in_person,
+                    ),
+                }
+            )
+        return shown
+
+    @property
+    def _idle(self) -> dict[str, bool]:
+        """Orders that nothing in the pack makes work."""
+        return {
+            "administrate_province": not self.tech("administrate_province"),
+            "bribe_hostile_army": not self.tech("bribe_army"),
+            "recruit_character": not self.tech("recruit_character"),
+            "conduct_experiments": not self.built("laboratory"),
+            "produce_siege_weapons": not self.siege_weapons,
+            "firearm_drill": not self.guns,
+        }
+
+    def idle_commands(self) -> list[str]:
+        """Commands Discord lists though nothing in the pack makes them work."""
+        paths = [ORDER_COMMANDS[name] for name, idle in self._idle.items() if idle]
+        if not self.guns:
+            paths.append("army count-guns")
+        return sorted(f"/{p}" for p in set(paths) - self.pack.removed_commands())
+
+    # -- settings ---------------------------------------------------------------
+
+    def rep(self, key: str, times: int = 1) -> str:
+        """A Reputation change with its sign."""
+        return signed(self.pack.rep(key) * times)
+
+    def rep_or_not(self, key: str) -> bool:
+        return bool(self.pack.rep(key))
+
+    def vision(self) -> str:
+        return f"within {_count(self.pack.combat['vision_range'], 'province')}"
+
+    def opportunity(self) -> str:
+        """How long a war opportunity lasts."""
+        turns = self.pack.diplomacy["war_opportunity_turns"]
+        return "before next turn resolves" if turns == 1 else f"within {turns} turns"
+
+    def _reputation_rows(self, rows) -> str:
+        words = {
+            "year": self.pack.turns_per_year,
+            "turns": self.pack.diplomacy["peace_min_turns"],
+            "battles": self.pack.diplomacy["peace_min_battles"],
+            "per_fight": "per battle or capture against it, on the turn of the "
+            "declaration only",
+            "surprise": "on the turn war is declared, once per attacker and defender",
+        }
+        return "\n".join(
+            f"| {label.format(**words)} | "
+            f"{f'{self.rep(key)} {note.format(**words)}'.strip()} |"
+            for key, label, note in rows
+            if self.pack.rep(key) and (key != "supreme" or self.has("supreme"))
+        )
+
+    def reputation_changes(self) -> str:
+        return self._reputation_rows(REPUTATION_TEXT)
+
+    def passive_changes(self) -> str:
+        return self._reputation_rows(PASSIVE_TEXT)
+
+    def tier_strength_table(self) -> str:
+        rules = self.pack.reputation
+        rows = []
+        for tier in TIERS:
+            elite = rules.get(f"elite_strength_{tier}", 0)
+            levy = rules["levy_strength_honorable"] if tier == "honorable" else 0
+            others = f"{_signed(levy)} CS for each except {self.default_levy}, rounded"
+            rows.append(
+                [
+                    tier.title(),
+                    f"{_signed(elite)} CS each" if elite else "—",
+                    others if levy else "—",
+                ]
+            )
+        return _table(["Tier", "Samurai", "Levies"], rows)
+
+    def rally_tiers(self, possible: bool = True) -> str:
+        """Tiers Rally Peasants works against, or doesn't."""
+        return _join(
+            [
+                f"**{t.title()}**"
+                for t in TIERS
+                if bool(self.pack.rally_attempts(t)) == possible
+            ]
+        )
+
+    def rally_table(self) -> str:
+        rows = [
+            [t.title(), n] for t in TIERS if (n := self.pack.rally_attempts(t)) and n
+        ]
+        rows.append(["Uncontrolled", self.pack.rally_attempts("")])
+        return _table(["Controlling clan's Reputation", "Turns required"], rows)
+
+    # The loser of a leadership contest: d20 against a threshold.
+
+    def _contest(self, gap: int, fortress: bool = False, army: bool = False) -> int:
+        rules = self.pack.contest
+        t = rules["base_threshold"] - gap * rules["per_authority"]
+        t += rules["fortress_bonus"] * fortress + rules["army_bonus"] * army
+        return max(rules["threshold_min"], min(rules["threshold_max"], t))
+
+    def _flees_up_to(self, threshold: int) -> int:
+        """Highest roll that flees. Without captivity, a capture is an escape."""
+        rules = self.pack.contest
+        if self.has("captivity"):
+            return min(20, threshold - rules["flee_margin"])
+        return min(20, threshold + rules["capture_margin"])
+
+    def contest_table(self) -> str:
+        header = ["Loser Auth", "Winner Auth", "T", "Flees", "Captured", "Dies"]
+        rows = []
+        for loser, winner in ((10, 30), (10, 15), (10, 10), (15, 10), (20, 10)):
+            # The winner is only behind when a tie-breaker or a rule put them there.
+            t = self._contest(winner - loser)
+            flee = self._flees_up_to(t)
+            taken = min(20, t + self.pack.contest["capture_margin"])
+            rows.append(
+                [
+                    loser,
+                    winner,
+                    t,
+                    f"≤ {flee} ({flee * 5}%)" if flee > 0 else "impossible",
+                    f"{max(1, flee + 1)}–{taken}" if taken > flee else "impossible",
+                    f"{taken + 1}+" if taken < 20 else "impossible",
+                ]
+            )
+        if not self.has("captivity"):
+            header.pop(4)
+            for row in rows:
+                row.pop(4)
+        return _table(header, rows)
+
+    def contest_modifiers(self) -> str:
+        rows = []
+        for label, fortress, army in (
+            ("No modifiers", False, False),
+            ("Fortress only", True, False),
+            ("Leading army only", False, True),
+            ("Both", True, True),
+        ):
+            t = self._contest(0, fortress, army)
+            rows.append([label, t, f"{max(0, self._flees_up_to(t)) * 5}%"])
+        return _table(["Scenario", "T", "Flee chance"], rows)
+
+    def escape_table(self) -> str:
+        rules = self.pack.captivity
+        rows = []
+        for authority in (0, 50, 100, 200):
+            rate = (
+                rules["escape_per_turn"] + authority // rules["escape_authority_step"]
+            )
+            turns = -(-rules["escape_max"] // rate) if rate else "never"
+            rows.append([authority, f"{rate}%", turns])
+        most = f"Resolves to reach {rules['escape_max']}%"
+        return _table(["Authority", "Per resolve", most], rows)
+
+    def honorable_price(self) -> str:
+        """Recruit Character's price for the top tier, to follow the usual one."""
+        price = self.pack.characters["recruit_cost_honorable"]
+        if not self.has("reputation") or price == self.pack.characters["recruit_cost"]:
+            return ""
+        return f" ({f'{price} Mon' if price else 'free'} for Honorable clans)"
+
+    def seat_income(self) -> str:
+        each = self.pack.economy["provinces_per_seat_income"]
+        if each == 1:
+            return "1 Mon for each province you own"
+        return f"1 Mon for every {each} provinces you own"
+
+    # -- orders ---------------------------------------------------------------
+
+    def order(self, name: str, key: str):
+        """An order's setting as a plain number: 5 for −5. None is unlimited."""
+        value = self.pack.order(name, key)
+        return None if value is None else f"{abs(value):g}"
+
+    def change(self, name: str, key: str = "authority") -> str:
+        """An order's setting with its sign: +1, −2 or 0."""
+        return signed(self.pack.order(name, key))
+
+    def moves(self, name: str, key: str, up: str, down: str) -> str:
+        """``up`` or ``down``, by the sign of a setting."""
+        return down if self.pack.order(name, key) < 0 else up
+
+    def gains(self, name: str, skip: tuple[str, ...] = ()) -> str:
+        """e.g. "+1 Authority; −2 Mon". Empty when the order changes nothing."""
+        return "; ".join(
+            f"{self.change(name, key)} {key.capitalize()}"
+            for key in COMMON
+            if key not in skip and self.pack.order(name, key)
+        )
+
+    def also(self, name: str, *skip: str) -> str:
+        """gains(), to follow other text in a table cell."""
+        gains = self.gains(name, skip)
+        return f"; {gains}" if gains else ""
+
+    def gains_line(self, name: str) -> str:
+        gains = self.gains(name).replace("; ", ", ")
+        return f"> **Gains and costs:** {gains}.\n\n" if gains else ""
+
+    def reputation_rows(self) -> str:
+        """Rows for every order in this game that changes Reputation."""
+        return "\n".join(
+            f"| {name.replace('_', ' ').title()}"
+            f"{' (success)' if name == 'bribe_hostile_army' else ''} | "
+            f"{self.change(name, 'reputation')} |"
+            for name in ORDERS
+            if self.pack.order(name, "reputation")
+            and self.pack.allows(name)
+            and not self._idle.get(name)
+        )
+
+    @property
+    def letters(self) -> bool:
+        """Can some orders be given by letter?"""
+        return self.pack.orders.get("require_presence") == LETTER
+
+    def reach_text(self) -> str:
+        """Where an order by letter can be sent from."""
+        reach = self.pack.letter_range
+        if reach is None:
+            return "any province"
+        return f"up to {_count(reach, 'province')} away"
+
+    def movement(self, verb: str, place: str, in_person: bool = False) -> str:
+        """What an order does to its character's location."""
+        if self.letters and not in_person:
+            return (
+                f"Your character stays where they are. They can give this order at "
+                f"{place}, or by letter from {self.reach_text()}."
+            )
+        if self.pack.require_presence:
+            return f"Your character must already be at {place}."
+        return f"Your character {verb} {place}."
 
     # -- techs --------------------------------------------------------------
 
@@ -194,14 +620,39 @@ class _Facts:
 
     # -- buildings ----------------------------------------------------------
 
+    def bonuses(self, effect: str, sign: int = 1, percent: bool = False) -> str:
+        """Everything with an effect: techs, buildings, titles, then seasons.
+
+        e.g. "Runes 2 (+1) and Grove (+1)". Empty when nothing has it.
+        """
+        scale, unit = (100, "%") if percent else (1, "")
+        found = self._levels(effect) + [
+            (self.name(thing.name), thing.effects[effect])
+            for group in (
+                self.pack.buildings.values(),
+                self.pack.officers,
+                self.pack.seasons,
+            )
+            for thing in group
+            if thing.effects.get(effect)
+        ]
+        return _join(
+            [
+                f"{name} ({_signed(round(sign * v * scale, 2))}{unit})"
+                for name, v in found
+            ]
+        )
+
     def built(self, effect: str) -> bool:
         return bool(self.pack.buildings_with(effect))
 
-    def buildings(self, effect: str, sign: int = 1) -> str:
+    def buildings(self, effect: str, sign: int = 1, percent: bool = False) -> str:
         """e.g. "Harbour (+2)". Pass sign=-1 for discounts."""
+        scale, unit = (100, "%") if percent else (1, "")
         return _join(
             [
-                f"{self.name(b.name)} ({_signed(sign * b.effects[effect])})"
+                f"{self.name(b.name)} "
+                f"({_signed(round(sign * b.effects[effect] * scale, 2))}{unit})"
                 for b in self.pack.buildings.values()
                 if b.effects.get(effect)
             ]
@@ -213,7 +664,10 @@ class _Facts:
     def building_table(self) -> str:
         rows = []
         for b in self.pack.buildings.values():
-            what = _describe(b.effects, BUILDING_TEXT)
+            skip = () if self.has("reputation") else ("construction_reputation",)
+            what = _describe(b.effects, BUILDING_TEXT, skip)
+            if not self.allows("rally_peasants"):
+                what = [w.replace(" and Rally Peasants", "") for w in what]
             if b.unit:
                 what.insert(0, f"The province raises {self.name(self.unit(b.unit))}")
             where = "Any province"
@@ -253,8 +707,15 @@ class _Facts:
                 source = "Levies where no building says otherwise"
             elif unit.role == "elite":
                 source = (
-                    f"Hire Samurai ({unit.cost} Mon) or "
-                    f"Rally Samurai ({unit.cost_supreme} Mon)"
+                    " or ".join(
+                        f"{name} ({cost} Mon)"
+                        for order, name, cost in (
+                            ("hire_samurai", "Hire Samurai", unit.cost),
+                            ("rally_samurai", "Rally Samurai", unit.cost_supreme),
+                        )
+                        if self.pack.allows(order)
+                    )
+                    or "—"
                 )
             elif unit.role == "siege":
                 source = (
@@ -365,11 +826,11 @@ class _Facts:
             rows.append([f"**{self.name(o.name)}**", self._requires(o.requires), text])
         return _table(["Title", "Requires", "Effect"], rows)
 
-    def officers(self, effect: str) -> str:
+    def officers(self, effect: str, sign: int = 1) -> str:
         """e.g. "Marshal (+5)". Empty when no title has the effect."""
         return _join(
             [
-                f"{self.name(o.name)} ({_signed(o.effects[effect])})"
+                f"{self.name(o.name)} ({_signed(sign * o.effects[effect])})"
                 for o in self.pack.officers
                 if o.effects.get(effect)
             ]
@@ -417,17 +878,20 @@ class _Facts:
         return _table(["Province type", "Starting garrison"], rows)
 
     def trade_table(self) -> str:
+        reputation = self.has("reputation")
         rows = [
             [
                 self.name(name),
                 _signed(p["mon"]) if p["mon"] else "—",
                 _signed(p["knowledge"]) if p["knowledge"] else "—",
-                _signed(p["rep"]) if p["rep"] else "—",
+                *([_signed(p["rep"]) if p["rep"] else "—"] if reputation else []),
             ]
             + (["Yes" if p.get("guns_allowed") else "No"] if self.guns else [])
             for name, p in self.pack.trade_partners.items()
         ]
-        header = ["Trade partner", "Extra Mon", "Extra Knowledge", "Reputation"]
+        header = ["Trade partner", "Extra Mon", "Extra Knowledge"]
+        if reputation:
+            header.append("Reputation")
         if self.guns:
             header.append("Sells guns")
         return _table(header, rows)
@@ -447,6 +911,8 @@ class _Facts:
     def guns(self) -> bool:
         """Can anyone in this game get and use guns?"""
         sold = self.pack.gun_traders() and self.tech("buy_guns")
+        if not self.has("guns"):
+            return False
         return bool(self.pack.gun_units) and bool(sold or self.built("guns_per_turn"))
 
     @property
@@ -521,6 +987,19 @@ def _contents(text: str) -> str:
     )
 
 
+def _drop_removed(text: str, pack: GamePack) -> str:
+    """Leave out sections and table rows about commands this game doesn't have."""
+    for path in pack.removed_commands():
+        code = re.escape(f"`/{path}")
+        text = re.sub(rf"^#+ {code}[ `].*?(?=^#+ |^---$)", "", text, flags=re.M | re.S)
+        text = re.sub(rf"^\| {code}[ `].*\n", "", text, flags=re.M)
+    for name in ORDERS:
+        if not pack.allows(name):
+            title = name.replace("_", " ").title()
+            text = re.sub(rf"^\| {title}(?: ✦)? \|.*\n", "", text, flags=re.M)
+    return re.sub(r"^---\n(?:\s*^---\n)+", "---\n", text, flags=re.M)
+
+
 def render(guide: str, pack: GamePack) -> str:
     """One guide as Markdown, for the given pack."""
     env = Environment(undefined=StrictUndefined, keep_trailing_newline=True)
@@ -536,10 +1015,17 @@ def render(guide: str, pack: GamePack) -> str:
         combat=pack.combat,
         economy=pack.economy,
         characters=pack.characters,
+        authority=pack.authority,
+        diplomacy=pack.diplomacy,
+        captivity=pack.captivity,
+        contest=pack.contest,
+        rebellion=pack.rebellion,
+        percent=_percent,
         tier=dict(pack.reputation_tiers),
         signed=_signed,
         count=_count,
     )
+    source = _drop_removed(source, pack)
     text = _fix_articles(facts.restore(_translate(source, pack)), pack)
 
     # Links are written against the engine's headings; follow them to the new ones.

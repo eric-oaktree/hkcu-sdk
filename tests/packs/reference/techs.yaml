@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../schemas/techs.schema.json
 # Five trees: expansion, development, warfare, piety, learning. Effects add
 # up over every level a faction has. The full list is in docs/effects.md.
 # Buildings and titles unlocked by a tech say so in their own "requires".

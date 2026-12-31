@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
+
 import asyncpg
 import pytest
 
 from bot.game import game, use_pack
-from bot.game.seed import seed, sync_unit_types
+from bot.game.seed import admin_rules, seed, sync_pack, sync_unit_types
 from bot.services.db import DatabaseService
 from bot.services.queries import armies, provinces
 from migrations import runner
@@ -88,6 +90,12 @@ async def test_a_packs_own_units(empty_url, tmp_path):
             async with db.acquire() as conn:
                 keys = "SELECT array_agg(unit_key ORDER BY position) FROM unit_types"
                 assert await conn.fetchval(keys) == list(UNITS)
+                rules = "SELECT rules FROM pack_rules"
+                assert json.loads(await conn.fetchval(rules)) == admin_rules(pack)
+                pack.combat["leader_strength"] = 9
+                await sync_pack(conn, pack)
+                found = json.loads(await conn.fetchval(rules))
+                assert found["combat"]["leader_strength"] == 9
                 del pack.units["rams"]
                 await sync_unit_types(conn, pack)
                 assert "rams" not in await conn.fetchval(keys)

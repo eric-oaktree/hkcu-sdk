@@ -1,0 +1,243 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Game pack: game.yaml",
+ "type": "object",
+ "properties": {
+  "name": {
+   "type": "string",
+   "description": "Name of the game"
+  },
+  "setting": {
+   "type": "string",
+   "description": "Where and when it plays, such as 9th-century Scandinavia"
+  },
+  "rules_guide": {
+   "type": "string",
+   "description": "Path of the house rules. Default: rules.md in the pack"
+  },
+  "calendar": {
+   "type": "object",
+   "properties": {
+    "timezone": {
+     "type": "string",
+     "description": "Of deadlines, such as Europe/Oslo"
+    },
+    "start_year": {
+     "type": "integer",
+     "description": "First year"
+    },
+    "seasons": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "Name of the season"
+       },
+       "turns": {
+        "type": "integer",
+        "description": "How many turns it lasts",
+        "minimum": 1
+       },
+       "effects": {
+        "type": "object",
+        "properties": {
+         "tax_yield": {
+          "type": "number",
+          "description": "Extra money each time a province is taxed."
+         },
+         "levy_bonus": {
+          "type": "number",
+          "description": "Extra units each time levies are raised."
+         },
+         "building_discount": {
+          "type": "number",
+          "description": "Money off every building."
+         },
+         "winter": {
+          "type": "number",
+          "description": "Flag. Attrition, elite upkeep, no movement, recruiting or retreat."
+         },
+         "consolidate": {
+          "type": "number",
+          "description": "Flag. At the end of the season, controlled provinces become owned."
+         },
+         "trade_income": {
+          "type": "number",
+          "description": "Extra money from trade missions."
+         },
+         "trade_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge from trade missions."
+         },
+         "research_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge from researching."
+         },
+         "research_income": {
+          "type": "number",
+          "description": "Money from researching."
+         },
+         "elite_discount": {
+          "type": "number",
+          "description": "Money off each elite unit hired."
+         }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "See docs/effects.md"
+       }
+      },
+      "required": [
+       "name",
+       "turns"
+      ],
+      "additionalProperties": false,
+      "description": ""
+     },
+     "description": "In order. Their turns add up to a year"
+    }
+   },
+   "required": [
+    "start_year",
+    "seasons"
+   ],
+   "additionalProperties": false,
+   "description": ""
+  },
+  "titles": {
+   "type": "object",
+   "properties": {
+    "leader": {
+     "type": "string",
+     "description": "Leader of a faction"
+    },
+    "supreme": {
+     "type": "string",
+     "description": "The one ruler of the realm"
+    },
+    "officers": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "description": "The title"
+       },
+       "requires": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer",
+         "description": "Level"
+        },
+        "description": "The tech level it needs, such as {learning: 1}"
+       },
+       "effects": {
+        "type": "object",
+        "properties": {
+         "leader_strength": {
+          "type": "number",
+          "description": "Extra combat strength when leading. Preferred as battle leader."
+         },
+         "tax_knowledge": {
+          "type": "number",
+          "description": "Knowledge gained when taxing or administrating."
+         },
+         "research_income": {
+          "type": "number",
+          "description": "Money gained when researching."
+         },
+         "choose_tech": {
+          "type": "number",
+          "description": "Flag. May allocate tech advances, like the faction leader."
+         },
+         "tax_yield": {
+          "type": "number",
+          "description": "Extra money when taxing or administrating."
+         },
+         "levy_bonus": {
+          "type": "number",
+          "description": "Extra units when recruiting levies or administrating."
+         },
+         "building_discount": {
+          "type": "number",
+          "description": "Money off buildings they construct."
+         },
+         "trade_income": {
+          "type": "number",
+          "description": "Extra money from trade missions they lead."
+         },
+         "trade_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge from trade missions they lead."
+         },
+         "research_knowledge": {
+          "type": "number",
+          "description": "Extra knowledge when researching."
+         },
+         "elite_discount": {
+          "type": "number",
+          "description": "Money off each elite unit they hire."
+         },
+         "authority_per_turn": {
+          "type": "number",
+          "description": "Authority gained each turn, before `authority.decay`."
+         }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "See docs/effects.md"
+       }
+      },
+      "required": [
+       "name"
+      ],
+      "additionalProperties": false,
+      "description": ""
+     },
+     "description": "Titles a leader can give"
+    }
+   },
+   "required": [
+    "leader"
+   ],
+   "additionalProperties": false,
+   "description": ""
+  },
+  "regions": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string",
+    "description": "Key in config.yaml"
+   },
+   "description": "Region: the key of its Discord category"
+  },
+  "npc_factions": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "description": ""
+   },
+   "description": "Factions hidden from player lists"
+  },
+  "terms": {
+   "type": "object",
+   "additionalProperties": {
+    "type": [
+     "string",
+     "number"
+    ]
+   },
+   "description": "Word of the engine: your word for it"
+  }
+ },
+ "required": [
+  "name",
+  "calendar",
+  "titles"
+ ],
+ "additionalProperties": false,
+ "description": ""
+}

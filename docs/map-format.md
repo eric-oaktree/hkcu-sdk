@@ -48,6 +48,9 @@ Every province must be reachable from every other.
 
 ## Drawing one
 
+`python -m bot.game new mygame --factions "Red, Blue, Green"` draws an even map to start from,
+and `python -m bot.game preview mygame --open` shows it. To draw your own:
+
 1. Sketch the map with a dot for each province. Six to eight dots in a row fit comfortably;
    About 53 provinces, in rows of up to sixteen, also fit.
 2. The canvas is 1580 × 620, so a step in `x` looks 2.5 times as long as the same step in `y`.
@@ -57,6 +60,8 @@ Every province must be reachable from every other.
    the rest, and dots that overlap.
 
 ## Balance to look for
+
+`python -m bot.game simulate mygame` lets bots play the map and reports who wins too often.
 
 - Give each faction the same number of borders with neutrals, or it will grow faster or slower.
 - Two to four connections per province gives players a choice of routes and still allows a front.

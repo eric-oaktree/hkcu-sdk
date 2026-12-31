@@ -1,0 +1,7 @@
+# Exactly one building needs the fortress effect.
+default_cost: 4
+buildings:
+  Market: {effects: {tax_yield: 1}, description: +1 Mon when taxing}
+  Farm: {effects: {levy_bonus: 1}, description: +1 levy when recruiting}
+  School: {effects: {research_knowledge: 1}, description: +1 Knowledge when researching}
+  Castle: {cost: 8, effects: {fortress: 1}, description: Garrison and defence; also costs Fortress Points}

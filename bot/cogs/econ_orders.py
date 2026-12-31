@@ -18,6 +18,10 @@ _BUILDING_SLOTS_COMMAND = (
 )
 
 
+# Command options are fixed when the bot starts.
+_EXPERIMENT_RATE = game().order("conduct_experiments", "mon_per_knowledge")
+
+
 class BuildingReplaceView(discord.ui.View):
     """A Select menu that asks the player which existing building to demolish."""
 
@@ -493,7 +497,7 @@ class EconOrdersCog(OrderBase):
 
     @econ_group.command(
         name="facilitate-foreign-trade",
-        description="Open ports to trade. Incoming domestic trade missions yield +1 Mon/Knowledge to your clan this turn.",
+        description="Open ports to trade. Incoming domestic trade missions benefit your clan this turn.",
     )
     @require_unlocked()
     @app_commands.describe(
@@ -632,6 +636,8 @@ class EconOrdersCog(OrderBase):
                     f"Building **{building}** not found.", ephemeral=True
                 )
                 return
+
+            await self._require_presence(character, province, "oversee_construction")
 
             building_type = building_row.get("building_type", "")
             province_type = province_row.get("province_type", "")
@@ -898,11 +904,11 @@ class EconOrdersCog(OrderBase):
 
     @econ_group.command(
         name="conduct-experiments",
-        description="Requires a Laboratory. Convert Mon to Knowledge (3 Mon = 1 Knowledge, must be multiple of 3).",
+        description=f"Requires a Laboratory. Convert Mon to Knowledge ({_EXPERIMENT_RATE} Mon = 1 Knowledge).",
     )
     @require_unlocked()
     @app_commands.describe(
-        mon="Mon to spend (must be a multiple of 3 — 3 Mon = 1 Knowledge).",
+        mon=f"Mon to spend (must be a multiple of {_EXPERIMENT_RATE} — {_EXPERIMENT_RATE} Mon = 1 Knowledge).",
         set_for="Daimyo only: set this mission for a clan member who has not submitted one.",
     )
     @app_commands.autocomplete(
@@ -913,14 +919,15 @@ class EconOrdersCog(OrderBase):
         self,
         interaction: discord.Interaction,
         province: str,
-        mon: app_commands.Range[int, 3],
+        mon: app_commands.Range[int, _EXPERIMENT_RATE],
         set_for: str | None = None,
     ) -> None:
         await interaction.response.defer(ephemeral=True)
         try:
-            if mon % 3 != 0:
+            rate = game().order("conduct_experiments", "mon_per_knowledge")
+            if mon % rate != 0:
                 await interaction.followup.send(
-                    f"**{mon}** is not a multiple of 3. Enter an amount divisible by 3 (e.g. 3, 6, 9…).",
+                    f"**{mon}** is not a multiple of {rate}. Enter an amount divisible by {rate} (e.g. {rate}, {rate * 2}, {rate * 3}…).",
                     ephemeral=True,
                 )
                 return
@@ -971,7 +978,7 @@ class EconOrdersCog(OrderBase):
                 submitted_by=str(interaction.user.id),
                 character=character,
             )
-            knowledge_gained = mon // 3
+            knowledge_gained = mon // rate
             await interaction.followup.send(
                 f"Action set: **Conduct Experiments** at **{province}** — spending **{mon} Mon** for **{knowledge_gained} Knowledge**.",
                 ephemeral=True,
@@ -1016,8 +1023,9 @@ class EconOrdersCog(OrderBase):
                 return
 
             gs = await game_state.get_game_state(self.bot.db)
-            shogun_clan = (gs.get("shogun_clan") or "") if gs else ""
-            from bot.cogs.resolvers import _reputation_tier
+            from bot.cogs.resolvers import _reputation_tier, _shogun_clan
+
+            shogun_clan = _shogun_clan(gs)
 
             from bot.services.queries import clans as clan_queries
 
@@ -1047,6 +1055,7 @@ class EconOrdersCog(OrderBase):
 
             # Only one character per faction may recruit at a time
             capital = await self._get_own_capital(faction)
+            await self._require_presence(character, capital, "recruit_character")
             if await self._check_faction_conflict(
                 faction, "recruit_character", capital, character.get("discord_id")
             ):
@@ -1119,11 +1128,8 @@ class EconOrdersCog(OrderBase):
                     )
                 return message + (f"\n{warning}" if warning else "")
 
-            cost = (
-                0
-                if _reputation_tier(int((clan_rec or {}).get("reputation_score") or 0))
-                == "honorable"
-                else 4
+            cost = game().recruit_cost(
+                _reputation_tier(int((clan_rec or {}).get("reputation_score") or 0))
             )
             view = RecruitView(
                 panel_owner.id, dead_players=dead_players, on_choice=_choose
@@ -1188,6 +1194,8 @@ class EconOrdersCog(OrderBase):
                     ephemeral=True,
                 )
                 return
+
+            await self._require_presence(character, province, "remove_building")
 
             demolishable = [
                 province_row.get(slot, "")

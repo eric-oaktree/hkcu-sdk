@@ -1,8 +1,10 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { calcArmyCS, calcLeaderCS } from "@/lib/army-cs";
+import { calcArmyCS, calcLeaderCS, type TechLevels } from "@/lib/army-cs";
+import { getPackRules } from "@/lib/actions/pack-rules";
 import { listUnitTypes } from "@/lib/actions/unit-types";
 import { parseUnits, type UnitCounts } from "@/lib/units";
 
@@ -10,11 +12,11 @@ export type ArmyStrengthRow = {
   army_name: string;
   clan: string;
   location: string;
+  terrain: string;
   units: UnitCounts;
   leader_name: string | null;
   leader_cs: number;
   unit_cs: number;
-  unit_cs_plains: number;
   total_cs: number;
 };
 
@@ -31,12 +33,14 @@ const UpdateArmySchema = ArmySchema.omit({ army_name: true }).extend({
 });
 
 export async function listArmies() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM armies ORDER BY army_name`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createArmy(data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = ArmySchema.safeParse({
     ...raw,
@@ -60,6 +64,7 @@ export async function createArmy(data: FormData) {
 }
 
 export async function updateArmy(pk: string, data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = UpdateArmySchema.safeParse({
     ...raw,
@@ -88,6 +93,7 @@ export async function updateArmy(pk: string, data: FormData) {
 }
 
 export async function deleteArmy(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM armies WHERE army_name = ${pk}`;
@@ -98,8 +104,11 @@ export async function deleteArmy(pk: string) {
 }
 
 export async function listArmyCombatStrength(): Promise<ArmyStrengthRow[]> {
+  await requireRole("protected");
   const sql = getDb();
-  const unitTypes = await listUnitTypes();
+  const [unitTypes, rules] = await Promise.all([listUnitTypes(), getPackRules()]);
+  // The bot fills in the rules when it starts; without them there is nothing to go by.
+  if (!rules) return [];
   const rows = await sql`
     SELECT
       a.army_name,
@@ -109,39 +118,37 @@ export async function listArmyCombatStrength(): Promise<ArmyStrengthRow[]> {
       c.character_name  AS leader_name,
       c.title           AS leader_title,
       c.status          AS leader_status,
-      COALESCE((k.tech_levels->>'warfare')::int, 0) AS clan_warfare,
-      COALESCE((k.tech_levels->>'piety')::int, 0) AS clan_piety,
+      COALESCE(p.province_terrain, '') AS terrain,
+      COALESCE(k.tech_levels, '{}'::jsonb) AS tech_levels,
       COALESCE(cl.reputation_score, 0) AS clan_reputation
     FROM armies a
     LEFT JOIN characters c ON c.discord_id = a.leader_id
     LEFT JOIN clan_knowledge k ON k.clan = a.clan
     LEFT JOIN clans cl ON cl.clan_name = a.clan
+    LEFT JOIN provinces p ON p.province_name = a.location
     ORDER BY a.army_name
   `;
 
   return rows.map((row) => {
     const units = (row.units ?? {}) as UnitCounts;
-    const piety = Number(row.clan_piety);
-    const reputationScore = Number(row.clan_reputation);
+    const levels = (row.tech_levels ?? {}) as TechLevels;
+    const terrain = String(row.terrain ?? "");
     const isActiveLeader =
       row.leader_name != null &&
       !["dead", "captured"].includes(String(row.leader_status ?? "").toLowerCase());
 
-    const unit_cs        = calcArmyCS(units, unitTypes, piety, "", reputationScore);
-    const unit_cs_plains = calcArmyCS(units, unitTypes, piety, "Plains", reputationScore);
-    const leader_cs      = isActiveLeader
-      ? calcLeaderCS(Number(row.clan_warfare), String(row.leader_title ?? ""))
-      : 0;
+    const unit_cs = calcArmyCS(units, unitTypes, rules, levels, terrain, Number(row.clan_reputation));
+    const leader_cs = isActiveLeader ? calcLeaderCS(rules, levels, String(row.leader_title ?? "")) : 0;
 
     return {
       army_name:      String(row.army_name),
       clan:           String(row.clan),
       location:       String(row.location),
+      terrain,
       units,
       leader_name:    isActiveLeader ? String(row.leader_name) : null,
       leader_cs,
       unit_cs,
-      unit_cs_plains,
       total_cs: unit_cs + leader_cs,
     };
   });

@@ -4,7 +4,10 @@ import logging
 import random
 from typing import TYPE_CHECKING
 
+from bot.cogs._order_effects import OrderEffects
+from bot.cogs._order_base import buildings_in
 from bot.game import game
+from bot.game.orders import signed
 
 if TYPE_CHECKING:
     from bot.cogs.resolvers import GameState, ResolversCog
@@ -34,17 +37,28 @@ async def _create_jail_thread(
     )
 
 
+def within_reach(
+    start: str, destination: str, connections: list[dict], reach: int | None
+) -> bool:
+    """Can a character travel this far in a turn? Any border counts, mountains too.
+
+    ``reach`` None is unlimited. A character who isn't on the map yet may go anywhere.
+    """
+    if reach is None or not start or start == destination:
+        return True
+    return destination in _provinces_within_hops(start, connections, reach)
+
+
 async def resolve_move(
     cog: "ResolversCog",
     characters: list[dict],
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
     """Resolve /social move."""
-    from bot.services.queries import knowledge as know_queries
-
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
-    clan_knowledge_delta: dict[str, int] = {}
+    fx = OrderEffects(cog, state, "travel")
+    reach = fx.value("range")
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -71,32 +85,34 @@ async def resolve_move(
                     f"**{name}** could not follow their target (not found this turn) — no movement.",
                 )
                 continue
-            character = dict(character, location=destination)
         else:
             destination = character.get("location", "Unknown")
 
-        current_auth = int(character.get("authority") or 0)
-        updates.append((discord_id, {"authority": max(0, current_auth - 1)}))
-        clan_knowledge_delta[faction] = clan_knowledge_delta.get(faction, 0) + 1
+        # Checked again here: a followed player may be anywhere.
+        start = character.get("current_location") or ""
+        if not within_reach(start, destination, state.province_connections, reach):
+            await cog._post_to_channel(
+                orders_channel,
+                f"**{name}** could not travel: the destination is more than "
+                f"{reach} province(s) away.",
+            )
+            await cog._append_mission_log(character, state)
+            updates.append(
+                (discord_id, {"location": "", "mission": "", "order_meta": ""})
+            )
+            continue
+
+        fx.apply(updates, character)
+        character = dict(character, location=destination)
         await cog._append_mission_log(character, state)
-        await cog._append_character_log(character, state, knowledge_gained=1)
+        await cog._append_character_log(character, state, **fx.log())
         await cog._post_to_channel(
             orders_channel,
             f"**{name}** traveled to **{destination}**.",
         )
         updates.append((discord_id, _movement_update(character)))
 
-    for faction, k_delta in clan_knowledge_delta.items():
-        k_row = next((k for k in state.knowledge if k.get("clan") == faction), None)
-        if k_row is None:
-            continue
-        current_knowledge = int(k_row.get("knowledge") or 0)
-        new_knowledge = current_knowledge + k_delta
-        await know_queries.update_clan_knowledge(
-            cog.bot.db, faction, knowledge=new_knowledge
-        )
-        k_row["knowledge"] = new_knowledge
-
+    await fx.settle()
     return updates, messages
 
 
@@ -108,6 +124,7 @@ async def resolve_slander_opponent(
     """Resolve /social slander-opponent."""
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "slander_opponent")
 
     world_decs = cog._get_named_channel("world_decs")
 
@@ -139,25 +156,20 @@ async def resolve_slander_opponent(
             continue
 
         target_discord_id = target_row.get("discord_id", "")
-        is_ronin = not faction
-        target_auth_loss = 5 // 4 if is_ronin else 5
-        actor_auth_loss = 2
+        target_change = fx.value("target_authority", character)
         current_authority = int(target_row.get("authority") or 0)
-        new_authority = max(0, current_authority - target_auth_loss)
+        new_authority = max(0, current_authority + target_change)
 
         if target_discord_id:
             updates.append((target_discord_id, {"authority": new_authority}))
         # Update in-memory so stacked slanders on the same target accumulate correctly.
         target_row["authority"] = new_authority
 
-        actor_auth = int(character.get("authority") or 0)
-        updates.append(
-            (discord_id, {"authority": max(0, actor_auth - actor_auth_loss)})
-        )
+        fx.apply(updates, character)
         await cog._append_mission_log(character, state)
         await cog._post_to_channel(
             orders_channel,
-            f"**{actor_name}** spread slander against **{target_name}** in **{character.get('location', 'Unknown')}**, tarnishing their reputation (−{target_auth_loss} Authority).",
+            f"**{actor_name}** spread slander against **{target_name}** in **{character.get('location', 'Unknown')}**, tarnishing their reputation ({signed(target_change)} Authority).",
         )
         await cog._post_to_channel(
             world_decs,
@@ -165,6 +177,7 @@ async def resolve_slander_opponent(
         )
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -176,6 +189,7 @@ async def resolve_bestow_praises(
     """Resolve /social bestow-praises."""
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "bestow_praises")
 
     world_decs = cog._get_named_channel("world_decs")
 
@@ -208,20 +222,20 @@ async def resolve_bestow_praises(
             continue
 
         target_discord_id = target_row.get("discord_id", "")
-        is_ronin = not faction
-        target_auth_gain = 2 // 4 if is_ronin else 2
+        target_change = fx.value("target_authority", character)
         current_authority = int(target_row.get("authority") or 0)
-        new_authority = current_authority + target_auth_gain
+        new_authority = max(0, current_authority + target_change)
 
         if target_discord_id:
             updates.append((target_discord_id, {"authority": new_authority}))
         # Update in-memory so stacked praises on the same target accumulate correctly.
         target_row["authority"] = new_authority
+        fx.apply(updates, character)
 
         await cog._append_mission_log(character, state)
         await cog._post_to_channel(
             orders_channel,
-            f"**{actor_name}** publicly praised **{target_name}**'s deeds in **{character.get('location', 'Unknown')}**, elevating their standing (+{target_auth_gain} Authority).",
+            f"**{actor_name}** publicly praised **{target_name}**'s deeds in **{character.get('location', 'Unknown')}**, elevating their standing ({signed(target_change)} Authority).",
         )
         await cog._post_to_channel(
             world_decs,
@@ -229,6 +243,7 @@ async def resolve_bestow_praises(
         )
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -240,6 +255,7 @@ async def resolve_praise_self(
     """Resolve /social promote-self."""
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "promote_self")
 
     world_decs = cog._get_named_channel("world_decs")
 
@@ -253,17 +269,11 @@ async def resolve_praise_self(
         orders_channel = (
             cog._get_named_channel(f"{faction.lower()}_orders") if faction else None
         )
-        is_ronin = not faction
-        auth_gain = 10 // 4 if is_ronin else 10
-        current_authority = int(character.get("authority") or 0)
-        new_authority = current_authority + auth_gain
-
-        updates.append((discord_id, {"authority": new_authority}))
-        character["authority"] = new_authority
+        fx.apply(updates, character)
         await cog._append_mission_log(character, state)
         await cog._post_to_channel(
             orders_channel,
-            f"**{name}** made a grand proclamation in **{character.get('location', 'Unknown')}**, boosting their own Authority (+{auth_gain}).",
+            f"**{name}** made a grand proclamation in **{character.get('location', 'Unknown')}**, boosting their own Authority ({signed(fx.value('authority', character))}).",
         )
         await cog._post_to_channel(
             world_decs,
@@ -271,6 +281,7 @@ async def resolve_praise_self(
         )
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -291,6 +302,7 @@ async def resolve_establish_relations(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "establish_relations")
 
     guild = cog.bot.get_guild(cog.bot.config.guild_id)
 
@@ -305,7 +317,6 @@ async def resolve_establish_relations(
         orders_channel = (
             cog._get_named_channel(f"{faction.lower()}_orders") if faction else None
         )
-        current_auth = int(character.get("authority") or 0)
 
         # Check if a channel for this pair already exists (either name order)
         existing = None
@@ -330,8 +341,7 @@ async def resolve_establish_relations(
                 f"**{name}** sought to establish relations with **{target_clan}**, but diplomatic channels already exist.",
             )
             await cog._append_mission_log(character, state)
-            updates.append((discord_id, {"authority": current_auth + 1}))
-            character["authority"] = current_auth + 1
+            fx.apply(updates, character)
             updates.append((discord_id, _movement_update(character)))
             continue
 
@@ -400,10 +410,10 @@ async def resolve_establish_relations(
         )
 
         await cog._append_mission_log(character, state)
-        updates.append((discord_id, {"authority": current_auth + 1}))
-        character["authority"] = current_auth + 1
+        fx.apply(updates, character)
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -418,6 +428,7 @@ async def resolve_infiltrate_province(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "infiltrate_province")
 
     guild = cog.bot.get_guild(cog.bot.config.guild_id)
     world_decs = cog._get_named_channel("world_decs")
@@ -429,6 +440,17 @@ async def resolve_infiltrate_province(
     for character in characters:
         discord_id = character.get("discord_id", "")
         if not discord_id:
+            continue
+
+        # Without captivity a caught spy was sent home before learning anything.
+        if not game().has("captivity") and discord_id in getattr(
+            cog, "_counterspy_caught_spy_ids", set()
+        ):
+            fx.apply(updates, character)
+            await cog._append_mission_log(character, state)
+            updates.append(
+                (discord_id, {"location": "", "mission": "", "order_meta": ""})
+            )
             continue
 
         name = character.get("character_name", "Unknown")
@@ -454,7 +476,9 @@ async def resolve_infiltrate_province(
             continue
 
         if sabotage_flag:
-            province_drain[province_name] = province_drain.get(province_name, 0) + 1
+            province_drain[province_name] = province_drain.get(
+                province_name, 0
+            ) + fx.value("stockpile_drain")
 
         # --- Intel embed ---
         current_tax = int(province_row.get("tax_stockpile_current") or 0)
@@ -538,8 +562,8 @@ async def resolve_infiltrate_province(
                 )
 
         # --- Risk roll ---
-        capture_chance = 3
-        kill_chance = 3
+        capture_chance = fx.value("capture_chance")
+        kill_chance = fx.value("kill_chance")
 
         best_authority = 0
         for army in province_armies:
@@ -554,12 +578,29 @@ async def resolve_infiltrate_province(
                         best_authority = auth
 
         capture_chance += best_authority
+        if not game().has("captivity"):
+            capture_chance = 0
         kill_chance += best_authority
 
-        roll = random.randint(1, 100)
-        current_auth = int(character.get("authority") or 0)
-
         controlling_faction = province_row.get("controlled_by", "")
+        if controlling_faction != faction:
+            watch = game().bonus(
+                "spy_defense",
+                knowledge=next(
+                    (
+                        k
+                        for k in state.knowledge
+                        if controlling_faction and k.get("clan") == controlling_faction
+                    ),
+                    None,
+                ),
+                buildings=buildings_in(province_row),
+            )
+            capture_chance += watch if game().has("captivity") else 0
+            kill_chance += watch
+
+        roll = random.randint(1, 100)
+
         owner_orders_channel = (
             cog._get_named_channel(f"{controlling_faction.lower()}_orders")
             if controlling_faction
@@ -569,9 +610,8 @@ async def resolve_infiltrate_province(
         # Spies already targeted by a counterspy this turn auto-escape the risk roll.
         counterspy_checked = getattr(cog, "_counterspy_checked_spy_ids", set())
         if discord_id in counterspy_checked:
-            # Authority -2 still applies even for counterspy-targeted spies (spec section 4).
-            updates.append((discord_id, {"authority": max(0, current_auth - 2)}))
-            character["authority"] = max(0, current_auth - 2)
+            # The order still costs Authority for counterspy-targeted spies (spec section 4).
+            fx.apply(updates, character)
             await cog._append_mission_log(character, state)
             # Counterspy-caught spies must not overwrite the jail current_location set by
             # the counterspy resolver — only clear the mission fields.
@@ -585,10 +625,8 @@ async def resolve_infiltrate_province(
             continue
 
         was_captured = roll <= capture_chance
-        # Authority: always -2 (prisoners keep their Authority; it drives escape odds).
-        auth_update = max(0, current_auth - 2)
-        updates.append((discord_id, {"authority": auth_update}))
-        character["authority"] = auth_update
+        # Applies whatever happens (prisoners keep their Authority; it drives escape odds).
+        fx.apply(updates, character)
         jail_capital = None
 
         if was_captured:
@@ -704,7 +742,7 @@ async def resolve_infiltrate_province(
 
     # Batch-write province stockpile drains; also update in-memory so downstream
     # resolvers (tax_province, recruit_levies, etc.) see the drained values.
-    if province_drain:
+    if any(province_drain.values()):
         province_batch: list[tuple[str, dict]] = []
         for pname, drain in province_drain.items():
             prow = next(
@@ -730,6 +768,7 @@ async def resolve_infiltrate_province(
         if province_batch:
             await prov_queries.update_provinces_bulk(cog.bot.db, province_batch)
 
+    await fx.settle()
     return updates, messages
 
 
@@ -742,7 +781,7 @@ async def resolve_counterspy(
 
     Resolves BEFORE infiltrate_province. Each counterspy selects one enemy spy
     in the faction's controlled territory and makes a contested authority roll:
-      chance = clamp(50 + (cs_auth - spy_auth) * 2.5, 0, 100)
+      chance = clamp(catch_chance + (cs_auth - spy_auth) * catch_per_authority, 0, 100)
     On a miss the spy's province (not faction) is revealed to the counterspy's
     orders channel. On a catch, faction and province are revealed. Targeted spies
     (caught or not) are recorded in cog._counterspy_checked_spy_ids so
@@ -752,6 +791,7 @@ async def resolve_counterspy(
     """
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "counterspy")
 
     # Build province → controlled_by lookup
     province_controlled_by: dict[str, str] = {
@@ -811,12 +851,42 @@ async def resolve_counterspy(
 
                 # Contested authority roll
                 spy_auth = int(spy.get("authority") or 0)
-                chance = max(0.0, min(100.0, 50.0 + (cs_auth - spy_auth) * 2.5))
+                chance = fx.value("catch_chance")
+                chance += (cs_auth - spy_auth) * fx.value("catch_per_authority")
+                chance = max(0.0, min(100.0, chance))
                 roll = random.randint(1, 100)
                 caught = roll <= chance
 
                 spy_mission = spy.get("mission", "")
-                if caught and spy_discord_id:
+                if caught and spy_discord_id and not game().has("captivity"):
+                    cog._counterspy_caught_spy_ids.add(spy_discord_id)
+                    home = next(
+                        (
+                            c.get("capital")
+                            for c in state.clans
+                            if spy_faction and c.get("clan_name") == spy_faction
+                        ),
+                        "",
+                    )
+                    if home:
+                        updates.append((spy_discord_id, {"current_location": home}))
+                    if spy_mission == "rally_peasants":
+                        await _reset_rally_progress(cog.bot.db, spy_discord_id)
+                    await cog._post_to_channel(
+                        orders_channel,
+                        f"**{counterspy_name}** caught **{spy_name}** at work in "
+                        f"**{spy_province}** and drove them out.",
+                    )
+                    await cog._post_to_channel(
+                        cog._get_named_channel(
+                            f"{spy_faction.lower()}_orders"
+                            if spy_faction
+                            else "world_decs"
+                        ),
+                        f"**{spy_name}** was caught in **{spy_province}** and driven "
+                        "out. Their work there came to nothing.",
+                    )
+                elif caught and spy_discord_id:
                     updates.append(
                         (
                             spy_discord_id,
@@ -898,9 +968,11 @@ async def resolve_counterspy(
                     f"**{counterspy_name}** completed a counter spy mission but found none.",
                 )
 
+            fx.apply(updates, counterspy_char)
             await cog._append_mission_log(counterspy_char, state)
             updates.append((counterspy_id, _movement_update(counterspy_char)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -946,13 +1018,13 @@ def _flee_threshold(
     loser_leads_army: bool,
 ) -> int:
     """Compute d20 flee threshold for the loser (flee if roll ≤ threshold)."""
-    threshold = 10
-    threshold -= authority_gap  # -1 per point of gap
+    rules = game().contest
+    threshold = rules["base_threshold"] - authority_gap * rules["per_authority"]
     if loser_has_fortress:
-        threshold += 4
+        threshold += rules["fortress_bonus"]
     if loser_leads_army:
-        threshold += 3
-    return max(2, min(18, threshold))
+        threshold += rules["army_bonus"]
+    return max(rules["threshold_min"], min(rules["threshold_max"], threshold))
 
 
 def _living_player_daimyo(roster: list[dict], faction: str) -> dict | None:
@@ -990,6 +1062,7 @@ async def resolve_claim_daimyo(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "claim_daimyo")
 
     guild = cog.bot.get_guild(cog.bot.config.guild_id)
     daimyo_role = (
@@ -1088,6 +1161,7 @@ async def resolve_claim_daimyo(
                 orders_channel,
                 f"**{usurper_name}** has taken the vacant Daimyo title.",
             )
+            fx.apply(updates, usurper)
             await cog._post_to_channel(
                 umpire_channel,
                 f"🎲 **Claim Daimyo** | **{usurper_name}** ({faction}) took the "
@@ -1147,9 +1221,12 @@ async def resolve_claim_daimyo(
         )
         threshold = _flee_threshold(authority_gap, loser_fortress, loser_leads_army)
         flee_roll = random.randint(1, 20)
-        loser_flees = flee_roll <= threshold - 2
-        loser_captured = (threshold - 1) <= flee_roll <= (threshold + 2)
-        # dies if neither (flee_roll >= threshold + 3)
+        over = flee_roll - threshold
+        loser_flees = over <= -game().contest["flee_margin"]
+        loser_captured = not loser_flees and over <= game().contest["capture_margin"]
+        # dies if neither
+        if loser_captured and not game().has("captivity"):
+            loser_flees, loser_captured = True, False
 
         loser_id = loser.get("discord_id", "")
         winner_id = winner.get("discord_id", "")
@@ -1220,9 +1297,11 @@ async def resolve_claim_daimyo(
                         cog.bot.db, army_name, leader_id=loser_id, clan=rebel_faction
                     )
                 else:
-                    # No army — exile to a random province within 2 hops of the capital
+                    # No army — exile to a random province near the capital
                     reachable = _provinces_within_hops(
-                        capital, state.province_connections, 2
+                        capital,
+                        state.province_connections,
+                        game().contest["exile_range"],
                     )
                     exile_province = (
                         random.choice(list(reachable)) if reachable else capital
@@ -1384,6 +1463,7 @@ async def resolve_claim_daimyo(
 
         # World announcement (only when usurper wins)
         if winner is usurper:
+            fx.apply(updates, usurper)
             await cog._post_to_channel(
                 world_decs_channel,
                 f"**{winner.get('character_name', 'Unknown')}** has claimed the position of Daimyo of clan **{faction}**.",
@@ -1395,6 +1475,7 @@ async def resolve_claim_daimyo(
         if not (loser is usurper and loser_captured):
             updates.append((usurper_id, _movement_update(usurper)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1403,11 +1484,10 @@ async def resolve_infamize_clan(
     characters: list[dict],
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
-    """Resolve /social infamize-clan. −3 rep to own clan; broadcast to world_decs."""
-    from bot.cogs.resolvers import _update_rep_notify
-
+    """Resolve /social infamize-clan. Lowers own clan's Reputation; broadcast to world_decs."""
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "infamize_clan")
     world_decs = cog._get_named_channel("world_decs")
 
     for character in characters:
@@ -1417,15 +1497,14 @@ async def resolve_infamize_clan(
         name = character.get("character_name", "Unknown")
         faction = character.get("faction", "")
 
-        await _update_rep_notify(
-            cog, faction, -3, state=state, reason="Spread shame upon own clan"
-        )
+        fx.apply(updates, character, reason="Spread shame upon own clan")
 
-        msg = f"**{name}** of **{faction}** has brought shame upon their clan. (−3 Reputation)"
+        msg = f"**{name}** of **{faction}** has brought shame upon their clan. ({signed(fx.value('reputation'))} Reputation)"
         await cog._post_to_channel(world_decs, msg)
         await cog._append_mission_log(character, state)
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1434,11 +1513,10 @@ async def resolve_promote_clan(
     characters: list[dict],
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
-    """Resolve /social promote-clan. +3 rep to own clan; broadcast to world_decs."""
-    from bot.cogs.resolvers import _update_rep_notify
-
+    """Resolve /social promote-clan. Raises own clan's Reputation; broadcast to world_decs."""
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "promote_clan")
     world_decs = cog._get_named_channel("world_decs")
 
     for character in characters:
@@ -1448,15 +1526,14 @@ async def resolve_promote_clan(
         name = character.get("character_name", "Unknown")
         faction = character.get("faction", "")
 
-        await _update_rep_notify(
-            cog, faction, 3, state=state, reason="Promote clan honour"
-        )
+        fx.apply(updates, character, reason="Promote clan honour")
 
-        msg = f"**{name}** of **{faction}** has promoted their clan's honour. (+3 Reputation)"
+        msg = f"**{name}** of **{faction}** has promoted their clan's honour. ({signed(fx.value('reputation'))} Reputation)"
         await cog._post_to_channel(world_decs, msg)
         await cog._append_mission_log(character, state)
         updates.append((discord_id, _movement_update(character)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1489,6 +1566,9 @@ async def resolve_claim_shogunate(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "claim_shogunate")
+    lead = fx.value("lead_percent")
+    needed_ratio = 1 + lead / 100
 
     guild = cog.bot.get_guild(cog.bot.config.guild_id)
     shogun_role = (
@@ -1561,8 +1641,8 @@ async def resolve_claim_shogunate(
                 int(shogun_char.get("authority") or 0) if shogun_char else None
             )
 
-            province_ok = clan_provinces >= shogun_provinces * 1.25
-            units_ok = clan_units >= shogun_units * 1.25
+            province_ok = clan_provinces >= shogun_provinces * needed_ratio
+            units_ok = clan_units >= shogun_units * needed_ratio
             authority_ok = (
                 shogun_authority is None or claimant_authority > shogun_authority
             )
@@ -1573,13 +1653,13 @@ async def resolve_claim_shogunate(
                 name = character.get("character_name", "Unknown")
                 shortfalls: list[str] = []
                 if not province_ok:
-                    needed = math.ceil(shogun_provinces * 1.25)
+                    needed = math.ceil(shogun_provinces * needed_ratio)
                     shortfalls.append(
                         f"— **Provinces**: your clan holds **{clan_provinces}**; the Shogunate holds **{shogun_provinces}** (you need ≥ **{needed}**)"
                     )
                 if not units_ok:
                     shortfalls.append(
-                        f"— **Deployed forces**: your **{clan_units}** deployed units did not outnumber the Shogunate's forces by the required 25%"
+                        f"— **Deployed forces**: your **{clan_units}** deployed units did not outnumber the Shogunate's forces by the required {lead}%"
                     )
                 if not authority_ok:
                     shortfalls.append(
@@ -1589,7 +1669,7 @@ async def resolve_claim_shogunate(
                 await cog._post_to_channel(
                     orders_channel,
                     f"**{name}**'s bid for the Shogunate has failed.\n"
-                    f"To challenge the Shogunate your clan must control 25% more provinces and deploy 25% more forces than the reigning clan, and you must hold higher Authority than the current Shogun.\n"
+                    f"To challenge the Shogunate your clan must control {lead}% more provinces and deploy {lead}% more forces than the reigning clan, and you must hold higher Authority than the current Shogun.\n"
                     f"{shortfall_str}",
                 )
                 # Notify the Shogun's orders channel — province count is public; auth/units are not
@@ -1603,8 +1683,8 @@ async def resolve_claim_shogunate(
                 )
                 # Umpire gets full numbers for both sides
                 umpire_checks = (
-                    f"Provinces: {clan_provinces} vs {shogun_provinces} (need ≥ {shogun_provinces * 1.25:.2f}) → {'✅' if province_ok else '❌'} | "
-                    f"Units: {clan_units} vs {shogun_units} (need ≥ {shogun_units * 1.25:.2f}) → {'✅' if units_ok else '❌'} | "
+                    f"Provinces: {clan_provinces} vs {shogun_provinces} (need ≥ {shogun_provinces * needed_ratio:.2f}) → {'✅' if province_ok else '❌'} | "
+                    f"Units: {clan_units} vs {shogun_units} (need ≥ {shogun_units * needed_ratio:.2f}) → {'✅' if units_ok else '❌'} | "
                     f"Authority: {claimant_authority} vs {'vacant' if shogun_authority is None else shogun_authority} → {'✅' if authority_ok else '❌'}"
                 )
                 await cog._post_to_channel(
@@ -1698,7 +1778,7 @@ async def resolve_claim_shogunate(
     winner_orders_channel = cog._get_named_channel(f"{winner_faction.lower()}_orders")
     await cog._post_to_channel(
         winner_orders_channel,
-        f"**{winner.get('character_name', 'Unknown')}** has claimed the Shogunate for clan **{winner_faction}**! (+12 Authority)",
+        f"**{winner.get('character_name', 'Unknown')}** has claimed the Shogunate for clan **{winner_faction}**! ({signed(fx.value('authority'))} Authority)",
     )
 
     # Umpire report
@@ -1725,10 +1805,10 @@ async def resolve_claim_shogunate(
 
     await cog._append_mission_log(winner, state)
     if winner_id:
-        current_auth = int(winner.get("authority") or 0)
-        updates.append((winner_id, {"authority": current_auth + 12}))
+        fx.apply(updates, winner)
         updates.append((winner_id, _movement_update(winner)))
 
+    await fx.settle()
     return updates, messages
 
 
@@ -1738,8 +1818,11 @@ async def resolve_track_down(
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
     """Resolve /social track-down. Reveals target's current location, mission, and end-of-turn location."""
+    from bot.cogs.resolvers import _ends_turn_at
+
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "track_down")
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -1780,7 +1863,7 @@ async def resolve_track_down(
             target_faction = target_char.get("faction", "Unknown")
             last_location = target_char.get("current_location", "Unknown")
             mission = target_char.get("mission", "idle") or "idle"
-            end_location = target_char.get("location", "") or last_location
+            end_location = _ends_turn_at(target_char) or last_location
             report = (
                 f"**{name}** tracked down **{target_name}** ({target_faction}):\n"
                 f"• Last known location: **{last_location}**\n"
@@ -1788,21 +1871,13 @@ async def resolve_track_down(
                 f"• End-of-turn location: **{end_location}**"
             )
             await cog._post_to_channel(orders_channel, report)
+            fx.apply(updates, character)
 
         await cog._append_mission_log(character, state)
         updates.append((discord_id, {"location": "", "mission": "", "order_meta": ""}))
 
+    await fx.settle()
     return updates, messages
-
-
-_RALLY_BASE_REBEL_LEVIES = 5
-
-_RALLY_TIER_THRESHOLD: dict[str, int] = {
-    "neutral": 3,
-    "dishonorable": 2,
-    "pariah": 1,
-    "": 1,  # uncontrolled province — no resistance
-}
 
 
 async def _reset_rally_progress(db, discord_id: str) -> None:
@@ -1833,7 +1908,7 @@ async def resolve_rally_peasants(
 
     Multi-attempt mechanic: the ronin must agitate the same province across
     multiple turns before the rebellion triggers. Threshold depends on the
-    controlling clan's reputation tier (neutral=3, dishonorable=2, pariah=1).
+    controlling clan's reputation tier (the pack's `rebellion` settings).
     Each attempt notifies the controlling clan. Progress resets if the ronin
     moves to a different province. Counterspy can catch and capture the ronin,
     which also resets their progress.
@@ -1848,6 +1923,7 @@ async def resolve_rally_peasants(
 
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
+    fx = OrderEffects(cog, state, "rally_peasants")
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -1907,7 +1983,7 @@ async def resolve_rally_peasants(
 
         controlling_clan = province_row.get("controlled_by", "") or ""
 
-        # Rally Peasants is only allowed against neutral/dishonorable/pariah clans
+        # Some reputation tiers can't be rebelled against (0 attempts)
         controlling_tier = ""
         if controlling_clan:
             from bot.cogs.resolvers import _reputation_tier
@@ -1920,7 +1996,7 @@ async def resolve_rally_peasants(
                 (controlling_clan_row or {}).get("reputation_score") or 0
             )
             controlling_tier = _reputation_tier(controlling_rep)
-            if controlling_tier not in ("neutral", "dishonorable", "pariah"):
+            if not game().rally_attempts(controlling_tier):
                 await cog._post_to_channel(
                     umpire_channel,
                     f"**{name}** failed to rally peasants in **{province_name}** — "
@@ -2006,7 +2082,7 @@ async def resolve_rally_peasants(
             continue
 
         # --- Multi-attempt progress tracking ---
-        threshold = _RALLY_TIER_THRESHOLD.get(controlling_tier, 1)
+        threshold = game().rally_attempts(controlling_tier)
 
         async with cog.bot.db.acquire() as conn:
             progress_row = await conn.fetchrow(
@@ -2037,6 +2113,8 @@ async def resolve_rally_peasants(
                     discord_id,
                 )
                 attempt_count = (progress_row["attempt_count"] or 0) + 1
+
+        fx.apply(updates, character)
 
         # Notify the controlling clan that peasants are restless
         if controlling_clan:
@@ -2198,9 +2276,8 @@ async def resolve_rally_peasants(
         character["title"] = game().leader_title
 
         # Convert province manpower into rebel army using the province's levy type.
-        # 3× the stockpile reflects peasant mobilisation outpacing normal recruitment.
         manpower = int(province_row.get("manpower_stockpile_current") or 0)
-        levy_units = manpower * 3
+        levy_units = manpower * game().rebellion["levies_per_manpower"]
         unit_type = province_row.get("unit_produced_type", "")
         default_levy = game().default_levy
         levy_column = unit_type if unit_type in game().levies else default_levy
@@ -2215,7 +2292,7 @@ async def resolve_rally_peasants(
             **dict.fromkeys(game().units, 0),
         }
         army_data[levy_column] = levy_units
-        army_data[default_levy] += _RALLY_BASE_REBEL_LEVIES
+        army_data[default_levy] += game().rebellion["levies"]
         await army_queries.create_army(cog.bot.db, army_data)
         # Battles run later this pass off state.armies — add the rebels so they
         # fight (or occupy) this turn rather than sitting out until next turn.
@@ -2294,4 +2371,5 @@ async def resolve_rally_peasants(
         await cog._append_mission_log(character, state)
         updates.append((discord_id, {"location": "", "mission": "", "order_meta": ""}))
 
+    await fx.settle()
     return updates, messages
