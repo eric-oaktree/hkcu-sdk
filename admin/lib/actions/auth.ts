@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import getDb from "@/lib/db";
 import { verifyPassword, hashPassword } from "@/lib/auth.server";
-import { signToken, generateTempPassword } from "@/lib/auth";
+import { signToken } from "@/lib/auth";
+import { requireUser } from "@/lib/session";
 import type { Role } from "@/lib/roles";
 
 type ActionState = { error: string } | undefined;
@@ -91,7 +92,7 @@ export async function register(
     inviteCode: formData.get("inviteCode"),
   });
   if (!parsed.success) {
-    return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const sql = getDb();
@@ -159,21 +160,21 @@ const ChangePasswordSchema = z.object({
 });
 
 export async function changePassword(
-  userId: number,
   _prev: ActionState,
   formData: FormData
 ): Promise<ActionState> {
+  const user = await requireUser();
   const parsed = ChangePasswordSchema.safeParse({
     currentPassword: formData.get("currentPassword"),
     newPassword: formData.get("newPassword"),
   });
   if (!parsed.success) {
-    return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const sql = getDb();
   const rows = await sql`
-    SELECT password_hash FROM admin_users WHERE id = ${userId}
+    SELECT password_hash FROM admin_users WHERE id = ${user.id}
   `;
   if (!rows[0]) return { error: "User not found" };
 
@@ -187,20 +188,16 @@ export async function changePassword(
   await sql`
     UPDATE admin_users
     SET password_hash = ${hash}, must_change_pw = FALSE
-    WHERE id = ${userId}
+    WHERE id = ${user.id}
   `;
 
   // Re-issue cookie without mustChangePw flag
-  const userRows = await sql`
-    SELECT id, username, role FROM admin_users WHERE id = ${userId}
-  `;
-  const user = userRows[0];
   const secret = process.env.JWT_SECRET!;
   const token = await signToken(
     {
       userId: user.id,
       username: user.username,
-      role: user.role as Role,
+      role: user.role,
       mustChangePw: false,
     },
     secret
@@ -210,37 +207,4 @@ export async function changePassword(
   cookieStore.set("session", token, SESSION_COOKIE_OPTIONS);
 
   redirect("/admin/");
-}
-
-// ── Admin: Reset password ──────────────────────────────────────────────────
-
-export async function resetUserPassword(
-  targetUserId: number
-): Promise<{ tempPassword: string } | { error: string }> {
-  const sql = getDb();
-  const existing = await sql`SELECT id FROM admin_users WHERE id = ${targetUserId}`;
-  if (existing.length === 0) return { error: "User not found" };
-
-  const tempPassword = generateTempPassword();
-  const hash = await hashPassword(tempPassword);
-
-  await sql`
-    UPDATE admin_users
-    SET password_hash = ${hash}, must_change_pw = TRUE
-    WHERE id = ${targetUserId}
-  `;
-
-  return { tempPassword };
-}
-
-// ── Admin: Change role ─────────────────────────────────────────────────────
-
-export async function changeUserRole(
-  targetUserId: number,
-  newRole: Role
-): Promise<void> {
-  const sql = getDb();
-  await sql`
-    UPDATE admin_users SET role = ${newRole} WHERE id = ${targetUserId}
-  `;
 }

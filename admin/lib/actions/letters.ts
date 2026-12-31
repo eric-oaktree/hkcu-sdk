@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -16,6 +17,7 @@ const LetterSchema = z.object({
 });
 
 export async function listLetters() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM letters ORDER BY created_at DESC`;
   return rows.map((r: Record<string, unknown>) => ({
@@ -25,6 +27,7 @@ export async function listLetters() {
 }
 
 export async function createLetter(data: FormData) {
+  await requireRole("protected");
   const parsed = LetterSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -41,6 +44,7 @@ export async function createLetter(data: FormData) {
 }
 
 export async function updateLetter(pk: string, data: FormData) {
+  await requireRole("protected");
   const parsed = LetterSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const sql = getDb();
@@ -66,6 +70,7 @@ export async function updateLetter(pk: string, data: FormData) {
 }
 
 export async function deleteLetter(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM letters WHERE id=${parseInt(pk)}`;

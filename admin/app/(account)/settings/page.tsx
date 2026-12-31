@@ -18,7 +18,7 @@ export default async function SettingsPage() {
           {" "}({session.role})
         </p>
         <h2 className="text-sm font-medium text-subtext1 mb-3">Change password</h2>
-        <ChangePasswordForm userId={session.userId} />
+        <ChangePasswordForm />
       </div>
     </div>
   );

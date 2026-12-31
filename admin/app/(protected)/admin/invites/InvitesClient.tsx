@@ -12,16 +12,14 @@ type InviteCode = {
   expires_at: string | null;
   used_at: string | null;
   created_at: string;
-  created_by_name: string;
+  created_by_name: string | null;
   used_by_name: string | null;
 };
 
 export default function InvitesClient({
   codes,
-  createdByUserId,
 }: {
   codes: InviteCode[];
-  createdByUserId: number;
 }) {
   const { toast } = useToast();
   const [role, setRole] = useState<Role>("admin");
@@ -69,7 +67,7 @@ export default function InvitesClient({
       key: "created_by_name",
       label: "Created by",
       render: (row) => (
-        <span className="text-subtext0 text-xs">{row.created_by_name}</span>
+        <span className="text-subtext0 text-xs">{row.created_by_name ?? "Command line"}</span>
       ),
     },
   ];
@@ -108,7 +106,6 @@ export default function InvitesClient({
               const result = await createInviteCode({
                 role,
                 expiresInDays: expiresInDays ? Number(expiresInDays) : undefined,
-                createdBy: createdByUserId,
               });
               if ("code" in result) {
                 setNewCode(result.code);

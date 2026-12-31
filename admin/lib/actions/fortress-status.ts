@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { parseUnits } from "@/lib/units";
@@ -14,6 +15,7 @@ const FortressSchema = z.object({
 const UpdateFortressSchema = FortressSchema.omit({ province_name: true });
 
 export async function listFortressStatus() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`
     SELECT
@@ -29,6 +31,7 @@ export async function listFortressStatus() {
 }
 
 export async function createFortressStatus(data: FormData) {
+  await requireRole("protected");
   const parsed = FortressSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const units = parseUnits(data);
@@ -47,6 +50,7 @@ export async function createFortressStatus(data: FormData) {
 }
 
 export async function updateFortressStatus(pk: string, data: FormData) {
+  await requireRole("protected");
   const parsed = UpdateFortressSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const units = parseUnits(data);
@@ -69,6 +73,7 @@ export async function updateFortressStatus(pk: string, data: FormData) {
 }
 
 export async function deleteFortressStatus(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM fortress_status WHERE province_name = ${pk}`;

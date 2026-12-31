@@ -3,7 +3,7 @@ import path from "path";
 import { markedWithIds } from "@/lib/marked-with-ids";
 
 export const metadata = {
-  title: "Rules Guide — Hegemon",
+  title: "Rules Guide — HKCU SDK",
 };
 
 export default async function RulesPage() {

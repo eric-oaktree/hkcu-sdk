@@ -16,9 +16,8 @@ function SubmitButton() {
   );
 }
 
-export default function ChangePasswordForm({ userId }: { userId: number }) {
-  const action = changePassword.bind(null, userId);
-  const [state, formAction] = useActionState(action, undefined);
+export default function ChangePasswordForm() {
+  const [state, formAction] = useActionState(changePassword, undefined);
   return (
     <form action={formAction} className="space-y-4">
       {state?.error && (

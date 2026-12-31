@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { calcArmyCS, calcLeaderCS, type TechLevels } from "@/lib/army-cs";
@@ -32,12 +33,14 @@ const UpdateArmySchema = ArmySchema.omit({ army_name: true }).extend({
 });
 
 export async function listArmies() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM armies ORDER BY army_name`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createArmy(data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = ArmySchema.safeParse({
     ...raw,
@@ -61,6 +64,7 @@ export async function createArmy(data: FormData) {
 }
 
 export async function updateArmy(pk: string, data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = UpdateArmySchema.safeParse({
     ...raw,
@@ -89,6 +93,7 @@ export async function updateArmy(pk: string, data: FormData) {
 }
 
 export async function deleteArmy(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM armies WHERE army_name = ${pk}`;
@@ -99,6 +104,7 @@ export async function deleteArmy(pk: string) {
 }
 
 export async function listArmyCombatStrength(): Promise<ArmyStrengthRow[]> {
+  await requireRole("protected");
   const sql = getDb();
   const [unitTypes, rules] = await Promise.all([listUnitTypes(), getPackRules()]);
   // The bot fills in the rules when it starts; without them there is nothing to go by.

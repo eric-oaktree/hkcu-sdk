@@ -1,5 +1,6 @@
 "use server";
 import getDb from "@/lib/db";
+import { requireRole } from "@/lib/session";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 
@@ -11,12 +12,14 @@ const MurderSchema = z.object({
 });
 
 export async function listMurderQueue() {
+  await requireRole("protected");
   const sql = getDb();
   const rows = await sql`SELECT * FROM murder_queue ORDER BY id`;
   return rows as unknown as Record<string, unknown>[];
 }
 
 export async function createMurderEntry(data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = MurderSchema.safeParse({ ...raw, secret: raw.secret === "on" });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -31,6 +34,7 @@ export async function createMurderEntry(data: FormData) {
 }
 
 export async function updateMurderEntry(pk: string, data: FormData) {
+  await requireRole("protected");
   const raw = Object.fromEntries(data);
   const parsed = MurderSchema.safeParse({ ...raw, secret: raw.secret === "on" });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -45,6 +49,7 @@ export async function updateMurderEntry(pk: string, data: FormData) {
 }
 
 export async function deleteMurderEntry(pk: string) {
+  await requireRole("protected");
   const sql = getDb();
   try {
     await sql`DELETE FROM murder_queue WHERE id=${parseInt(pk)}`;
