@@ -6,7 +6,15 @@ import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 
+import pytest
+
 from tests.conftest import make_mock_db
+
+
+@pytest.fixture(autouse=True)
+def railway(monkeypatch):
+    """Most tests here are of a game with backups set up."""
+    monkeypatch.setenv("RAILWAY_API_TOKEN", "token")
 
 
 def _make_bot(state: dict, resolvers_cog=None, fail_resolve=False):
@@ -325,3 +333,42 @@ async def test_1h_reminder_skipped_after_deadline():
 
     assert result is False
     send.assert_not_called()
+
+
+@pytest.mark.parametrize("fail_resolve", [False, True])
+async def test_check_auto_resolve_works_without_railway(monkeypatch, fail_resolve):
+    """No backups set up: the turn still resolves, and the umpire is told."""
+    from bot.cogs.nudge import _check_auto_resolve
+
+    monkeypatch.delenv("RAILWAY_API_TOKEN")
+    bot, umpire_ch, _ = _make_bot(
+        {
+            "auto_res": True,
+            "res_scheduled_ts": int(time.time()) - 1,
+            "current_turn": 5,
+            "current_year": 1565,
+        },
+        fail_resolve=fail_resolve,
+    )
+    mock_create_backup = AsyncMock()
+    with patch("bot.cogs.nudge.create_backup", mock_create_backup):
+        assert await _check_auto_resolve(bot) is True
+
+    mock_create_backup.assert_not_called()
+    bot.cogs["ResolversCog"].run_resolution_exclusive.assert_awaited_once()
+    assert bot.game_locked is fail_resolve
+    said = " ".join(c.args[0] for c in umpire_ch.send.call_args_list)
+    assert "made no backup" in said
+    assert ("restore your own database backup" in said) is fail_resolve
+    assert "None" not in said
+
+
+async def test_backup_command_explains_itself_without_railway(monkeypatch):
+    from bot.cogs.admin import AdminCog
+
+    monkeypatch.delenv("RAILWAY_API_TOKEN")
+    interaction = AsyncMock()
+    with patch("bot.cogs.admin.create_backup", AsyncMock()) as create:
+        await AdminCog.backup.callback(MagicMock(), interaction)
+    create.assert_not_called()
+    assert "pg_dump" in interaction.followup.send.call_args.args[0]

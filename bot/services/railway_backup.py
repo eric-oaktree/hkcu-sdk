@@ -1,4 +1,4 @@
-"""Railway volume backup API client.
+"""Railway volume backup API client, for games hosted there. Optional: see configured().
 
 Required env vars:
     RAILWAY_API_TOKEN          - Bearer token for Railway GraphQL API v2
@@ -37,6 +37,12 @@ MAX_BACKUPS = 10
 # Name Railway gives backups made through volumeInstanceBackupCreate. Only
 # these count toward MAX_BACKUPS or are ever deleted.
 OWN_BACKUP_NAME = "Manual"
+
+
+def configured() -> bool:
+    """Whether this game wants Railway backups. Every other host does without."""
+    return bool(os.environ.get("RAILWAY_API_TOKEN"))
+
 
 # Extra wait after a new backup first appears in the list, before returning.
 BACKUP_SETTLE_SECONDS = 30.0

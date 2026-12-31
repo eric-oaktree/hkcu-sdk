@@ -13,6 +13,7 @@ from discord.ext import commands
 
 from bot.checks import require_admin
 from bot.game import game
+from bot.services import railway_backup
 from bot.services.railway_backup import create_backup
 
 logger = logging.getLogger(__name__)
@@ -240,11 +241,18 @@ class AdminCog(commands.Cog):
 
     @admin_group.command(
         name="backup",
-        description="Create a Railway database backup (deletes oldest if at limit). Same step as auto-resolve.",
+        description="Back up the database now. Only for games hosted on Railway.",
     )
     @require_admin()
     async def backup(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
+        if not railway_backup.configured():
+            await interaction.followup.send(
+                "The bot can only make backups on Railway, with `RAILWAY_API_TOKEN` set. "
+                "Anywhere else, back the database up with `pg_dump`.",
+                ephemeral=True,
+            )
+            return
         try:
             async with aiohttp.ClientSession() as session:
                 backup = await create_backup(session)

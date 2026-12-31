@@ -23,6 +23,7 @@ from discord.ext import commands, tasks
 from zoneinfo import ZoneInfo
 
 from bot.game import game
+from bot.services import railway_backup
 from bot.services.railway_backup import create_backup
 
 logger = logging.getLogger(__name__)
@@ -453,7 +454,7 @@ async def _check_auto_resolve(bot: commands.Bot) -> bool:
         return False
 
     # Atomically claim the schedule. Only one caller can win, so overlapping
-    # bot instances (Railway redeploy) can't both resolve the same turn.
+    # bot instances (a redeploy) can't both resolve the same turn.
     try:
         claimed = await gs_queries.claim_res_scheduled(bot.db, int(time.time()))
     except Exception:
@@ -483,11 +484,14 @@ async def _check_auto_resolve(bot: commands.Bot) -> bool:
         )
         return True
 
-    # --- Step 1: Backup ---
+    # --- Step 1: Backup, where one is set up ---
+    backup_id = None
     try:
-        async with aiohttp.ClientSession() as session:
-            backup = await create_backup(session)
-        logger.info("nudge: auto-resolve backup complete: %r", backup.get("id"))
+        if railway_backup.configured():
+            async with aiohttp.ClientSession() as session:
+                backup = await create_backup(session)
+            backup_id = backup.get("id", "unknown")
+            logger.info("nudge: auto-resolve backup complete: %r", backup_id)
     except Exception as e:
         logger.exception("nudge: auto-resolve backup failed")
         await _notify_operators(
@@ -496,17 +500,19 @@ async def _check_auto_resolve(bot: commands.Bot) -> bool:
             f"Game remains locked.\nError: {e}",
         )
         return True
-    backup_id = backup.get("id", "unknown")
 
-    # Notify umpire of successful backup outside the backup try block so that
+    # Notify umpire outside the backup try block so that
     # a Discord send error doesn't misclassify a successful backup as failed.
     if umpire_ch:
         try:
             await umpire_ch.send(
                 f"Auto-resolve: backup complete (`{backup_id}`). Starting resolution..."
+                if backup_id
+                else "Auto-resolve: starting resolution. The bot made no backup first, "
+                "because none is set up."
             )
         except Exception:
-            logger.exception("nudge: failed to send backup complete message")
+            logger.exception("nudge: failed to send resolution start message")
 
     # --- Step 2: Resolution ---
     turn_before = _turn_key(state)
@@ -545,10 +551,15 @@ async def _check_auto_resolve(bot: commands.Bot) -> bool:
                 "(clan reports, `/tech-check`) if needed, then unlock and set the deadline."
             )
         else:
+            restore = (
+                f"restore backup `{backup_id}`"
+                if backup_id
+                else ("restore your own database backup, if you have one,")
+            )
             guidance = (
                 f"The turn counter did **not** advance (still Turn {turn_b} {year_b}). "
                 "If missions/battles already committed, use `/resolve-finish`; otherwise "
-                f"restore backup `{backup_id}` and re-run `/resolve`."
+                f"{restore} and re-run `/resolve`."
             )
         await _notify_operators(
             bot,
