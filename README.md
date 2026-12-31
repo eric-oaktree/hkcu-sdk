@@ -58,8 +58,8 @@ admin site (`admin/`).
    ```bash
    uv run --env-file .env python -m bot.game discord mygame
    ```
-4. Run it again with `--apply`. It creates the roles, channels and categories and writes
-   their IDs to `config.yaml`. The other IDs there are placeholders until you do.
+4. Run it again with `--apply`. It creates the roles, channels and categories and adds
+   their IDs to `config.yaml`.
 5. Give each player their faction's role. Roles decide which faction a player belongs to.
 
 You can run it again at any time. It keeps roles and channels that already exist, matched

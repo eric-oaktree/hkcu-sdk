@@ -337,7 +337,8 @@ async def resolve_establish_relations(
 
         # Create the private channel with both clan roles, under the newest category
         if guild:
-            category = cog.bot.get_channel(cog.bot.config.diplo_category_ids[0])
+            diplo_ids = cog.bot.config.diplo_category_ids
+            category = cog.bot.get_channel(diplo_ids[0]) if diplo_ids else None
             clan_role = discord.utils.get(guild.roles, name=faction)
             target_role = discord.utils.get(guild.roles, name=target_clan)
 

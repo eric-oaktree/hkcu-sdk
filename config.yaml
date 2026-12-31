@@ -1,23 +1,13 @@
-# Bot configuration (non-secret values only)
-# Bot token is loaded from DISCORD_BOT_TOKEN env var
-# Every ID here is a placeholder: see README.md, "Discord setup"
+# Bot configuration (non-secret values only). Secrets are environment variables.
+# Replace the placeholder IDs below, then run `python -m bot.game discord --apply`:
+# it creates the server's roles and channels and adds their IDs to this file.
 
 guild_id: 100000000000000001
-
-# Categories holding /social establish-relations channels (e.g. "daner-svear").
-# A second category was created after the first filled up; new channels are
-# created under the first entry, but both are scanned for existing channels
-# and access sync.
-diplo_category_ids:
-  - 100000000000000002
-  - 100000000000000003
 
 admins:
   # Discord user IDs (integers) who can use admin-only commands
   user_ids:
-    - 100000000000000004
-    - 100000000000000005
-    - 100000000000000006
+    - 100000000000000002
 
 # Umpire Assist (bot/cogs/umpire.py): forwards @Umpire pings to channels.umpire, and a
 # ❓ reaction there from an umpire/admin asks DeepSeek for an advisory assessment.
@@ -28,24 +18,3 @@ umpire_assist:
   role_id: null          # Umpire role ID; null = match any role named "Umpire"
   model: deepseek-flash
   context_messages: 8    # earlier messages from the ping's channel sent as context
-
-channels:
-  deadlines: 100000000000000007
-  world_decs: 100000000000000008
-  graveyard: 100000000000000009
-  umpire: 100000000000000010
-  resolution: 100000000000000011
-  dry_run: 100000000000000012
-  # Discord category for each region in the pack's game.yaml
-  region_norway: 100000000000000013
-  region_sweden: 100000000000000014
-  region_denmark: 100000000000000015
-  # Two channels for each faction in the pack, in lower case
-  hladir_orders: 100000000000000016
-  hladir_team_chat: 100000000000000017
-  vestfold_orders: 100000000000000018
-  vestfold_team_chat: 100000000000000019
-  svear_orders: 100000000000000020
-  svear_team_chat: 100000000000000021
-  daner_orders: 100000000000000022
-  daner_team_chat: 100000000000000023

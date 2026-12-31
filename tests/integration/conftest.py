@@ -10,7 +10,7 @@ import pytest_asyncio
 from bot.config import load_config
 from bot.services.db import DatabaseService
 
-ADMIN_USER_ID = 100000000000000004  # from config.yaml
+ADMIN_USER_ID = 100000000000000002  # from config.yaml
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")

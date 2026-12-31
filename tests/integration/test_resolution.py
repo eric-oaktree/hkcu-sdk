@@ -11,7 +11,7 @@ from bot.services.queries import provinces as prov_queries
 
 pytestmark = pytest.mark.integration
 
-ADMIN_USER_ID = 100000000000000004
+ADMIN_USER_ID = 100000000000000002
 
 
 # ---------------------------------------------------------------------------
