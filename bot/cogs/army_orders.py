@@ -795,6 +795,7 @@ class ArmyOrdersCog(OrderBase):
             faction = character.get("faction", "")
 
             from bot.services.queries import provinces as prov_q, armies, characters
+            from bot.services.queries import knowledge as know_queries
 
             all_provinces, all_armies, all_characters, connections, all_fortresses = (
                 await asyncio.gather(
@@ -836,7 +837,8 @@ class ArmyOrdersCog(OrderBase):
 
             visible = set(owned)
             frontier = set(owned)
-            for _ in range(game().combat["vision_range"]):
+            know = await know_queries.get_clan_knowledge(self.bot.db, faction)
+            for _ in range(game().vision_range(know)):
                 next_frontier: set[str] = set()
                 for name in frontier:
                     next_frontier |= get_adjacent(name)

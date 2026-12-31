@@ -162,6 +162,23 @@ Any order can change `authority`, `reputation`, `knowledge` and `mon`. Anything 
 keeps its default. [orders.md](orders.md) lists every order, setting and default. Restart the bot
 after a change: some command options are fixed at startup.
 
+To add an order of your own, describe it under `custom_orders`. It takes requirements, a price,
+a chance of success and what it changes:
+
+```yaml
+custom_orders:
+  hold_a_blot:
+    name: Hold a Blót
+    description: Feast and sacrifice for the favour of the gods.
+    requires: {building: Grove}
+    cost: {mon: 3}
+    gains: {authority: 2}
+```
+
+Players give it with `/special hold-a-blot`, and it appears in the player guides. The full list of
+what you can combine is in [orders.md](orders.md#your-own-orders). If you remove one during a
+game, characters who had it planned lose the order.
+
 | Setting | Meaning |
 |---|---|
 | `orders.travel.range` | Most provinces a character can travel in a turn, or `unlimited` (default). Every border counts as one step, mountains included. It limits only the Travel order, so use it with `require_presence`: otherwise other orders still move characters any distance |

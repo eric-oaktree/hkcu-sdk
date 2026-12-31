@@ -79,6 +79,21 @@ async def _create_shogun_aggression_opportunity(
     )
 
 
+def _elite_price(
+    price: int, state: "GameState", character: dict, buildings: list[str]
+) -> int:
+    """Price of an elite after every discount, never below 1."""
+    faction = character.get("faction", "")
+    discount = game().bonus(
+        "elite_discount",
+        knowledge=next((k for k in state.knowledge if k.get("clan") == faction), None),
+        buildings=buildings,
+        title=character.get("title"),
+        turn=state.current_turn,
+    )
+    return max(1, price - discount)
+
+
 async def resolve_hire_samurai(
     cog: "ResolversCog",
     characters: list[dict],
@@ -154,9 +169,7 @@ async def resolve_hire_samurai(
                 "building_slot_5",
             )
         ]
-        elite_cost = max(
-            1, game().units[unit].cost - game().building(buildings, "elite_discount")
-        )
+        elite_cost = _elite_price(game().units[unit].cost, state, character, buildings)
 
         clan_row = next((c for c in state.clans if c.get("clan_name") == faction), None)
 
@@ -308,10 +321,8 @@ async def resolve_rally_samurai(
                 "building_slot_5",
             )
         ]
-        elite_cost = max(
-            1,
-            game().units[unit].cost_supreme
-            - game().building(buildings, "elite_discount"),
+        elite_cost = _elite_price(
+            game().units[unit].cost_supreme, state, character, buildings
         )
 
         # Affordability check using running delta

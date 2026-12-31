@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from bot.game import schema
+from bot.game import custom, schema
 from bot.game.orders import (
     IN_PERSON,
     LETTER,
@@ -178,6 +178,7 @@ class GamePack:
     rebellion: dict
     systems: dict[str, bool]  # read with has()
     orders: dict  # the pack's changes to bot/game/orders.py; read with order()
+    custom_orders: dict[str, custom.CustomOrder]  # orders of its own, by mission key
     reputation_tiers: list[tuple[str, int]]
     trade_partners: dict[str, dict]
     start_units: dict[str, dict[str, int]]
@@ -222,6 +223,47 @@ class GamePack:
 
     def season_effect(self, turn: int | str, effect: str) -> int:
         return self.season(turn).effects.get(effect, 0)
+
+    def bonus(
+        self,
+        effect: str,
+        *,
+        knowledge: dict | None = None,
+        buildings=(),
+        title: str | None = "",
+        turn: int | str | None = None,
+    ) -> int | float:
+        """An effect's total over the sources given: tech, buildings, title, season."""
+        season = 0 if turn is None else self.season_effect(turn, effect)
+        return (
+            self.tech(knowledge, effect)
+            + self.building(buildings, effect)
+            + self.officer(title, effect)
+            + season
+        )
+
+    def bonus_note(self, effect: str, **sources) -> str:
+        """Who gives a bonus, e.g. "Harbour, Steward". Takes what bonus() takes."""
+        knowledge, title = sources.get("knowledge"), sources.get("title")
+        turn = sources.get("turn")
+        names = [
+            f"{tree.name} {level}"
+            for tree in self.trees.values()
+            for level, effects in sorted(tree.levels.items())
+            if effects.get(effect)
+            and int((knowledge or {}).get(tree.slot) or 0) >= level
+        ]
+        buildings = dict.fromkeys(sources.get("buildings") or ())
+        names += [b for b in buildings if self.building((b,), effect)]
+        if self.officer(title, effect):
+            names.append(str(title).strip())
+        if turn is not None and self.season_effect(turn, effect):
+            names.append(self.season(turn).name)
+        return ", ".join(names)
+
+    def vision_range(self, knowledge: dict | None) -> int:
+        """Provinces from its own land at which a faction sees armies."""
+        return self.combat["vision_range"] + int(self.tech(knowledge, "vision_range"))
 
     def is_winter(self, turn: int) -> bool:
         return self.season_effect(turn, "winter") > 0
@@ -327,11 +369,13 @@ class GamePack:
 
     def by_letter(self, mission: str | None) -> bool:
         """Can this order be given by letter, leaving the character where they are?"""
+        own = self.custom_orders.get(mission or "")
         return (
             self.orders.get("require_presence") == LETTER
             and bool(mission)
             and mission != "move"
             and mission not in IN_PERSON
+            and not (own and own.in_person)
         )
 
     def has(self, system: str) -> bool:
@@ -346,9 +390,11 @@ class GamePack:
         )
 
     def allows_mission(self, mission: str | None) -> bool:
-        """allows(), for a mission key. Missions that aren't orders are allowed."""
-        order = MISSION_ORDERS.get(mission or "")
-        return order is None or self.allows(order)
+        """allows(), for a mission key. Having no mission is allowed."""
+        if not mission or mission == "idle" or mission in self.custom_orders:
+            return True
+        order = MISSION_ORDERS.get(mission)
+        return order is not None and self.allows(order)
 
     def removed_commands(self) -> set[str]:
         """Slash commands this game doesn't have, as "army count-guns"."""
@@ -758,6 +804,7 @@ def _build(path: Path) -> GamePack:
         rebellion=fill("rebellion", r.get("rebellion")),
         systems=r.get("systems") or {},
         orders=r.get("orders") or {},
+        custom_orders=custom.build(r.get("custom_orders")),
         reputation_tiers=sorted(
             r["reputation_tiers"].items(), key=lambda kv: -int(kv[1])
         ),

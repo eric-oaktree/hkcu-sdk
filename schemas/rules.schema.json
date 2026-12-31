@@ -1460,6 +1460,335 @@
    "additionalProperties": false,
    "description": "See docs/orders.md"
   },
+  "custom_orders": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "What players call it"
+     },
+     "description": {
+      "type": "string",
+      "description": "What players are told, in 100 characters or fewer"
+     },
+     "where": {
+      "type": "string",
+      "description": "Where it is done: `owned` (default; a province the faction owns and controls), `capital`, `foreign` (one it neither owns nor controls) or `any`",
+      "enum": [
+       "owned",
+       "capital",
+       "foreign",
+       "any"
+      ]
+     },
+     "requires": {
+      "type": "object",
+      "properties": {
+       "building": {
+        "type": "string",
+        "description": "A building the province must have"
+       },
+       "tech": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "integer",
+         "description": "Level"
+        },
+        "description": "The tech level it needs, such as {learning: 1}"
+       },
+       "title": {
+        "type": "string",
+        "description": "The title the character must hold"
+       },
+       "season": {
+        "type": "string",
+        "description": "The season it can be done in"
+       },
+       "province_type": {
+        "type": "string",
+        "description": "The type the province must be"
+       },
+       "resource": {
+        "type": "string",
+        "description": "The resource the province must have"
+       },
+       "authority": {
+        "type": "integer",
+        "description": "The least Authority the character needs",
+        "minimum": 1
+       },
+       "reputation": {
+        "type": "string",
+        "description": "The lowest reputation tier the faction may have"
+       }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "What it takes, below"
+     },
+     "cost": {
+      "type": "object",
+      "properties": {
+       "mon": {
+        "type": "integer",
+        "description": "Money from the treasury",
+        "minimum": 1,
+        "maximum": 1000
+       },
+       "knowledge": {
+        "type": "integer",
+        "description": "Knowledge of the faction",
+        "minimum": 1,
+        "maximum": 1000
+       },
+       "authority": {
+        "type": "integer",
+        "description": "Authority of the character",
+        "minimum": 1,
+        "maximum": 1000
+       },
+       "guns": {
+        "type": "integer",
+        "description": "Guns from the stockpile",
+        "minimum": 1,
+        "maximum": 1000
+       },
+       "tax": {
+        "type": "integer",
+        "description": "Tax stockpile of the province",
+        "minimum": 1,
+        "maximum": 1000
+       },
+       "manpower": {
+        "type": "integer",
+        "description": "Manpower stockpile of the province",
+        "minimum": 1,
+        "maximum": 1000
+       }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "What it costs, below. Paid whether or not it succeeds, but not when a requirement isn't met"
+     },
+     "chance": {
+      "type": "integer",
+      "description": "Chance in 100 that it succeeds. Default: 100",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "gains": {
+      "type": "object",
+      "properties": {
+       "authority": {
+        "type": "integer",
+        "description": "Authority of the character",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "reputation": {
+        "type": "integer",
+        "description": "Reputation of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "knowledge": {
+        "type": "integer",
+        "description": "Knowledge of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "mon": {
+        "type": "integer",
+        "description": "Money of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "guns": {
+        "type": "integer",
+        "description": "Guns in the faction's stockpile",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "fortress_points": {
+        "type": "integer",
+        "description": "Fortress Points of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "tax": {
+        "type": "integer",
+        "description": "Tax stockpile of the province, up to its cap",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "manpower": {
+        "type": "integer",
+        "description": "Manpower stockpile of the province, up to its cap",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "levies": {
+        "type": "integer",
+        "description": "Units of the province's levy, as a new army",
+        "minimum": 0,
+        "maximum": 1000
+       },
+       "elites": {
+        "type": "integer",
+        "description": "Units of the first elite in units.yaml, as a new army",
+        "minimum": 0,
+        "maximum": 1000
+       },
+       "target_authority": {
+        "type": "integer",
+        "description": "Authority of the character aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "target_reputation": {
+        "type": "integer",
+        "description": "Reputation of the faction aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "target_knowledge": {
+        "type": "integer",
+        "description": "Knowledge of the faction aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "target_mon": {
+        "type": "integer",
+        "description": "Money of the faction aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "What success changes, below"
+     },
+     "failure": {
+      "type": "object",
+      "properties": {
+       "authority": {
+        "type": "integer",
+        "description": "Authority of the character",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "reputation": {
+        "type": "integer",
+        "description": "Reputation of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "knowledge": {
+        "type": "integer",
+        "description": "Knowledge of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "mon": {
+        "type": "integer",
+        "description": "Money of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "guns": {
+        "type": "integer",
+        "description": "Guns in the faction's stockpile",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "fortress_points": {
+        "type": "integer",
+        "description": "Fortress Points of the faction",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "tax": {
+        "type": "integer",
+        "description": "Tax stockpile of the province, up to its cap",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "manpower": {
+        "type": "integer",
+        "description": "Manpower stockpile of the province, up to its cap",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "levies": {
+        "type": "integer",
+        "description": "Units of the province's levy, as a new army",
+        "minimum": 0,
+        "maximum": 1000
+       },
+       "elites": {
+        "type": "integer",
+        "description": "Units of the first elite in units.yaml, as a new army",
+        "minimum": 0,
+        "maximum": 1000
+       },
+       "target_authority": {
+        "type": "integer",
+        "description": "Authority of the character aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "target_reputation": {
+        "type": "integer",
+        "description": "Reputation of the faction aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "target_knowledge": {
+        "type": "integer",
+        "description": "Knowledge of the faction aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       },
+       "target_mon": {
+        "type": "integer",
+        "description": "Money of the faction aimed at",
+        "minimum": -1000,
+        "maximum": 1000
+       }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "What failure changes. Takes the same settings as `gains`"
+     },
+     "target": {
+      "type": "string",
+      "description": "`character` or `faction`: players pick one, and the `target_` settings apply to it",
+      "enum": [
+       "character",
+       "faction"
+      ]
+     },
+     "per_turn": {
+      "type": "integer",
+      "description": "Most characters of a faction who can do it in one turn. Default: no limit",
+      "minimum": 1
+     },
+     "in_person": {
+      "type": "boolean",
+      "description": "With `require_presence: letter`, whether it can't be done by letter. Default: false"
+     }
+    },
+    "required": [
+     "name",
+     "gains"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Key of your choice: an order the engine doesn't have. See docs/orders.md"
+  },
   "combat": {
    "type": "object",
    "properties": {

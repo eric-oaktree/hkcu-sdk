@@ -18,6 +18,16 @@ def _no_siege_by_default():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _no_techs_by_default():
+    """known-armies asks for the clan's techs, which can extend its sight."""
+    with patch(
+        "bot.services.queries.knowledge.get_clan_knowledge",
+        new=AsyncMock(return_value=None),
+    ):
+        yield
+
+
 def make_bot():
     bot = MagicMock()
     bot.config.admin_user_ids = [111111111111111111]

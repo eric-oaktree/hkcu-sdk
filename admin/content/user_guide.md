@@ -18,6 +18,7 @@ For rules, prices and odds, see the [Rules Guide](/). If the two guides ever dis
   - [Army Orders (`/army`)](#army-orders-army)
   - [Social Orders (`/social`)](#social-orders-social)
   - [Economic Orders (`/econ`)](#economic-orders-econ)
+  - [Special Orders (`/special`)](#special-orders-special)
 - [Section 6: Letters (`/letter`)](#section-6-letters-letter)
 - [Section 7: When Orders Resolve](#section-7-when-orders-resolve)
 - [Section 8: Technology Selection](#section-8-technology-selection)
@@ -38,6 +39,7 @@ For rules, prices and odds, see the [Rules Guide](/). If the two guides ever dis
   - [Army Orders](#army-orders)
   - [Social Orders](#social-orders)
   - [Economic Orders](#economic-orders)
+  - [Special Orders](#special-orders)
   - [Not Used in This Game](#not-used-in-this-game)
 - [Section 11: Bug Reports](#section-11-bug-reports)
 - [Section 12: Admin Commands](#section-12-admin-commands)
@@ -560,7 +562,7 @@ Use the optional **attach** field to add the new units to an existing army in th
 #### `/econ lead-trade-mission [province] [trade_target]`
 Conduct a trade mission from a coastal province your hold owns and controls. Pick a **trade target** from autocomplete: a trade partner off the map, or another player's hold.
 
-**Base yield:** 2 Silver and 1 Knowledge, plus bonuses from the province's buildings and the trade partner.
+**Base yield:** 2 Silver and 1 Knowledge, plus what the trade partner adds. These add Silver: Harbour (+2).
 
 | Trade partner | Extra Silver | Extra Knowledge | Reputation |
 | --- | --- | --- | --- |
@@ -619,7 +621,7 @@ Demolish one building from an owned and controlled province at no Silver cost. S
 ---
 
 #### `/econ research [province]`
-Gain 1 Knowledge at a province you own and control. Use it when you need Knowledge but have no coast to trade from. Buildings add Knowledge: Grove (+1).
+Gain 1 Knowledge at a province you own and control. Use it when you need Knowledge but have no coast to trade from. These add Knowledge: Grove (+1).
 
 > **Gains and costs:** +1 Reputation.
 
@@ -653,6 +655,32 @@ The bot checks your balance when you submit and rejects the order if your hold c
 If any players are dead, the command asks who should join: **Recruit new NPC**, or **Revive a fallen player** from the list. A revived player rejoins as a member of your hold at your capital, with no title and Authority 0. Their hold role is switched for them. The player does not need to agree. If two holds revive the same player in one turn, the first order resolved wins and the other hold isn't charged.
 
 > **Movement:** Your character stays at your hold's capital.
+
+---
+
+### Special Orders (`/special`)
+
+These orders exist only in Winter Kings. If you leave out the province, the order is for the one your character is in.
+
+#### `/special hold-a-blot [province (optional)]`
+**Hold a Blót:** Feast and sacrifice for the favour of the gods.
+
+> **Effect:** +2 Authority.
+>
+> **Cost:** 3 Silver.
+>
+> **Requires:** A province your hold owns and controls; Grove in the province; at most 1 character per hold a turn.
+>
+> **Movement:** Your character moves to the chosen province.
+
+#### `/special mock-in-verse [target] [province (optional)]`
+**Mock in Verse:** Have a skald ridicule a rival. If the verses fall flat, the joke is on you.
+
+> **Effect:** 70% chance: −2 Authority for the target. Otherwise: −1 Authority.
+>
+> **Requires:** Any province.
+>
+> **Movement:** Your character moves to the chosen province.
 
 ---
 
@@ -954,6 +982,13 @@ Use `/hold holdings` to see which provinces you own.
 | `/econ administrate-province` | Requires Runes 2: tax and recruit in one order; +1 Authority; +1 Reputation |
 | `/econ transfer` | Send Silver to another hold |
 | `/econ recruit-character` | Requires Runes 2: recruit a character for 3 Silver (free for Honorable holds) |
+
+### Special Orders
+
+| Command | Description |
+|---|---|
+| `/special hold-a-blot` | +2 Authority; costs 3 Silver |
+| `/special mock-in-verse` | 70% chance: −2 Authority for the target. Otherwise: −1 Authority |
 
 ### Not Used in This Game
 

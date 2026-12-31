@@ -5,6 +5,7 @@ import random
 from typing import TYPE_CHECKING
 
 from bot.cogs._order_effects import OrderEffects
+from bot.cogs._order_base import buildings_in
 from bot.game import game
 from bot.game.orders import signed
 
@@ -581,9 +582,25 @@ async def resolve_infiltrate_province(
             capture_chance = 0
         kill_chance += best_authority
 
+        controlling_faction = province_row.get("controlled_by", "")
+        if controlling_faction != faction:
+            watch = game().bonus(
+                "spy_defense",
+                knowledge=next(
+                    (
+                        k
+                        for k in state.knowledge
+                        if controlling_faction and k.get("clan") == controlling_faction
+                    ),
+                    None,
+                ),
+                buildings=buildings_in(province_row),
+            )
+            capture_chance += watch if game().has("captivity") else 0
+            kill_chance += watch
+
         roll = random.randint(1, 100)
 
-        controlling_faction = province_row.get("controlled_by", "")
         owner_orders_channel = (
             cog._get_named_channel(f"{controlling_faction.lower()}_orders")
             if controlling_faction

@@ -27,11 +27,11 @@ Each turn, every character submits one order. At the end of the turn, resolution
 
 1. **Queues** are processed first, before any order: executions, then diplomacy (alliances and pacts, then breaks and downgrades, then peace, then war declarations). Expired war opportunities are also swept here.
 2. **Sally Out** resolves before every other order, so a garrison that leaves its Fortress is in the field for this turn's battles.
-3. **Social and economic orders** resolve in this order: {{ g.listed('travel', 'slander_opponent', 'bestow_praises', 'promote_self', 'promote_clan', 'infamize_clan', 'establish_relations', 'counterspy', 'conduct_experiments', 'transfer', 'produce_siege_weapons', 'hire_samurai', 'rally_samurai', 'lead_trade_mission', 'facilitate_foreign_trade', 'tax_province', 'research', 'administrate_province', 'recruit_levies', 'firearm_drill', 'bribe_hostile_army', 'recruit_character', 'oversee_construction', 'remove_building') }}.
+3. **Social and economic orders** resolve in this order: {{ g.listed('travel', 'slander_opponent', 'bestow_praises', 'promote_self', 'promote_clan', 'infamize_clan', 'establish_relations', 'counterspy', 'conduct_experiments', 'transfer', 'produce_siege_weapons', 'hire_samurai', 'rally_samurai', 'lead_trade_mission', 'facilitate_foreign_trade', 'tax_province', 'research', 'administrate_province', 'recruit_levies', 'firearm_drill', 'bribe_hostile_army', 'recruit_character', 'oversee_construction', 'remove_building') }}{% for o in g.custom_orders %}, {{ o.name }}{% endfor %}.
 4. **Assault Management** orders are read: armies are marked for assault{% if g.siege_weapons %} and siege weapon fire is queued{% endif %}.
 5. **Lead Army** orders resolve, including armies that meet on the march.
 6. These resolve next, in this order: {{ g.listed('claim_daimyo', 'claim_shogunate', 'rally_peasants', 'track_down') }}.{% if g.allows('track_down') %} Track Down is last because it reports where characters end the turn.{% endif %}
-7. **Income and other per-turn effects** apply: {% if g.tech('capital_free_levies') %}free levies in the capital, {% endif %}{% if g.built('seat') %}Court income, {% endif %}{% if g.guns and g.built('guns_per_turn') %}gun production, {% endif %}{% if g.has('reputation') %}and passive Reputation changes{% else %}and others{% endif %}.
+7. **Income and other per-turn effects** apply: {% if g.tech('capital_free_levies') %}free levies in the capital, {% endif %}{% if g.built('seat') %}Court income, {% endif %}{% if g.bonuses('income') or g.bonuses('knowledge_per_turn') %}income from tech and buildings, {% endif %}{% if g.guns and g.built('guns_per_turn') %}gun production, {% endif %}{% if g.has('reputation') %}and passive Reputation changes{% else %}and others{% endif %}.
 8. **Battles** are fought automatically wherever opposing armies share a province. Where a siege is under way, an assault (besiegers against garrison) comes first and uses the Fortress modifiers; then any battle between rival field armies uses the province's terrain. If nobody assaults, the siege timer ticks before the field battle.
 9. **Infiltrate Province** resolves after battles, so reports show armies as they stand afterwards.
 10. **Cleanup:** {% if g.season_with('winter') %}Winter attrition, {% endif %}faction elimination, capital relocation and pillage. Then tax and manpower stockpiles regenerate. A stockpile does not regenerate in a turn when it was collected, pillaged, captured or sabotaged, nor in a province controlled by a clan other than its owner.
@@ -155,8 +155,8 @@ With {{ g.req('buy_guns') }} you may buy guns from partners that sell them, at {
 |---|---|---|
 | Sally Out | Turn a besieged garrison into a field army in the same province. The garrison is emptied and the siege ends; the new army cannot retreat into the Fortress while hostile armies remain{{ g.also('sally_out') }} | Owned province with an active siege and a garrison |
 | Lead Army | Move an army up to {{ count(combat.move_range, 'province') }}{% if g.tech('friendly_move_range') %}, or further through friendly territory with {{ g.sources('friendly_move_range') }}{% endif %}; your character moves with it{{ g.also('lead_army') }} | — |
-| Hire Samurai | Recruit up to {{ g.order('hire_samurai', 'max_units') }} Samurai at {{ g.cost(g.pack.elites) }} Mon each{% if g.built('elite_discount') %}, less with {{ g.buildings('elite_discount', -1) }}{% endif %}{% if g.gains('hire_samurai') %}; {{ g.gains('hire_samurai') }} if any are hired{% endif %}{% if g.has('reputation') %}; Pariah clans cannot hire{% endif %} | Owned and controlled province |
-| Rally Samurai ✦ | Recruit up to {{ g.order('rally_samurai', 'max_units') }} Samurai at {{ g.cost(g.pack.elites, supreme=True) }} Mon each{% if g.built('elite_discount') %}, with the same discounts{% endif %}{{ g.also('rally_samurai') }} | Your clan has the Shogunate |
+| Hire Samurai | Recruit up to {{ g.order('hire_samurai', 'max_units') }} Samurai at {{ g.cost(g.pack.elites) }} Mon each{% if g.bonuses('elite_discount') %}, less with {{ g.bonuses('elite_discount', -1) }}{% endif %}{% if g.gains('hire_samurai') %}; {{ g.gains('hire_samurai') }} if any are hired{% endif %}{% if g.has('reputation') %}; Pariah clans cannot hire{% endif %} | Owned and controlled province |
+| Rally Samurai ✦ | Recruit up to {{ g.order('rally_samurai', 'max_units') }} Samurai at {{ g.cost(g.pack.elites, supreme=True) }} Mon each{% if g.bonuses('elite_discount') %}, with the same discounts{% endif %}{{ g.also('rally_samurai') }} | Your clan has the Shogunate |
 {% if g.siege_weapons %}
 | Produce Siege Weapons ✦ | Recruit one Siege Weapons unit for {{ g.cost(g.pack.siege_units) }} Mon{{ g.also('produce_siege_weapons') }} | {{ g.building_names('siege_works') }} in the province |
 {% endif %}
@@ -186,7 +186,7 @@ Some armies are not eligible:
 
 | Mission | Effect | Requirement |
 |---|---|---|
-| Research | Gain {{ economy.research_knowledge }} Knowledge{% if g.built('research_knowledge') %}, plus extra with {{ g.buildings('research_knowledge') }}{% endif %}{% if g.built('research_income') %}; gain Mon with {{ g.buildings('research_income') }}{% endif %}{% if g.officers('research_income') %}; gain Mon as {{ g.officers('research_income') }}{% endif %}{{ g.also('research') }} | Owned and controlled province |
+| Research | Gain {{ economy.research_knowledge }} Knowledge{% if g.bonuses('research_knowledge') %}, plus extra with {{ g.bonuses('research_knowledge') }}{% endif %}{% if g.bonuses('research_income') %}; gain Mon with {{ g.bonuses('research_income') }}{% endif %}{{ g.also('research') }} | Owned and controlled province |
 | Travel | Move character to any province{% if g.order('travel', 'range') %} up to {{ g.order('travel', 'range') }} away, counting every border{% endif %}, or follow another character to the location they occupied at the start of the turn{% if g.order('travel', 'range') %}, if that is within range{% endif %}{{ g.also('travel') }} | — |
 | Slander Opponent | Target character: {{ g.change('slander_opponent', 'target_authority') }} Authority ({{ g.change('slander_opponent', 'target_authority_ronin') }} if actor is Ronin){% if g.gains('slander_opponent') %}; actor: {{ g.gains('slander_opponent') }}{% endif %}; announced publicly in #world-declarations (attacker's name not revealed) | — |
 | Bestow Praises | Target character: {{ g.change('bestow_praises', 'target_authority') }} Authority ({{ g.change('bestow_praises', 'target_authority_ronin') }} if actor is Ronin){% if g.gains('bestow_praises') %}; actor: {{ g.gains('bestow_praises') }}{% endif %}; announced publicly in #world-declarations | — |
@@ -194,13 +194,25 @@ Some armies are not eligible:
 | Establish Relations | Create a private Discord channel with a target clan{{ g.also('establish_relations') }} | — |
 | Promote Clan | Raises your clan's standing: {{ g.gains('promote_clan') or 'no change' }}. Announced publicly in #world-declarations. Character does not move | — |
 | Infamize Clan | Shames your own clan: {{ g.gains('infamize_clan') or 'no change' }}. Announced publicly in #world-declarations. Character does not move | — |
-| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by {{ g.order('infiltrate_province', 'stockpile_drain') }} each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; {% if g.has('captivity') %}{{ g.order('infiltrate_province', 'capture_chance') }}% capture chance + {% endif %}{{ g.order('infiltrate_province', 'kill_chance') }}% kill chance, {% if g.has('captivity') %}each {% endif %}raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any clan){% if g.gains('infiltrate_province') %}; {{ g.gains('infiltrate_province') }}{% if g.has('captivity') %} (also if captured){% endif %}{% endif %}; a sabotaged province does not regenerate either stockpile that turn | — |
+| Infiltrate Province | Drain target province's Tax and Manpower Stockpile by {{ g.order('infiltrate_province', 'stockpile_drain') }} each (omit with `sabotage: False` for stealth); deliver full province intel (stats, buildings, armies present) to your faction orders channel; {% if g.has('captivity') %}{{ g.order('infiltrate_province', 'capture_chance') }}% capture chance + {% endif %}{{ g.order('infiltrate_province', 'kill_chance') }}% kill chance, {% if g.has('captivity') %}each {% endif %}raised by 1 percentage point per point of Authority of the highest-Authority army leader in the province (any clan){% if g.gains('infiltrate_province') %}; {{ g.gains('infiltrate_province') }}{% if g.has('captivity') %} (also if captured){% endif %}{% endif %}{% if g.bonuses('spy_defense') %}; both chances are higher where the controlling clan has {{ g.bonuses('spy_defense') }}{% endif %}; a sabotaged province does not regenerate either stockpile that turn | — |
 | Counterspy | {% if g.pack.require_presence %}The character must be at the clan capital.{% else %}The character moves to the clan capital.{% endif %} One enemy spy is picked at random from those running **Infiltrate Province**{% if g.allows('rally_peasants') %} or a Ronin running **Rally Peasants**{% endif %} in a province you **Control**. Chance to catch them = {{ g.order('counterspy', 'catch_chance') }}% + {{ g.order('counterspy', 'catch_per_authority') }}% per point your Authority exceeds the spy's (clamped 0–100%); the player does not choose the target. On a miss the spy's province (but not faction) is revealed. {% if g.has('captivity') %}Whoever is caught is captured. Targeted spies deliver intel first before the capture roll is applied.{% else %}Whoever is caught is sent home, and a spy learns nothing.{% endif %}{% if g.allows('rally_peasants') %} Catching a Ronin doing Rally Peasants resets their agitation progress.{% endif %}{{ g.also('counterspy') }} | — |
 | Track Down | Reveal a named character's current location, active mission and end-of-turn destination. Always succeeds. The report is posted to your orders channel. Your character does not move{{ g.also('track_down') }} | — |
 | Rally Peasants ✦ | Found a new clan where you stand (see below) | No clan (Ronin); Authority above the controlling Daimyo's; once per game |
 | Claim Daimyo | Challenge your clan's current Daimyo for leadership | — |
 | Claim Shogunate ✦ | Claim the Shogunate, the supreme position | Must be a Daimyo; conditions in Section 9 |
 
+{% if g.custom_orders %}
+### Special Missions
+
+These exist only in {{ game }}. Give them with `/special`. The price is paid even if the attempt fails.
+
+| Mission | Effect | Cost | Requirement |
+|---|---|---|---|
+{% for o in g.custom_orders %}
+| {{ o.name }} | {{ o.effect }} | {{ o.cost or '—' }} | {{ o.needs }} |
+{% endfor %}
+
+{% endif %}
 {% if g.allows('rally_peasants') %}
 ### Rally Peasants — Detailed Rules
 
@@ -294,11 +306,11 @@ Your new clan starts with **0 Mon** in the treasury and no tech levels.
 
 Mon is your clan's spendable currency, held in the **clan treasury**. It is spent on military recruitment, buildings, and special actions. The main source of Mon is taxing your provinces.
 
-When you tax a province, you collect its entire **Tax Stockpile**{% if g.built('tax_yield') %}, plus a flat bonus from {{ g.buildings('tax_yield') }}{% endif %}{% if g.season_with('tax_yield') %}, plus a seasonal bonus in {{ g.season_bonus('tax_yield') }}{% endif %}. The stockpile then resets to zero and begins regenerating next turn.
+When you tax a province, you collect its entire **Tax Stockpile**{% if g.bonuses('tax_yield') %}, plus a bonus from {{ g.bonuses('tax_yield') }}{% endif %}. The stockpile then resets to zero and begins regenerating next turn.{% if g.bonuses('income') %} These also pay Mon every turn: {{ g.bonuses('income') }}. Buildings pay while you own and control their province.{% endif %}
 
 ### Knowledge
 
-Knowledge fills a shared pool and, each time it reaches a threshold, earns a permanent **tech advance** (see Section 7). You gain it from trade missions{% if g.pack.order('travel', 'knowledge') > 0 %}, research and travel{% else %} and research{% endif %}.{% if g.built('laboratory') %} Conduct Experiments converts Mon into it.{% endif %}{% if g.officers('tax_knowledge') %} Taxing gives it to holders of some titles: {{ g.officers('tax_knowledge') }}.{% endif %}{% if g.tech('construction_knowledge') %} So does construction, with {{ g.sources('construction_knowledge') }}.{% endif %}
+Knowledge fills a shared pool and, each time it reaches a threshold, earns a permanent **tech advance** (see Section 7). You gain it from trade missions{% if g.pack.order('travel', 'knowledge') > 0 %}, research and travel{% else %} and research{% endif %}.{% if g.built('laboratory') %} Conduct Experiments converts Mon into it.{% endif %}{% if g.officers('tax_knowledge') %} Taxing gives it to holders of some titles: {{ g.officers('tax_knowledge') }}.{% endif %}{% if g.tech('construction_knowledge') %} So does construction, with {{ g.sources('construction_knowledge') }}.{% endif %}{% if g.bonuses('knowledge_per_turn') %} These give it every turn: {{ g.bonuses('knowledge_per_turn') }}.{% endif %}
 
 {% if g.guns %}
 ### Guns
@@ -368,7 +380,7 @@ At game start, some provinces may belong to no clan. These **non-aligned provinc
 
 ### Vision
 
-Each turn, your clan can see foreign armies **{{ g.vision() }}** of any province you own, and in the province where your own character stands.
+Each turn, your clan can see foreign armies **{{ g.vision() }}** of any province you own, and in the province where your own character stands.{% if g.tech('vision_range') %} Tech extends the distance: {{ g.sources('vision_range') }}.{% endif %}
 
 ---
 
@@ -388,7 +400,7 @@ A second copy of a building in the same province adds nothing{% if g.guns and g.
 
 ### Building Discounts
 
-{% if g.tech('building_discount') or g.built('building_discount') or g.season_with('building_discount') %}
+{% if g.tech('building_discount') or g.built('building_discount') or g.season_with('building_discount') or g.officers('building_discount') %}
 These add up:
 
 {% if g.tech('building_discount') %}
@@ -396,6 +408,9 @@ These add up:
 {% endif %}
 {% if g.built('building_discount') %}
 - Buildings, for other buildings in the same province: {{ g.buildings('building_discount', -1) }}
+{% endif %}
+{% if g.officers('building_discount') %}
+- Titles, for buildings the holder constructs: {{ g.officers('building_discount', -1) }}
 {% endif %}
 {% if g.season_with('building_discount') %}
 - Season: {{ g.season_bonus('building_discount', -1) }}
@@ -521,6 +536,10 @@ Damage = ROUND((terrain modifier + roll) / 100 × CS)
 
 {{ g.terrain_table() }}
 
+{% if g.built('defense') %}
+Buildings add to the modifier of the clan that controls the province when it defends there: {{ g.buildings('defense') }}. They don't count in an assault on a Fortress.
+
+{% endif %}
 Assaults on a Fortress use its own modifiers instead (see [Fortress Garrison and Siege](#fortress-garrison-and-siege)).
 
 **River and ocean crossings:**
@@ -593,8 +612,8 @@ When all opposing sides are forced to retreat or destroyed **and no garrison hol
 
 **Garrison exception:** If the defending side retreated into a Fortress and a siege has started, control does **not** transfer. It transfers only when the siege ends: the garrison surrenders, is destroyed in an assault, or loses its Fortress.
 
-{% if g.tech('no_pillage') %}
-**Pillage protection:** If the losing clan has {{ g.req('no_pillage') }}, control still transfers but the Tax Stockpile is not looted.
+{% if g.bonuses('no_pillage') %}
+**Pillage protection:** If {% if g.tech('no_pillage') %}the losing clan has {{ g.req('no_pillage') }}{% if g.built('no_pillage') %} or {% endif %}{% endif %}{% if g.built('no_pillage') %}the province has {{ g.building_names('no_pillage') }}{% endif %}, control still transfers but the Tax Stockpile is not looted.
 
 {% endif %}
 *Capture changes who controls the province, not who owns it.{% if g.season_with('consolidate') %} Ownership follows at the end of {{ g.season_with('consolidate') }}.{% endif %}*
@@ -641,15 +660,15 @@ A province with a **Fortress** has a garrison that shelters defending units. In 
 With {{ g.req('unlimited_garrison') }} there is **no garrison limit**.
 
 {% endif %}
-A besieged Fortress holds out for **{{ count(combat.siege_turns, 'turn') }}**{% if g.tech('siege_turns') %}, plus {{ g.sources('siege_turns') }}{% endif %}.
+A besieged Fortress holds out for **{{ count(combat.siege_turns, 'turn') }}**{% if g.bonuses('siege_turns') %}, plus {{ g.bonuses('siege_turns') }}{% endif %}.
 
 #### Building and Upgrading a Fortress
 
 - **Constructing** a Fortress costs {{ g.fortress_cost }} Mon and {{ economy.fortress_points_per_level }} Fortress Points.
 - **Upgrading** costs **{{ economy.fortress_points_per_level }} Fortress Points** per level and no Mon.
 - The highest level is **{{ g.pack.fortress_levels | max }}**.
-{% if g.tech('fortress_points') %}
-- You gain Fortress Points each turn from {{ g.sources('fortress_points') }}.
+{% if g.bonuses('fortress_points') %}
+- You gain Fortress Points each turn from {{ g.bonuses('fortress_points') }}.
 {% endif %}
 
 #### Fortress Garrison During Battle
@@ -703,7 +722,7 @@ When the timer reaches 0, the garrison **surrenders**: units are disbanded and c
 
 These effects apply on every Winter turn, whatever your orders:
 
-**Army attrition:** Levies drift home. Each army and each garrison loses **{{ g.winter_loss() }}** of its levies, rounded up, taken in this order: {{ g.winter_order() }}.{% if g.winter_proof() %} These are never lost to attrition: {{ g.winter_proof() }}.{% endif %}{% if g.tech('winter_loss_reduction') %} Tech lowers the rate by percentage points: {{ g.sources('winter_loss_reduction', -1, percent=True) }}.{% endif %}{% if g.siege_weapons %} Siege weapons are never lost to attrition.{% endif %}{% if g.guns %} Guns carried by Firearm Levies lost from an army return to the clan stockpile.{% endif %}
+**Army attrition:** Levies drift home. Each army and each garrison loses **{{ g.winter_loss() }}** of its levies, rounded up, taken in this order: {{ g.winter_order() }}.{% if g.winter_proof() %} These are never lost to attrition: {{ g.winter_proof() }}.{% endif %}{% if g.tech('winter_loss_reduction') %} Tech lowers the rate by percentage points: {{ g.sources('winter_loss_reduction', -1, percent=True) }}.{% endif %}{% if g.built('winter_loss_reduction') %} So do buildings, for armies and garrisons in a province their clan controls: {{ g.buildings('winter_loss_reduction', -1, percent=True) }}.{% endif %}{% if g.siege_weapons %} Siege weapons are never lost to attrition.{% endif %}{% if g.guns %} Guns carried by Firearm Levies lost from an army return to the clan stockpile.{% endif %}
 
 
 {% if economy.elite_upkeep %}
@@ -1175,16 +1194,16 @@ The bot recalculates province stats before and after each resolution. This is wh
 
 **Manpower stockpile cap:** the province type's base{% if g.tech('stockpile_cap') %}, {{ g.sources('stockpile_cap') }}{% endif %}{% if g.tech('capital_stockpile_cap') %}, the capital with {{ g.sources('capital_stockpile_cap') }}{% endif %}{% if g.built('manpower_cap') %}, {{ g.buildings('manpower_cap') }}{% endif %}.
 
-{% if g.built('tax_yield') or g.season_with('tax_yield') %}
-**Mon bonus when taxing:** {{ g.buildings('tax_yield') }}{% if g.built('tax_yield') and g.season_with('tax_yield') %}, {% endif %}{{ g.season_bonus('tax_yield') }}.
+{% if g.bonuses('tax_yield') %}
+**Mon bonus when taxing:** {{ g.bonuses('tax_yield') }}.
 
 {% endif %}
-{% if g.built('levy_bonus') or g.season_with('levy_bonus') %}
-**Extra units when recruiting levies:** {{ g.buildings('levy_bonus') }}{% if g.built('levy_bonus') and g.season_with('levy_bonus') %}, {% endif %}{{ g.season_bonus('levy_bonus') }}.
+{% if g.bonuses('levy_bonus') %}
+**Extra units when recruiting levies:** {{ g.bonuses('levy_bonus') }}.
 
 {% endif %}
-{% if g.built('elite_discount') %}
-**Samurai discount in the province:** {{ g.buildings('elite_discount', -1) }}.
+{% if g.bonuses('elite_discount') %}
+**Samurai discount:** {{ g.bonuses('elite_discount', -1) }}.
 
 {% endif %}
 {% if g.built('seat') %}

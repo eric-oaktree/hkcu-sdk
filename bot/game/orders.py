@@ -234,6 +234,8 @@ def check(orders: dict) -> list[str]:
 
 def orders_markdown() -> str:
     """docs/orders.md."""
+    from bot.game import custom
+
     lines = [
         "# Order settings",
         "",
@@ -277,4 +279,5 @@ def orders_markdown() -> str:
             )
     lines += ["", "## When they apply", ""]
     lines += [f"- `{name}`: {text}" for name, text in NOTES.items()]
+    lines += custom.markdown()
     return "\n".join(lines) + "\n"

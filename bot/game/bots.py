@@ -240,13 +240,15 @@ def _work(world: World, faction: str, crew: list, result: Plan, rng) -> None:
             )
             options.append((0.8 * tax, "tax_province", name, "", 0, 0))
             learned = pack.economy["research_knowledge"]
-            learned += pack.building(built, "research_knowledge")
+            sources = {"knowledge": know, "buildings": built, "turn": world.turn}
+            learned += pack.bonus("research_knowledge", **sources)
             options.append((1.2 * learned, "research", name, "", 0, 0))
             if p["coastal"]:
                 for partner in pack.trade_partners.values():
                     worth = pack.economy["trade_income"] + partner["mon"]
-                    worth += pack.building(built, "trade_income")
+                    worth += pack.bonus("trade_income", **sources)
                     knowledge = pack.economy["trade_knowledge"] + partner["knowledge"]
+                    knowledge += pack.bonus("trade_knowledge", **sources)
                     options.append(
                         (
                             0.8 * worth + 1.2 * knowledge + partner["rep"],
@@ -264,7 +266,7 @@ def _work(world: World, faction: str, crew: list, result: Plan, rng) -> None:
                 price = max(
                     1,
                     pack.units[pack.default_elite].cost
-                    - pack.building(built, "elite_discount"),
+                    - pack.bonus("elite_discount", **sources),
                 )
                 limit = pack.order("hire_samurai", "max_units")
                 count = min((money - reserve) // price, limit)
