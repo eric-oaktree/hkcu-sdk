@@ -20,16 +20,6 @@ _BUILDING_SLOTS = (
     "building_slot_5",
 )
 
-_ARMY_UNIT_COLS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-    "samurai",
-    "siege_weapons",
-)
-
 
 # ---------------------------------------------------------------------------
 # Pure computation helpers — no I/O, fully deterministic
@@ -58,7 +48,7 @@ def _largest_clan_army_in_province(
         return None
     return max(
         clan_armies,
-        key=lambda a: sum(int(a.get(col) or 0) for col in _ARMY_UNIT_COLS),
+        key=lambda a: game().unit_total(a, game().units),
     )["army_name"]
 
 

@@ -492,6 +492,25 @@ async def test_samurai_upkeep_partial_payment():
     assert army["samurai"] == 5
 
 
+async def test_samurai_upkeep_loses_exactly_the_unpaid_across_small_armies():
+    """Each army's share rounds to zero, but the unpaid number is still lost."""
+    cog = make_cog()
+    armies = [make_army(f"Oda Army {i}", "Oda", samurai=1) for i in range(10)]
+    state = make_state(
+        armies=armies,
+        knowledge=[{"clan": "Oda", "warfare": 0}],
+        clans=[{"clan_name": "Oda", "treasury_mon": 6}],
+    )
+
+    with (
+        patch("bot.services.queries.armies.update_armies_bulk", new=AsyncMock()),
+        patch("bot.services.queries.clans.update_clans_bulk", new=AsyncMock()),
+    ):
+        await cog._apply_winter_attrition(state)
+
+    assert sum(a["samurai"] for a in armies) == 6
+
+
 async def test_samurai_upkeep_warfare_does_not_reduce_attrition():
     """Warfare does not reduce unpaid samurai attrition — still 100%."""
     cog = make_cog()

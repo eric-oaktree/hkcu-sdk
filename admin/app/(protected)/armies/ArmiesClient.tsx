@@ -3,6 +3,8 @@ import { useState } from "react";
 import CrudClient from "@/components/ui/CrudClient";
 import DataTable, { type Column } from "@/components/ui/DataTable";
 import { createArmy, updateArmy, deleteArmy, type ArmyStrengthRow } from "@/lib/actions/armies";
+import UnitInputs from "@/components/ui/UnitInputs";
+import type { UnitCounts, UnitType } from "@/lib/units";
 import { useToast } from "@/components/ui/Toast";
 
 type Army = {
@@ -10,38 +12,35 @@ type Army = {
   location: string;
   leader_id: string | null;
   clan: string;
-  spear_levies: number;
-  sword_levies: number;
-  archer_levies: number;
-  cavalry: number;
-  firearm_levies: number;
-  samurai: number;
-  siege_weapons: number;
+  units: UnitCounts;
   retreated: boolean;
 };
 
-const totalUnits = (r: Army) =>
-  r.spear_levies + r.sword_levies + r.archer_levies + r.cavalry + r.firearm_levies + r.samurai;
-
-const armyColumns: Column<Army>[] = [
+const armyColumns = (unitTypes: UnitType[]): Column<Army>[] => [
   { key: "army_name", label: "Army", sortable: true },
   { key: "clan", label: "Clan", sortable: true },
   { key: "location", label: "Location", sortable: true },
   { key: "leader_id", label: "Leader ID", render: (r) => <span className="text-subtext0 text-xs">{r.leader_id ?? "—"}</span> },
-  { key: "spear_levies", label: "Total Units", render: (r) => <span>{totalUnits(r)}</span>, sortable: false },
+  {
+    key: "units",
+    label: "Total Units",
+    render: (r) => (
+      <span>
+        {unitTypes.filter((u) => u.role !== "siege").reduce((sum, u) => sum + (r.units[u.unit_key] ?? 0), 0)}
+      </span>
+    ),
+    sortable: false,
+  },
   { key: "retreated", label: "Retreated", render: (r) => r.retreated ? <span className="text-peach text-xs">Yes</span> : <span className="text-subtext0 text-xs">—</span> },
 ];
 
-const strengthColumns: Column<ArmyStrengthRow>[] = [
+const strengthColumns = (unitTypes: UnitType[]): Column<ArmyStrengthRow>[] => [
   { key: "army_name", label: "Army", sortable: true },
   { key: "clan", label: "Clan", sortable: true },
   { key: "location", label: "Location", sortable: true },
-  { key: "spear_levies", label: "Spear", sortable: true },
-  { key: "sword_levies", label: "Sword", sortable: true },
-  { key: "archer_levies", label: "Archer", sortable: true },
-  { key: "cavalry", label: "Cavalry", sortable: true },
-  { key: "firearm_levies", label: "Firearm", sortable: true },
-  { key: "samurai", label: "Samurai", sortable: true },
+  ...unitTypes
+    .filter((u) => u.role !== "siege")
+    .map((u) => ({ key: `unit:${u.unit_key}`, label: u.name, sortable: true }) as Column<ArmyStrengthRow>),
   { key: "unit_cs", label: "Unit CS", sortable: true },
   { key: "unit_cs_plains", label: "Unit CS (Plains)", sortable: true },
   {
@@ -57,7 +56,7 @@ const strengthColumns: Column<ArmyStrengthRow>[] = [
   { key: "total_cs", label: "Total CS (non-plains)", sortable: true },
 ];
 
-function ArmyForm({ row, onDone }: { row: Army | null; onDone: () => void }) {
+function ArmyForm({ row, unitTypes, onDone }: { row: Army | null; unitTypes: UnitType[]; onDone: () => void }) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
 
@@ -82,7 +81,6 @@ function ArmyForm({ row, onDone }: { row: Army | null; onDone: () => void }) {
 
   const f = "w-full bg-surface0 border border-surface1 rounded-lg px-3 py-2 text-text text-sm focus:outline-none focus:border-mauve";
   const l = "block text-xs font-medium text-overlay0 mb-1";
-  const n = (v: number | undefined) => v ?? 0;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -106,18 +104,7 @@ function ArmyForm({ row, onDone }: { row: Army | null; onDone: () => void }) {
         <label className={l}>Leader Discord ID</label>
         <input name="leader_id" defaultValue={row?.leader_id ?? ""} className={f} placeholder="leave blank for none" />
       </div>
-      <div className="grid grid-cols-3 gap-3">
-        <div><label className={l}>Spear</label><input name="spear_levies" type="number" defaultValue={n(row?.spear_levies)} className={f} /></div>
-        <div><label className={l}>Sword</label><input name="sword_levies" type="number" defaultValue={n(row?.sword_levies)} className={f} /></div>
-        <div><label className={l}>Archer</label><input name="archer_levies" type="number" defaultValue={n(row?.archer_levies)} className={f} /></div>
-        <div><label className={l}>Cavalry</label><input name="cavalry" type="number" defaultValue={n(row?.cavalry)} className={f} /></div>
-        <div><label className={l}>Firearm</label><input name="firearm_levies" type="number" defaultValue={n(row?.firearm_levies)} className={f} /></div>
-        <div><label className={l}>Samurai</label><input name="samurai" type="number" defaultValue={n(row?.samurai)} className={f} /></div>
-      </div>
-      <div>
-        <label className={l}>Siege Weapons</label>
-        <input name="siege_weapons" type="number" defaultValue={n(row?.siege_weapons)} className={f} />
-      </div>
+      <UnitInputs unitTypes={unitTypes} counts={row?.units} />
       <label className="flex items-center gap-2 text-sm text-text">
         <input name="retreated" type="checkbox" defaultChecked={row?.retreated ?? false} className="h-4 w-4 accent-mauve" />
         Retreated
@@ -133,9 +120,11 @@ function ArmyForm({ row, onDone }: { row: Army | null; onDone: () => void }) {
 export default function ArmiesClient({
   rows,
   strengthRows,
+  unitTypes,
 }: {
   rows: Record<string, unknown>[];
   strengthRows: ArmyStrengthRow[];
+  unitTypes: UnitType[];
 }) {
   const [activeTab, setActiveTab] = useState<"armies" | "strength">("armies");
 
@@ -160,18 +149,21 @@ export default function ArmiesClient({
         {activeTab === "armies" ? (
           <CrudClient
             title="Armies"
-            columns={armyColumns as Column<Record<string, unknown>>[]}
+            columns={armyColumns(unitTypes) as Column<Record<string, unknown>>[]}
             rows={rows}
             rowKey="army_name"
-            renderForm={(row, onDone) => <ArmyForm row={row as Army | null} onDone={onDone} />}
+            renderForm={(row, onDone) => <ArmyForm row={row as Army | null} unitTypes={unitTypes} onDone={onDone} />}
             onDelete={deleteArmy}
           />
         ) : (
           <div>
             <h1 className="text-2xl font-semibold text-text mb-6">Combat Strength</h1>
             <DataTable
-              columns={strengthColumns as Column<Record<string, unknown>>[]}
-              rows={strengthRows as unknown as Record<string, unknown>[]}
+              columns={strengthColumns(unitTypes) as Column<Record<string, unknown>>[]}
+              rows={strengthRows.map((r) => ({
+                ...r,
+                ...Object.fromEntries(unitTypes.map((u) => [`unit:${u.unit_key}`, r.units[u.unit_key] ?? 0])),
+              }))}
               rowKey="army_name"
             />
           </div>

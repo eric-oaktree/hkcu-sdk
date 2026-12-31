@@ -88,12 +88,6 @@ MISSION_RESOLVE_ORDER = [
     "track_down",  # must run last — reads end-of-turn locations
 ]
 
-# Valid values for the "Unit Produced Type" province column (set by state.py).
-# These are also the army tab column names, so no mapping is needed.
-_VALID_LEVY_TYPES: frozenset[str] = frozenset(
-    {"spear_levies", "sword_levies", "archer_levies", "cavalry", "firearm_levies"}
-)
-
 # ---------------------------------------------------------------------------
 # Pre-fetched game state — all sheets loaded once at resolution start
 # ---------------------------------------------------------------------------
@@ -591,11 +585,11 @@ def _project_move_army_orders(
             elif total_b > total_a:
                 crossing_blocked.add(i)
             else:
-                cav_a = int(a["army_row"].get("cavalry") or 0)
-                cav_b = int(b["army_row"].get("cavalry") or 0)
-                if cav_a > cav_b:
+                fast_a = game().ties_broken_by(a["army_row"])
+                fast_b = game().ties_broken_by(b["army_row"])
+                if fast_a > fast_b:
                     crossing_blocked.add(j)
-                elif cav_b > cav_a:
+                elif fast_b > fast_a:
                     crossing_blocked.add(i)
                 else:
                     if _rnd.random() < 0.5:
@@ -1969,16 +1963,6 @@ class ResolversCog(commands.Cog):
         # Fetch all pending letters for sent/received counts (pending = this turn's letters)
         all_letters = await letter_queries.get_pending_letters(self.bot.db)
 
-        _UNIT_COLS_SNAP = (
-            "spear_levies",
-            "sword_levies",
-            "archer_levies",
-            "cavalry",
-            "firearm_levies",
-            "samurai",
-            "siege_weapons",
-        )
-
         for clan_row in state.clans:
             faction = clan_row.get("clan_name", "")
             if not faction:
@@ -1990,10 +1974,7 @@ class ResolversCog(commands.Cog):
             )
             clan_armies = [a for a in state.armies if a.get("clan") == faction]
             army_count = len(clan_armies)
-            unit_count = sum(
-                sum(int(a.get(col) or 0) for col in _UNIT_COLS_SNAP)
-                for a in clan_armies
-            )
+            unit_count = sum(game().unit_total(a, game().units) for a in clan_armies)
             k_row = next((k for k in state.knowledge if k.get("clan") == faction), None)
             knowledge_total = int((k_row or {}).get("knowledge") or 0)
             letters_sent = sum(
@@ -2025,16 +2006,6 @@ class ResolversCog(commands.Cog):
 
     async def _post_clan_reports(self, state: GameState) -> None:
         """Post end-of-turn holdings and army intelligence to each clan's orders channel."""
-        _UNIT_COLS_REPORT = (
-            "spear_levies",
-            "sword_levies",
-            "archer_levies",
-            "cavalry",
-            "firearm_levies",
-            "samurai",
-            "siege_weapons",
-        )
-
         for clan_row in state.clans:
             faction = clan_row.get("clan_name", "")
             if not faction:
@@ -2118,7 +2089,7 @@ class ResolversCog(commands.Cog):
                 for a in state.armies
                 if a.get("clan") != faction
                 and (a.get("location", "") or "") in visible_provinces
-                and sum(int(a.get(col) or 0) for col in _UNIT_COLS_REPORT) > 0
+                and game().unit_total(a, game().units) > 0
             ]
 
             army_lines = [
@@ -2129,14 +2100,7 @@ class ResolversCog(commands.Cog):
                 for army in own_armies:
                     loc = army.get("location", "?")
                     aname = army.get("army_name", "?")
-                    units = (
-                        ", ".join(
-                            f"{col}: {int(army.get(col) or 0)}"
-                            for col in _UNIT_COLS_REPORT
-                            if int(army.get(col) or 0) > 0
-                        )
-                        or "No units"
-                    )
+                    units = game().unit_list(army) or "No units"
                     army_lines.append(f"  **{aname}** at **{loc}**: {units}")
             if foreign_visible:
                 army_lines.append(
@@ -2146,7 +2110,7 @@ class ResolversCog(commands.Cog):
                 for army in foreign_visible:
                     loc = army.get("location", "") or "Unknown"
                     clan = army.get("clan", "Unknown")
-                    total = sum(int(army.get(col) or 0) for col in _UNIT_COLS_REPORT)
+                    total = game().unit_total(army, game().units)
                     prov_clan_totals.setdefault(loc, {})
                     prov_clan_totals[loc][clan] = (
                         prov_clan_totals[loc].get(clan, 0) + total
@@ -4257,17 +4221,8 @@ class ResolversCog(commands.Cog):
             clans as clan_queries,
         )
 
-        _UNIT_COLS_SNAKE = (
-            "spear_levies",
-            "sword_levies",
-            "archer_levies",
-            "cavalry",
-            "firearm_levies",
-            "samurai",
-        )
-
         def _unit_total(army: dict) -> int:
-            return sum(int(army.get(col) or 0) for col in _UNIT_COLS_SNAKE)
+            return game().unit_total(army, game().fighters)
 
         # Group armies with at least one combat unit by province
         by_province: dict[str, list[dict]] = {}
@@ -4615,7 +4570,7 @@ class ResolversCog(commands.Cog):
         The winter flag (state.winter) is set earlier in the pipeline so mission
         resolvers can still block winter-restricted actions.
 
-        Samurai upkeep: 1 Mon per samurai. Unpaid samurai suffer 100% attrition
+        Elite upkeep: 1 Mon per elite unit. Unpaid elites suffer 100% attrition
         (Warfare does not reduce it), distributed proportionally across armies and
         garrisons.
 
@@ -4629,22 +4584,25 @@ class ResolversCog(commands.Cog):
 
         state.winter = True
 
-        # --- Samurai upkeep (1 Mon per samurai) ---
-        # Maps clan_name -> total samurai losses to apply proportionally later.
+        # --- Elite upkeep (1 Mon per unit) ---
+        # Maps clan_name -> total elite losses to apply proportionally later.
         clan_upkeep_treasury_updates: list[tuple[str, dict]] = []
-        clan_unpaid_samurai: dict[str, int] = {}
+        clan_unpaid_elites: dict[str, int] = {}
+        elites = game().elites
+        # With one kind of elite its name, with several the pack's word for them.
+        elite_word = game().unit_name(elites[0]) if len(elites) == 1 else "Samurai"
 
         for clan_row in state.clans:
             clan_name = clan_row.get("clan_name", "")
             if not clan_name:
                 continue
 
-            total_samurai = sum(
-                int(a.get("samurai") or 0)
+            total_elites = sum(
+                game().unit_total(a, elites)
                 for a in state.armies
                 if a.get("clan") == clan_name
             ) + sum(
-                int(f.get("samurai") or 0)
+                game().unit_total(f, elites)
                 for f in state.fortress_status
                 if next(
                     (
@@ -4658,13 +4616,13 @@ class ResolversCog(commands.Cog):
                 == clan_name
             )
 
-            if total_samurai == 0:
+            if total_elites == 0:
                 continue
 
             treasury = int(clan_row.get("treasury_mon") or 0)
-            mon_deducted = min(total_samurai, treasury)
-            samurai_covered = mon_deducted
-            unpaid = max(0, total_samurai - samurai_covered)
+            mon_deducted = min(total_elites, treasury)
+            elites_covered = mon_deducted
+            unpaid = max(0, total_elites - elites_covered)
 
             if mon_deducted > 0:
                 clan_row["treasury_mon"] = treasury - mon_deducted
@@ -4677,49 +4635,48 @@ class ResolversCog(commands.Cog):
             if unpaid == 0:
                 await self._post_to_channel(
                     orders_channel,
-                    f"**Winter upkeep**: **{mon_deducted} Mon** paid for **{total_samurai} samurai**.",
+                    f"**Winter upkeep**: **{mon_deducted} Mon** paid for **{total_elites} {elite_word}**.",
                 )
             else:
-                # Unpaid samurai desert entirely — 100% attrition, no Warfare reduction.
+                # Unpaid elites desert entirely — 100% attrition, no Warfare reduction.
                 unpaid_to_lose = unpaid
 
                 if mon_deducted > 0:
                     msg = (
                         f"**Winter upkeep**: **{mon_deducted} Mon** paid, covering "
-                        f"**{samurai_covered} of {total_samurai} samurai**. "
-                        f"**{unpaid} unpaid samurai** are lost to attrition."
+                        f"**{elites_covered} of {total_elites} {elite_word}**. "
+                        f"**{unpaid} unpaid {elite_word}** are lost to attrition."
                     )
                 else:
                     msg = (
-                        f"**Winter upkeep**: treasury empty — all **{total_samurai} samurai** "
+                        f"**Winter upkeep**: treasury empty — all **{total_elites} {elite_word}** "
                         f"are unpaid and lost to attrition."
                     )
                 await self._post_to_channel(orders_channel, msg)
-                clan_unpaid_samurai[clan_name] = unpaid_to_lose
+                clan_unpaid_elites[clan_name] = unpaid_to_lose
 
         if clan_upkeep_treasury_updates:
             await clan_queries.update_clans_bulk(
                 self.bot.db, clan_upkeep_treasury_updates
             )
 
-        # Apply samurai attrition losses from unpaid upkeep proportionally across armies/garrisons.
-        if clan_unpaid_samurai:
+        # Apply elite attrition losses from unpaid upkeep proportionally across armies/garrisons.
+        if clan_unpaid_elites:
             from bot.services.queries import provinces as prov_queries
 
             upkeep_army_updates: list[tuple[str, dict]] = []
             upkeep_garrison_updates: list[tuple[str, dict]] = []
 
-            for clan_name, losses_to_apply in clan_unpaid_samurai.items():
-                # Gather all samurai-bearing entities: armies first, then garrisons.
-                army_entries: list[tuple[dict, str]] = [
-                    (a, a.get("army_name", ""))
+            for clan_name, losses_to_apply in clan_unpaid_elites.items():
+                # Every group of elites: armies first, then garrisons.
+                groups: list[tuple[dict, str, str, str]] = [
+                    (a, a.get("army_name", ""), "army", unit)
                     for a in state.armies
-                    if a.get("clan") == clan_name and int(a.get("samurai") or 0) > 0
+                    if a.get("clan") == clan_name
+                    for unit in elites
+                    if int(a.get(unit) or 0) > 0
                 ]
-                garrison_entries: list[tuple[dict, str]] = []
                 for f in state.fortress_status:
-                    if int(f.get("samurai") or 0) <= 0:
-                        continue
                     prov_name = (f.get("province_name") or "").strip()
                     ctrl = next(
                         (
@@ -4730,40 +4687,36 @@ class ResolversCog(commands.Cog):
                         None,
                     )
                     if ctrl == clan_name:
-                        garrison_entries.append((f, prov_name))
+                        groups += [
+                            (f, prov_name, "garrison", unit)
+                            for unit in elites
+                            if int(f.get(unit) or 0) > 0
+                        ]
 
-                all_entries: list[tuple[dict, str, str]] = [
-                    (e, key, "army") for e, key in army_entries
-                ] + [(e, key, "garrison") for e, key in garrison_entries]
-
-                total_samurai_for_clan = sum(
-                    int(e.get("samurai") or 0) for e, _, _ in all_entries
-                )
-                if total_samurai_for_clan == 0:
+                clan_elites = sum(int(e[unit]) for e, _, _, unit in groups)
+                if clan_elites == 0:
                     continue
 
-                remaining = losses_to_apply
-                for i, (entity, key, kind) in enumerate(all_entries):
-                    current = int(entity.get("samurai") or 0)
-                    if remaining <= 0:
-                        break
-                    if i == len(all_entries) - 1:
-                        # Last entity absorbs any rounding remainder.
-                        removed = min(current, remaining)
-                    else:
-                        share = round(
-                            current / total_samurai_for_clan * losses_to_apply
-                        )
-                        removed = min(current, share)
+                counts = [int(e[unit]) for e, _, _, unit in groups]
+                losses = [
+                    min(n, round(n / clan_elites * losses_to_apply)) for n in counts
+                ]
+                # Rounding can leave a few too many or too few: fix that from the end.
+                for i in reversed(range(len(groups))):
+                    off = losses_to_apply - sum(losses)
+                    losses[i] = max(0, min(counts[i], losses[i] + off))
+                for (entity, key, kind, unit), count, removed in zip(
+                    groups, counts, losses
+                ):
                     if removed <= 0:
                         continue
-                    new_val = current - removed
-                    entity["samurai"] = new_val
-                    remaining -= removed
-                    if kind == "army":
-                        upkeep_army_updates.append((key, {"samurai": new_val}))
-                    else:
-                        upkeep_garrison_updates.append((key, {"samurai": new_val}))
+                    entity[unit] = count - removed
+                    updates = (
+                        upkeep_army_updates
+                        if kind == "army"
+                        else upkeep_garrison_updates
+                    )
+                    updates.append((key, {unit: entity[unit]}))
 
             if upkeep_army_updates:
                 await army_queries.update_armies_bulk(self.bot.db, upkeep_army_updates)
@@ -4809,8 +4762,8 @@ class ResolversCog(commands.Cog):
                 if removed > 0:
                     update[col] = current - removed
                     remaining_loss -= removed
-                    if col == "firearm_levies":
-                        firearms_lost = removed
+                    if col in game().gun_units:
+                        firearms_lost += removed
 
             army_updates.append((army_name, update))
             army.update(update)  # keep in-memory state consistent with DB write
@@ -5043,7 +4996,7 @@ class ResolversCog(commands.Cog):
         state: GameState,
         levy_column: str,
         units_recruited: int,
-        bonus_samurai: int = 0,
+        bonus_elites: int = 0,
         target_army_name: str | None = None,
     ) -> str:
         """Add levies to a clan army, creating a new one if needed.
@@ -5059,6 +5012,7 @@ class ResolversCog(commands.Cog):
         """
         from bot.services.queries import armies as army_queries
 
+        elite = game().default_elite  # what bonus_elites adds
         if target_army_name == "Garrison":
             fortress_row = next(
                 (
@@ -5075,9 +5029,9 @@ class ResolversCog(commands.Cog):
                     levy_column: int(fortress_row.get(levy_column) or 0)
                     + units_recruited
                 }
-                if bonus_samurai:
-                    garrison_update["samurai"] = (
-                        int(fortress_row.get("samurai") or 0) + bonus_samurai
+                if bonus_elites:
+                    garrison_update[elite] = (
+                        int(fortress_row.get(elite) or 0) + bonus_elites
                     )
                 await prov_queries.update_fortress(
                     self.bot.db, province_name, **garrison_update
@@ -5099,21 +5053,21 @@ class ResolversCog(commands.Cog):
             update: dict = {
                 levy_column: int(existing.get(levy_column) or 0) + units_recruited
             }
-            if bonus_samurai:
-                update["samurai"] = int(existing.get("samurai") or 0) + bonus_samurai
+            if bonus_elites:
+                update[elite] = int(existing.get(elite) or 0) + bonus_elites
             await army_queries.update_army(self.bot.db, army_name, **update)
             # Update in-memory so subsequent calls see the new counts.
             for army in state.armies:
                 if army.get("army_name") == army_name:
                     army[levy_column] = update[levy_column]
-                    if bonus_samurai:
-                        army["samurai"] = update["samurai"]
+                    if bonus_elites:
+                        army[elite] = update[elite]
                     # Track units added to retreated armies for threshold check in resolve_battles.
                     if existing.get("retreated"):
                         army["_retreat_reinforcements"] = (
                             army.get("_retreat_reinforcements", 0)
                             + units_recruited
-                            + bonus_samurai
+                            + bonus_elites
                         )
                     break
         else:
@@ -5124,10 +5078,8 @@ class ResolversCog(commands.Cog):
                 "clan": faction,
                 levy_column: units_recruited,
             }
-            if levy_column == "samurai":
-                new_army["samurai"] = units_recruited + bonus_samurai
-            else:
-                new_army["samurai"] = bonus_samurai
+            if bonus_elites:
+                new_army[elite] = new_army.get(elite, 0) + bonus_elites
             await army_queries.create_army(self.bot.db, new_army)
             state.armies.append(new_army)
             army_name = new_army["army_name"]

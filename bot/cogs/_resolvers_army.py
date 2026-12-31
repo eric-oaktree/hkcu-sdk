@@ -11,6 +11,17 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _split_hire_order(meta: str) -> tuple[int, str | None, str]:
+    """(count, army to join, unit) from "{count};{army};{unit}". The last two are
+    optional: without a unit, or with one the pack lacks, it is the default elite."""
+    count, army, unit = (meta.split(";") + ["", ""])[:3]
+    return (
+        int(count) if count.isdigit() else 0,
+        army or None,
+        unit if unit in game().elites else game().default_elite,
+    )
+
+
 def _target_army_in_friendly_province(
     army: dict, faction: str, state: "GameState"
 ) -> bool:
@@ -76,7 +87,6 @@ async def resolve_hire_samurai(
     from bot.cogs.resolvers import _movement_update
     from bot.services.queries import clans as clan_queries
 
-    _SAMURAI_COST = game().economy["elite_cost"]
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
     clan_mon_delta: dict[str, int] = {}
@@ -89,10 +99,10 @@ async def resolve_hire_samurai(
         name = character.get("character_name", "Unknown")
         faction = character.get("faction", "")
         province_name = character.get("location", "")
-        meta = character.get("order_meta", "")
-        parts = meta.split(";", 1)
-        count_requested = int(parts[0]) if parts[0].isdigit() else 0
-        target_army_name = parts[1] if len(parts) > 1 and parts[1] else None
+        count_requested, target_army_name, unit = _split_hire_order(
+            character.get("order_meta", "")
+        )
+        unit_name = game().unit_name(unit)
         orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
 
         province_row = next(
@@ -112,7 +122,7 @@ async def resolve_hire_samurai(
             )
             await cog._post_to_channel(
                 orders_channel,
-                f"**{name}** attempted to hire Samurai in **{province_name}** but the province is not owned and controlled by {faction}.",
+                f"**{name}** attempted to hire {unit_name} in **{province_name}** but the province is not owned and controlled by {faction}.",
             )
             await cog._append_mission_log(character, state)
             updates.append((discord_id, _movement_update(character)))
@@ -142,8 +152,8 @@ async def resolve_hire_samurai(
                 "building_slot_5",
             )
         ]
-        samurai_cost = max(
-            1, _SAMURAI_COST - game().building(buildings, "elite_discount")
+        elite_cost = max(
+            1, game().units[unit].cost - game().building(buildings, "elite_discount")
         )
 
         clan_row = next((c for c in state.clans if c.get("clan_name") == faction), None)
@@ -162,19 +172,19 @@ async def resolve_hire_samurai(
 
         current_mon = int(clan_row.get("treasury_mon") or 0) if clan_row else 0
         effective_mon = current_mon + clan_mon_delta.get(faction, 0)
-        max_affordable = effective_mon // samurai_cost
+        max_affordable = effective_mon // elite_cost
         actual_count = min(count_requested, max_affordable)
 
         if actual_count == 0:
             await cog._post_to_channel(
                 orders_channel,
-                f"**{name}** attempted to hire Samurai in **{province_name}** but the clan treasury has insufficient Mon (have {effective_mon}, need {samurai_cost}).",
+                f"**{name}** attempted to hire {unit_name} in **{province_name}** but the clan treasury has insufficient Mon (have {effective_mon}, need {elite_cost}).",
             )
             await cog._append_mission_log(character, state)
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        cost = actual_count * samurai_cost
+        cost = actual_count * elite_cost
         clan_mon_delta[faction] = clan_mon_delta.get(faction, 0) - cost
 
         army_name = await cog._add_levies_to_province_army(
@@ -182,7 +192,7 @@ async def resolve_hire_samurai(
             province_name=province_name,
             discord_id=discord_id,
             state=state,
-            levy_column="samurai",
+            levy_column=unit,
             units_recruited=actual_count,
             target_army_name=target_army_name,
         )
@@ -194,7 +204,7 @@ async def resolve_hire_samurai(
         await cog._append_character_log(character, state)
         await cog._post_to_channel(
             orders_channel,
-            f"**{name}** hired {actual_count} Samurai in **{province_name}**, added to army **{army_name}**.",
+            f"**{name}** hired {actual_count} {unit_name} in **{province_name}**, added to army **{army_name}**.",
         )
         updates.append((discord_id, _movement_update(character)))
 
@@ -218,11 +228,10 @@ async def resolve_rally_samurai(
     characters: list[dict],
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
-    """Resolve /army rally-samurai. Shogun only; up to 5 Samurai at 6 Mon each."""
+    """Resolve /army rally-samurai. Shogun only; up to 5 at the supreme price."""
     from bot.cogs.resolvers import _movement_update
     from bot.services.queries import clans as clan_queries
 
-    _SAMURAI_COST = game().economy["elite_cost_supreme"]
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
     clan_mon_delta: dict[str, int] = {}
@@ -235,10 +244,10 @@ async def resolve_rally_samurai(
         name = character.get("character_name", "Unknown")
         faction = character.get("faction", "")
         province_name = character.get("location", "")
-        meta = character.get("order_meta", "")
-        parts = meta.split(";", 1)
-        count_requested = int(parts[0]) if parts[0].isdigit() else 0
-        target_army_name = parts[1] if len(parts) > 1 and parts[1] else None
+        count_requested, target_army_name, unit = _split_hire_order(
+            character.get("order_meta", "")
+        )
+        unit_name = game().unit_name(unit)
         orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
 
         # Shogun check — order-setter validates this too, but re-check at resolution time.
@@ -297,27 +306,29 @@ async def resolve_rally_samurai(
                 "building_slot_5",
             )
         ]
-        samurai_cost = max(
-            1, _SAMURAI_COST - game().building(buildings, "elite_discount")
+        elite_cost = max(
+            1,
+            game().units[unit].cost_supreme
+            - game().building(buildings, "elite_discount"),
         )
 
         # Affordability check using running delta
         clan_row = next((c for c in state.clans if c.get("clan_name") == faction), None)
         current_mon = int(clan_row.get("treasury_mon") or 0) if clan_row else 0
         effective_mon = current_mon + clan_mon_delta.get(faction, 0)
-        max_affordable = effective_mon // samurai_cost
+        max_affordable = effective_mon // elite_cost
         actual_count = min(count_requested, max_affordable)
 
         if actual_count == 0:
             await cog._post_to_channel(
                 orders_channel,
-                f"**{name}** attempted to rally Samurai in **{province_name}** but the clan treasury has insufficient Mon (have {effective_mon}, need {samurai_cost}).",
+                f"**{name}** attempted to rally {unit_name} in **{province_name}** but the clan treasury has insufficient Mon (have {effective_mon}, need {elite_cost}).",
             )
             await cog._append_mission_log(character, state)
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        cost = actual_count * samurai_cost
+        cost = actual_count * elite_cost
         clan_mon_delta[faction] = clan_mon_delta.get(faction, 0) - cost
 
         await cog._add_levies_to_province_army(
@@ -325,7 +336,7 @@ async def resolve_rally_samurai(
             province_name=province_name,
             discord_id=discord_id,
             state=state,
-            levy_column="samurai",
+            levy_column=unit,
             units_recruited=actual_count,
             target_army_name=target_army_name,
         )
@@ -335,7 +346,7 @@ async def resolve_rally_samurai(
         army_suffix = f" for army **{target_army_name}**" if target_army_name else ""
         await cog._post_to_channel(
             orders_channel,
-            f"**{name}** rallied **{actual_count} Samurai** in **{province_name}**{army_suffix} (cost: {cost} Mon).",
+            f"**{name}** rallied **{actual_count} {unit_name}** in **{province_name}**{army_suffix} (cost: {cost} Mon).",
         )
         updates.append((discord_id, _movement_update(character)))
 
@@ -364,7 +375,6 @@ async def resolve_produce_siege_weapons(
     from bot.cogs.resolvers import _movement_update
     from bot.services.queries import clans as clan_queries
 
-    _SIEGE_COST = game().economy["siege_weapon_cost"]
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
     clan_mon_delta: dict[str, int] = {}
@@ -410,7 +420,7 @@ async def resolve_produce_siege_weapons(
                 "building_slot_5",
             )
         ]
-        if not game().building(buildings, "siege_works"):
+        if not (game().siege_units and game().building(buildings, "siege_works")):
             logger.warning(
                 "resolve_produce_siege_weapons: %r province %r has no Siege Works",
                 name,
@@ -420,7 +430,11 @@ async def resolve_produce_siege_weapons(
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        target_army_name = character.get("order_meta") or None
+        # order_meta: "{army};{unit}", both optional
+        target_army_name, _, unit = character.get("order_meta", "").partition(";")
+        if unit not in game().siege_units:
+            unit = game().siege_units[0]
+        unit_name, siege_cost = game().unit_name(unit), game().units[unit].cost
 
         if target_army_name:
             _tgt = next(
@@ -441,25 +455,25 @@ async def resolve_produce_siege_weapons(
         current_mon = int(clan_row.get("treasury_mon") or 0) if clan_row else 0
         effective_mon = current_mon + clan_mon_delta.get(faction, 0)
 
-        if effective_mon < _SIEGE_COST:
+        if effective_mon < siege_cost:
             await cog._post_to_channel(
                 orders_channel,
-                f"**{name}** attempted to produce a Siege Weapon in **{province_name}** but the clan treasury has insufficient Mon (have {effective_mon}, need {_SIEGE_COST}).",
+                f"**{name}** attempted to produce {unit_name} in **{province_name}** but the clan treasury has insufficient Mon (have {effective_mon}, need {siege_cost}).",
             )
             await cog._append_mission_log(character, state)
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        clan_mon_delta[faction] = clan_mon_delta.get(faction, 0) - _SIEGE_COST
+        clan_mon_delta[faction] = clan_mon_delta.get(faction, 0) - siege_cost
 
         await cog._add_levies_to_province_army(
             faction=faction,
             province_name=province_name,
             discord_id=discord_id,
             state=state,
-            levy_column="siege_weapons",
+            levy_column=unit,
             units_recruited=1,
-            target_army_name=target_army_name,
+            target_army_name=target_army_name or None,
         )
 
         await cog._append_mission_log(character, state)
@@ -467,7 +481,7 @@ async def resolve_produce_siege_weapons(
         army_suffix = f" for army **{target_army_name}**" if target_army_name else ""
         await cog._post_to_channel(
             orders_channel,
-            f"**{name}** produced a Siege Weapon in **{province_name}**{army_suffix} (cost: {_SIEGE_COST} Mon).",
+            f"**{name}** produced {unit_name} in **{province_name}**{army_suffix} (cost: {siege_cost} Mon).",
         )
         updates.append((discord_id, _movement_update(character)))
 
@@ -494,9 +508,9 @@ async def resolve_firearm_drill(
 ) -> tuple[list[tuple[str, dict]], list[str]]:
     """Resolve /army firearm-drill.
 
-    Converts levies of up to four types in the named army to Firearm Levies,
-    consuming 1 gun per levy converted from the clan's gun stockpile.
-    order_meta format: "{army_name};{spear};{sword};{archer};{cavalry}"
+    Converts levies in the named army to a unit that uses guns, consuming 1 gun per
+    levy converted from the clan's gun stockpile.
+    order_meta format: "{army_name};{gun unit};{levy}={count},{levy}={count}..."
     """
     from bot.cogs.resolvers import _movement_update
     from bot.services.queries import armies as army_queries
@@ -505,6 +519,7 @@ async def resolve_firearm_drill(
     updates: list[tuple[str, dict]] = []
     messages: list[str] = []
     clan_gun_delta: dict[str, int] = {}
+    gun_units = game().gun_units
 
     for character in characters:
         discord_id = character.get("discord_id", "")
@@ -516,7 +531,7 @@ async def resolve_firearm_drill(
         orders_channel = cog._get_named_channel(f"{faction.lower()}_orders")
 
         meta_parts = character.get("order_meta", "").split(";")
-        if len(meta_parts) != 5:
+        if len(meta_parts) != 3 or meta_parts[1] not in game().gun_units:
             logger.warning(
                 "resolve_firearm_drill: %r has malformed order_meta %r, skipping",
                 name,
@@ -526,20 +541,14 @@ async def resolve_firearm_drill(
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        army_name, spear_str, sword_str, archer_str, cav_str = meta_parts
+        army_name, gun_unit, wanted = meta_parts
+        requested = {
+            levy: int(count)
+            for levy, _, count in (part.partition("=") for part in wanted.split(","))
+            if count.isdigit() and levy in game().levies and levy not in gun_units
+        }
 
-        def _to_int(s: str) -> int:
-            try:
-                return max(0, int(s))
-            except ValueError:
-                return 0
-
-        req_spear = _to_int(spear_str)
-        req_sword = _to_int(sword_str)
-        req_archer = _to_int(archer_str)
-        req_cav = _to_int(cav_str)
-
-        if req_spear + req_sword + req_archer + req_cav == 0:
+        if not any(requested.values()):
             logger.warning(
                 "resolve_firearm_drill: %r all counts zero in order_meta %r, skipping",
                 name,
@@ -568,12 +577,11 @@ async def resolve_firearm_drill(
             continue
 
         # Cap each type by army availability
-        actual_spear = min(req_spear, int(army_row.get("spear_levies") or 0))
-        actual_sword = min(req_sword, int(army_row.get("sword_levies") or 0))
-        actual_archer = min(req_archer, int(army_row.get("archer_levies") or 0))
-        actual_cav = min(req_cav, int(army_row.get("cavalry") or 0))
-
-        total_requested = actual_spear + actual_sword + actual_archer + actual_cav
+        converted = {
+            levy: min(count, int(army_row.get(levy) or 0))
+            for levy, count in requested.items()
+        }
+        total_requested = sum(converted.values())
         if total_requested == 0:
             await cog._post_to_channel(
                 orders_channel,
@@ -583,7 +591,7 @@ async def resolve_firearm_drill(
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        # Check gun stockpile; fill in declaration order if guns are scarce
+        # Check gun stockpile; fill in the pack's order if guns are scarce
         clan_row = next((c for c in state.clans if c.get("clan_name") == faction), None)
         current_guns = int(clan_row.get("gun_stockpile") or 0) if clan_row else 0
         effective_guns = current_guns + clan_gun_delta.get(faction, 0)
@@ -599,40 +607,23 @@ async def resolve_firearm_drill(
 
         gun_limited = effective_guns < total_requested
         remaining = effective_guns
-        actual_spear = min(actual_spear, remaining)
-        remaining -= actual_spear
-        actual_sword = min(actual_sword, remaining)
-        remaining -= actual_sword
-        actual_archer = min(actual_archer, remaining)
-        remaining -= actual_archer
-        actual_cav = min(actual_cav, remaining)
+        for levy in game().levies:
+            if levy in converted:
+                converted[levy] = min(converted[levy], remaining)
+                remaining -= converted[levy]
 
-        total_converted = actual_spear + actual_sword + actual_archer + actual_cav
+        total_converted = sum(converted.values())
         clan_gun_delta[faction] = clan_gun_delta.get(faction, 0) - total_converted
 
         # Update army
-        new_spear = int(army_row.get("spear_levies") or 0) - actual_spear
-        new_sword = int(army_row.get("sword_levies") or 0) - actual_sword
-        new_archer = int(army_row.get("archer_levies") or 0) - actual_archer
-        new_cav = int(army_row.get("cavalry") or 0) - actual_cav
-        new_firearm = int(army_row.get("firearm_levies") or 0) + total_converted
-
-        await army_queries.update_army(
-            cog.bot.db,
-            army_name,
-            spear_levies=new_spear,
-            sword_levies=new_sword,
-            archer_levies=new_archer,
-            cavalry=new_cav,
-            firearm_levies=new_firearm,
-            leader_id=discord_id,
-        )
-        army_row["spear_levies"] = new_spear
-        army_row["sword_levies"] = new_sword
-        army_row["archer_levies"] = new_archer
-        army_row["cavalry"] = new_cav
-        army_row["firearm_levies"] = new_firearm
-        army_row["leader_id"] = discord_id
+        update = {
+            levy: int(army_row.get(levy) or 0) - count
+            for levy, count in converted.items()
+        }
+        update[gun_unit] = int(army_row.get(gun_unit) or 0) + total_converted
+        update["leader_id"] = discord_id
+        await army_queries.update_army(cog.bot.db, army_name, **update)
+        army_row.update(update)
 
         if hasattr(cog, "_drilled_armies"):
             cog._drilled_armies.add(army_name)
@@ -640,18 +631,10 @@ async def resolve_firearm_drill(
         await cog._append_mission_log(character, state)
         await cog._append_character_log(character, state)
 
-        converted_parts = []
-        if actual_spear:
-            converted_parts.append(f"{actual_spear} Spear Levies")
-        if actual_sword:
-            converted_parts.append(f"{actual_sword} Sword Levies")
-        if actual_archer:
-            converted_parts.append(f"{actual_archer} Archer Levies")
-        if actual_cav:
-            converted_parts.append(f"{actual_cav} Cavalry")
-        converted_str = ", ".join(converted_parts)
+        converted_str = game().unit_list(converted)
         msg = (
-            f"**{name}** converted **{converted_str}** → **{total_converted} Firearm Levies**"
+            f"**{name}** converted **{converted_str}** → "
+            f"**{total_converted} {game().unit_name(gun_unit)}**"
             f" in **{army_name}** (consumed {total_converted} gun(s))."
         )
         if gun_limited:
@@ -986,16 +969,6 @@ async def resolve_bribe_army(
     return updates, messages
 
 
-_GARRISON_UNIT_COLS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-    "samurai",
-)
-
-
 async def resolve_sally_out(
     cog: "ResolversCog",
     characters: list[dict],
@@ -1037,9 +1010,7 @@ async def resolve_sally_out(
             updates.append((discord_id, _movement_update(character)))
             continue
 
-        garrison_total = sum(
-            int(fortress_row.get(col) or 0) for col in _GARRISON_UNIT_COLS
-        )
+        garrison_total = game().unit_total(fortress_row, game().fighters)
         if garrison_total == 0:
             logger.warning(
                 "resolve_sally_out: %r at %r — garrison is empty, skipping",
@@ -1056,13 +1027,12 @@ async def resolve_sally_out(
             "clan": faction,
             "location": province_name,
             "leader_id": discord_id,
-            "siege_weapons": 0,
-            **{col: int(fortress_row.get(col) or 0) for col in _GARRISON_UNIT_COLS},
+            **{col: int(fortress_row.get(col) or 0) for col in game().fighters},
         }
         await army_queries.create_army(cog.bot.db, army_data)
         state.armies.append(army_data)
 
-        fortress_clear = {col: 0 for col in _GARRISON_UNIT_COLS}
+        fortress_clear = dict.fromkeys(game().fighters, 0)
         fortress_clear["siege_status"] = ""
         await prov_queries.update_fortress(cog.bot.db, province_name, **fortress_clear)
         fortress_row.update(fortress_clear)
@@ -1092,19 +1062,8 @@ async def resolve_sally_out(
     return updates, messages
 
 
-_ARMY_UNIT_COLS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-    "samurai",
-    "siege_weapons",
-)
-
-
 def _army_total(army_row: dict) -> int:
-    return sum(int(army_row.get(col) or 0) for col in _ARMY_UNIT_COLS)
+    return game().unit_total(army_row, game().units)
 
 
 def _are_mutual_allies(faction_a: str, faction_b: str, diplo_grid: list[dict]) -> bool:
@@ -1280,15 +1239,15 @@ def _movement_route(
 
 async def _crossing_loser(cog: "ResolversCog", a: dict, b: dict, edge: str) -> dict:
     """Two hostile armies meet head-on along a border: the larger army (by total
-    units) wins, tiebreak by cavalry, then a coin flip. Returns the loser."""
+    units) wins, then the one with more breaks_ties units, then a coin flip.
+    Returns the loser."""
     army_a, army_b = a["army_row"], b["army_row"]
     total_a, total_b = _army_total(army_a), _army_total(army_b)
     if total_a != total_b:
         return b if total_a > total_b else a
-    cav_a = int(army_a.get("cavalry") or 0)
-    cav_b = int(army_b.get("cavalry") or 0)
-    if cav_a != cav_b:
-        return b if cav_a > cav_b else a
+    fast_a, fast_b = game().ties_broken_by(army_a), game().ties_broken_by(army_b)
+    if fast_a != fast_b:
+        return b if fast_a > fast_b else a
     winner, loser = (a, b) if random.random() < 0.5 else (b, a)
     await cog._post_to_channel(
         cog._get_named_channel("umpire"),
@@ -1375,7 +1334,7 @@ async def resolve_move_army(
     """Resolve /army lead-army (stored mission name: move_army).
 
     order_meta = army name; character Location = target province.
-    Crossing-path conflict: larger army wins; tiebreak by cavalry, then coin flip.
+    Crossing-path conflict: larger army wins, then breaks_ties units, then coin flip.
     Blocked armies stay at origin; winners have their army Location updated.
     """
     from bot.cogs.resolvers import _movement_update
@@ -1954,7 +1913,7 @@ async def resolve_assault(
             cog._assaulting_armies.add(army_name)
 
         if siege_weapon_count > 0 and hasattr(cog, "_siege_weapon_orders"):
-            actual = int(army_row.get("siege_weapons") or 0)
+            actual = game().unit_total(army_row, game().siege_units)
             capped = min(siege_weapon_count, actual)
             if capped > 0:
                 cog._siege_weapon_orders[province] = (

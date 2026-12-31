@@ -251,7 +251,7 @@ async def test_firearm_drill_populates_drilled_armies_set():
         "character_name": "Nobunaga",
         "faction": "Oda",
         "mission": "firearm_drill",
-        "order_meta": "Iron Army;3;0;0;0",
+        "order_meta": "Iron Army;firearm_levies;spear_levies=3",
         "location": "Kyoto",
         "current_location": "Kyoto",
     }
@@ -915,7 +915,7 @@ async def test_firearm_drill_sets_character_as_army_leader():
         "character_name": "Nobunaga",
         "faction": "Oda",
         "mission": "firearm_drill",
-        "order_meta": "Iron Army;3;0;0;0",
+        "order_meta": "Iron Army;firearm_levies;spear_levies=3",
         "location": "Kyoto",
         "current_location": "Kyoto",
     }
@@ -981,7 +981,7 @@ async def test_firearm_drill_skips_all_zero_counts():
         "character_name": "Nobunaga",
         "faction": "Oda",
         "mission": "firearm_drill",
-        "order_meta": "Iron Army;0;0;0;0",
+        "order_meta": "Iron Army;firearm_levies;",
         "location": "Kyoto",
         "current_location": "Kyoto",
     }
@@ -1011,7 +1011,7 @@ async def test_firearm_drill_caps_to_available_army_levies():
         "character_name": "Nobunaga",
         "faction": "Oda",
         "mission": "firearm_drill",
-        "order_meta": "Iron Army;5;0;5;0",
+        "order_meta": "Iron Army;firearm_levies;spear_levies=5,archer_levies=5",
         "location": "Kyoto",
         "current_location": "Kyoto",
     }
@@ -1057,7 +1057,7 @@ async def test_firearm_drill_gun_shortage_fills_in_declaration_order():
         "character_name": "Nobunaga",
         "faction": "Oda",
         "mission": "firearm_drill",
-        "order_meta": "Iron Army;3;3;3;3",
+        "order_meta": "Iron Army;firearm_levies;spear_levies=3,sword_levies=3,archer_levies=3,cavalry=3",
         "location": "Kyoto",
         "current_location": "Kyoto",
     }
@@ -1097,7 +1097,7 @@ async def test_firearm_drill_multi_type_posts_conversion_summary():
         "character_name": "Nobunaga",
         "faction": "Oda",
         "mission": "firearm_drill",
-        "order_meta": "Iron Army;3;0;4;0",
+        "order_meta": "Iron Army;firearm_levies;spear_levies=3,archer_levies=4",
         "location": "Kyoto",
         "current_location": "Kyoto",
     }

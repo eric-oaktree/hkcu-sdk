@@ -499,7 +499,7 @@ async def test_firearm_drill_sets_mission(db, seed_data, make_bot, make_interact
     await _clear_mission(db, discord_id)
     try:
         await cog.firearm_drill.callback(
-            cog, interaction, army=army_name, spear_count=5
+            cog, interaction, army=army_name, spear_levies=5
         )
 
         interaction.response.defer.assert_called_once_with(ephemeral=True)
@@ -510,7 +510,7 @@ async def test_firearm_drill_sets_mission(db, seed_data, make_bot, make_interact
         updated = await char_queries.get_character(db, discord_id)
         assert updated["mission"] == "firearm_drill"
         assert updated["location"] == army_location
-        assert updated["order_meta"] == f"{army_name};5;0;0;0"
+        assert updated["order_meta"] == f"{army_name};firearm_levies;spear_levies=5"
     finally:
         await _clear_mission(db, discord_id)
 
@@ -542,7 +542,7 @@ async def test_firearm_drill_wrong_faction_army(
             cog,
             interaction,
             army=foreign_army["army_name"],
-            spear_count=5,
+            spear_levies=5,
         )
 
         msg = interaction.followup.send.call_args.args[0]
@@ -568,7 +568,7 @@ async def test_firearm_drill_unregistered_user(
         cog,
         interaction,
         army=all_armies[0]["army_name"],
-        spear_count=5,
+        spear_levies=5,
     )
 
     msg = interaction.followup.send.call_args.args[0]
