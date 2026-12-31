@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schemas/game.schema.json
+# A second example, as far from the first as the engine goes without code: three
+# companies on Mars, guns, no single ruler, no prisoners, and orders sent by signal.
+name: Red Dust
+setting: the company colonies of Mars in 2187
+
+calendar:
+  timezone: UTC
+  start_year: 2187
+  seasons:
+    - {name: Launch Window, turns: 1, effects: {tax_yield: 2, building_discount: 1}}
+    - {name: Clear Skies, turns: 2, effects: {levy_bonus: 1}}
+    - {name: Dust Season, turns: 1, effects: {winter: 1, consolidate: 1}}
+
+titles:
+  leader: Director   # no supreme title: rules.yaml switches that system off
+  officers:
+    - {name: Security Chief, requires: {arms: 1}, effects: {leader_strength: 4}}
+    - {name: Chief Scientist, requires: {science: 1}, effects: {choose_tech: 1, research_income: 1}}
+    - {name: Quartermaster, requires: {logistics: 1}, effects: {tax_knowledge: 1}}
+
+regions:
+  Northern Lowlands: region_lowlands
+  Tharsis Rise: region_tharsis
+  Southern Highlands: region_highlands
+
+# Any word the engine uses can be swapped, not only names of things.
+terms:
+  Mon: Credits
+  Knowledge: Data
+  clan: company
+  province: sector
+  letter: signal
+  river: canyon
+  ocean: dust sea
+  mountain: ridge
+  coastal: spaceport
+  coast: spaceport
+  ports: landing pads
+  peasants: miners
+  firearm: railgun
+  ronin: drifter
+  # Reputation tiers.
+  honorable: trusted
+  dishonorable: shady
+  pariah: blacklisted

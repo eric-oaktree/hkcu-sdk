@@ -23,6 +23,9 @@ These still need code. Roughly in order of how much they hold back a new game:
 3. If players should know it, use it in `bot/game/guides/`.
 4. Run `python -m bot.game docs` and `python -m bot.game guides`.
 
+A setting outside those sections, such as one for units or provinces, goes in
+`bot/game/schema.py` instead. `validate` rejects anything that isn't listed there.
+
 ## Adding an effect
 
 1. Add its name and description to `bot/game/effects.py`.

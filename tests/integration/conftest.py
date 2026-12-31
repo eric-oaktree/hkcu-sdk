@@ -10,27 +10,21 @@ Each test gets its own copy of the game, so it can change anything without clean
 
 from __future__ import annotations
 
-import asyncio
 import os
-import shutil
-import subprocess
-import uuid
-from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import asyncpg
 import pytest
 import pytest_asyncio
 
 from bot.config import load_config
-from bot.game import game
+from bot.game import game, scratch_db
 from bot.game.seed import seed
 from bot.services.db import DatabaseService
 from migrations.runner import run_migrations
 
 ADMIN_USER_ID = 100000000000000002  # from config.yaml
-IMAGE = "postgres:16-alpine"
 
 # discord_id, name, clan, title, location
 CHARACTERS = [
@@ -57,71 +51,29 @@ def pytest_runtest_makereport(item, call):
 # ---------------------------------------------------------------------------
 
 
-def _docker(*args: str) -> str:
-    done = subprocess.run(["docker", *args], capture_output=True, text=True)
-    if done.returncode:
-        pytest.exit(f"docker {args[0]} failed: {done.stderr.strip()}", returncode=1)
-    return done.stdout.strip()
-
-
-async def _wait_for(url: str) -> None:
-    for _ in range(150):
-        try:
-            await (await asyncpg.connect(url)).close()
-            return
-        except (OSError, asyncpg.PostgresError):
-            await asyncio.sleep(0.2)
-    pytest.exit("The test Postgres server did not start in 30 seconds.", returncode=1)
-
-
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def server_url():
     """URL of a Postgres server to create test databases on."""
-    if url := os.environ.get("TEST_DATABASE_URL"):
-        yield url
-        return
-    if not shutil.which("docker"):
-        pytest.exit("Integration tests need Docker or TEST_DATABASE_URL.", returncode=1)
-    name = f"hegemon-test-{uuid.uuid4().hex[:8]}"
     try:
-        _docker(
-            *("run", "--detach", "--rm", "--name", name),
-            *("--publish", "127.0.0.1::5432", "--tmpfs", "/var/lib/postgresql/data"),
-            *("--env", "POSTGRES_PASSWORD=test", IMAGE, "-c", "fsync=off"),
+        async with scratch_db.server(os.environ.get("TEST_DATABASE_URL")) as url:
+            yield url
+    except scratch_db.ScratchError as e:
+        pytest.exit(
+            f"Integration tests need Docker or TEST_DATABASE_URL. {e}", returncode=1
         )
-        port = _docker("port", name, "5432/tcp").splitlines()[0].rpartition(":")[2]
-        url = f"postgresql://postgres:test@127.0.0.1:{port}/postgres"
-        await _wait_for(url)
-        yield url
-    finally:
-        subprocess.run(["docker", "rm", "--force", name], capture_output=True)
-
-
-@asynccontextmanager
-async def _database(server_url: str, template: str = "template1"):
-    name = f"hegemon_test_{uuid.uuid4().hex[:12]}"
-    admin = await asyncpg.connect(server_url)
-    try:
-        await admin.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
-        try:
-            yield urlunsplit(urlsplit(server_url)._replace(path=f"/{name}"))
-        finally:
-            await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
-    finally:
-        await admin.close()
 
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def empty_url(server_url):
     """URL of a new database without any tables."""
-    async with _database(server_url) as url:
+    async with scratch_db.database(server_url) as url:
         yield url
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def game_template(server_url):
     """Name of a database holding the reference pack's game in progress."""
-    async with _database(server_url) as url:
+    async with scratch_db.database(server_url) as url:
         await run_migrations(url)
         await seed(url, game())
         conn = await asyncpg.connect(url)
@@ -146,7 +98,7 @@ async def game_template(server_url):
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def db_pool(server_url, game_template):
-    async with _database(server_url, game_template) as url:
+    async with scratch_db.database(server_url, game_template) as url:
         async with asyncpg.create_pool(url, min_size=1) as pool:
             yield pool
 

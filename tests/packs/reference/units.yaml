@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../schemas/units.schema.json
 # Any units you like, each with a key of your choice and a role:
 #   levy    raised from provinces: the first one listed wherever no building says
 #           otherwise, the others where a building has that `unit`

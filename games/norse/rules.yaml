@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schemas/rules.schema.json
 # Every number and switch in the game. docs/settings.md explains them and gives the
 # defaults. You can delete any line that has a comment beside it to use its default.
 # `python -m bot.game validate <name>` finds mistakes.

@@ -1,0 +1,2305 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Game pack: rules.yaml",
+ "type": "object",
+ "properties": {
+  "systems": {
+   "type": "object",
+   "properties": {
+    "guns": {
+     "type": "boolean",
+     "description": "Guns: the stockpile, Firearm Drill, and guns in trade and transfers"
+    },
+    "supreme": {
+     "type": "boolean",
+     "description": "A supreme faction: claiming the title and all it brings. `titles.supreme` can then be left out"
+    },
+    "captivity": {
+     "type": "boolean",
+     "description": "Prisoners. Without them, whoever would be captured gets away: a battle leader or a loser of a leadership contest escapes, and a spy who is caught is sent home without a report. Free all prisoners before turning it off in a running game"
+    },
+    "reputation": {
+     "type": "boolean",
+     "description": "Reputation. Without it every faction counts as neutral"
+    },
+    "rebellion": {
+     "type": "boolean",
+     "description": "Founding factions with Rally Peasants"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "false removes a whole system"
+  },
+  "orders": {
+   "type": "object",
+   "properties": {
+    "require_presence": {
+     "enum": [
+      true,
+      false,
+      "letter"
+     ],
+     "description": "Whether characters must be in a province to act there"
+    },
+    "letter_range": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 1
+      },
+      {
+       "const": "unlimited"
+      }
+     ],
+     "description": "Provinces an order by letter can reach"
+    },
+    "travel": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: -1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 1"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "range": {
+         "description": "Most provinces a character can travel in one turn, or `unlimited`. Default: none",
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 1000
+          },
+          {
+           "const": "unlimited"
+          }
+         ]
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "slander_opponent": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: -2"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "target_authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the target gains or loses. Default: -5"
+        },
+        "target_authority_ronin": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "The same, ordered by a factionless player. Default: -1"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "bestow_praises": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "target_authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the target gains or loses. Default: 2"
+        },
+        "target_authority_ronin": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "The same, ordered by a factionless player. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "promote_self": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 10"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "authority_ronin": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "`authority` for a factionless player. Default: 2"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "promote_clan": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 3"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "infamize_clan": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: -3"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "establish_relations": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "infiltrate_province": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: -2"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "stockpile_drain": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 1000,
+         "description": "Tax and manpower each spy sabotages. Default: 1"
+        },
+        "capture_chance": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100,
+         "description": "Chance in 100 of capture, before the best army leader's Authority. Default: 3"
+        },
+        "kill_chance": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100,
+         "description": "Chance in 100 of death, on the same terms. Default: 3"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "counterspy": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "catch_chance": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100,
+         "description": "Chance in 100 of a catch at equal Authority. Default: 50"
+        },
+        "catch_per_authority": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 100,
+         "description": "Added for each point of Authority above the spy's. Default: 2.5"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "track_down": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "rally_peasants": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "claim_daimyo": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "claim_shogunate": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 12"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "lead_percent": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 1000,
+         "description": "Percent more provinces and units needed than the supreme faction. Default: 25"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "tax_province": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "recruit_levies": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "administrate_province": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 1"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "oversee_construction": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "remove_building": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "research": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 1"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "lead_trade_mission": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: -1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "partner_mon": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 1000,
+         "description": "Money for a player faction traded with. Default: 1"
+        },
+        "partner_knowledge": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 1000,
+         "description": "Knowledge for a player faction traded with. Default: 1"
+        },
+        "tribute_percent": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100,
+         "description": "Percent of trade income the supreme faction gets. Default: 10"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "facilitate_foreign_trade": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: -1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 1"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "conduct_experiments": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "mon_per_knowledge": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 1000,
+         "description": "Money converted into 1 Knowledge. Default: 3"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "transfer": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "recruit_character": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "sally_out": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "lead_army": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 3"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "assault_management": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 3"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "hire_samurai": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: -1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "max_units": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 1000,
+         "description": "Most units per order. Default: 3"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "rally_samurai": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "max_units": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 1000,
+         "description": "Most units per order. Default: 5"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "produce_siege_weapons": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "firearm_drill": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: 0"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: 0"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    },
+    "bribe_hostile_army": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "authority": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Authority the character gains (minus: loses, never below 0). Default: -1"
+        },
+        "reputation": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Reputation their faction gains or loses. Default: -10"
+        },
+        "knowledge": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Knowledge their faction gains or loses, never below 0. Default: 0"
+        },
+        "mon": {
+         "type": "integer",
+         "minimum": -1000,
+         "maximum": 1000,
+         "description": "Money their faction gains or loses, as far as the treasury goes. Default: 0"
+        },
+        "range": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 100,
+         "description": "Provinces from the faction's own land or armies. Default: 2"
+        }
+       },
+       "required": [],
+       "additionalProperties": false,
+       "description": ""
+      }
+     ],
+     "description": "false removes the order. See docs/orders.md"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "See docs/orders.md"
+  },
+  "combat": {
+   "type": "object",
+   "properties": {
+    "die": {
+     "type": "number",
+     "description": "In battle both sides roll 1 to this"
+    },
+    "leader_strength": {
+     "type": "number",
+     "description": "Strength the best leader adds to a side"
+    },
+    "river_penalty": {
+     "type": "number",
+     "description": "Attack modifier when most of the troops crossed a river"
+    },
+    "crossing_penalty": {
+     "type": "number",
+     "description": "Attack modifier when most of the troops crossed the sea"
+    },
+    "retreat_recovery": {
+     "type": "number",
+     "description": "Share of its size a routed army needs in reinforcements"
+    },
+    "siege_turns": {
+     "type": "number",
+     "description": "Turns a fortress holds out"
+    },
+    "elite_support_rate": {
+     "type": "number",
+     "description": "Strength elites gain per `levies_per_support` levies"
+    },
+    "elite_support_cap": {
+     "type": "number",
+     "description": "Most of that strength for each elite"
+    },
+    "winter_loss_rate": {
+     "type": "number",
+     "description": "Share of units lost each winter turn"
+    },
+    "move_range": {
+     "type": "number",
+     "description": "Provinces per move order"
+    },
+    "levies_per_support": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "description": "Levies needed for each `elite_support_rate` of strength. Default: 3"
+    },
+    "rout_share": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Share of a side's units lost that makes it retreat. Default: 0.5"
+    },
+    "leader_risk_from": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Share of an army lost from which its leader is in danger. Default: 0.3"
+    },
+    "leader_death_min": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Chance of the leader's death at that share. Default: 0.1"
+    },
+    "leader_death_max": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Chance when the whole army is lost. Default: 0.5"
+    },
+    "leader_capture_band": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "A routed leader is captured when the roll is this close to the chance of death. Default: 0.1"
+    },
+    "gun_recovery_spread": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Luck in how many guns are recovered after a battle; 0 is none. Default: 0.3"
+    },
+    "vision_range": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Provinces from its own land at which a faction sees armies. Default: 2"
+    }
+   },
+   "required": [
+    "die",
+    "leader_strength",
+    "river_penalty",
+    "crossing_penalty",
+    "retreat_recovery",
+    "siege_turns",
+    "elite_support_rate",
+    "elite_support_cap",
+    "winter_loss_rate",
+    "move_range"
+   ],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "economy": {
+   "type": "object",
+   "properties": {
+    "trade_income": {
+     "type": "number",
+     "description": "Money from a trade mission"
+    },
+    "trade_knowledge": {
+     "type": "number",
+     "description": "Knowledge from a trade mission"
+    },
+    "gun_cost": {
+     "type": "number",
+     "description": "Price of a gun"
+    },
+    "research_knowledge": {
+     "type": "number",
+     "description": "Knowledge from a research order"
+    },
+    "elite_cost": {
+     "type": "number",
+     "description": "Price of an elite"
+    },
+    "elite_cost_supreme": {
+     "type": "number",
+     "description": "Its price when the supreme faction rallies it"
+    },
+    "siege_weapon_cost": {
+     "type": "number",
+     "description": "Price of a siege unit"
+    },
+    "fortress_points_per_level": {
+     "type": "number",
+     "description": "Fortress Points needed per fortress level"
+    },
+    "building_slots": {
+     "type": "number",
+     "description": "Building slots per province before tech, 1 to 5"
+    },
+    "elite_upkeep": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Money each elite costs per winter turn. Default: 1"
+    },
+    "provinces_per_seat_income": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "description": "Provinces owned for each 1 money a `seat` building gives per turn. Default: 2"
+    }
+   },
+   "required": [
+    "trade_income",
+    "trade_knowledge",
+    "gun_cost",
+    "research_knowledge",
+    "elite_cost",
+    "elite_cost_supreme",
+    "siege_weapon_cost",
+    "fortress_points_per_level",
+    "building_slots"
+   ],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "characters": {
+   "type": "object",
+   "properties": {
+    "slots": {
+     "type": "number",
+     "description": "Characters a faction may have"
+    },
+    "slots_supreme": {
+     "type": "number",
+     "description": "The same for the supreme faction"
+    },
+    "slots_pariah_bonus": {
+     "type": "number",
+     "description": "Extra characters of a pariah faction"
+    },
+    "recruit_cost": {
+     "type": "number",
+     "description": "Price of recruiting a character"
+    },
+    "recruit_cost_honorable": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "`recruit_cost` for a faction of the top reputation tier. Default: 0"
+    }
+   },
+   "required": [
+    "slots",
+    "slots_supreme",
+    "slots_pariah_bonus",
+    "recruit_cost"
+   ],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "authority": {
+   "type": "object",
+   "properties": {
+    "decay": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Authority every character loses each turn. Default: 1"
+    },
+    "battle_leader": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Authority for the leader who wins a battle. Default: 5"
+    },
+    "battle_faction_leader": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Authority for the head of each faction that wins a battle. Default: 2"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "reputation": {
+   "type": "object",
+   "properties": {
+    "peace": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each turn at war with nobody. Default: 1"
+    },
+    "peace_streak": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each full year in a row without a war. Default: 3"
+    },
+    "long_alliance": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each turn, for each alliance a year old with a neighbour. Default: 1"
+    },
+    "alliance_milestone": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Once, when such an alliance turns a year old. Default: 5"
+    },
+    "ally_dishonorable": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each turn, for each dishonorable ally. Default: -1"
+    },
+    "ally_pariah": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each turn, for each pariah ally. Default: -2"
+    },
+    "supreme": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each turn as the supreme faction. Default: 1"
+    },
+    "fight_beside_ally": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each battle fought beside another faction. Default: 1"
+    },
+    "break_alliance": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Breaking an alliance or pact a year old. Default: -10"
+    },
+    "downgrade_alliance": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Turning an alliance a year old into a pact. Default: -5"
+    },
+    "ignore_bond": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Not joining the war of an ally or pact partner of a year or more. Default: -20"
+    },
+    "war_on_honorable": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each battle or capture against an honorable faction on the turn war is declared on it. Default: -10"
+    },
+    "war_on_respected": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "The same, against a respected faction. Default: -5"
+    },
+    "surprise_honorable": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Attacking an honorable faction on the turn war is declared. Default: -35"
+    },
+    "surprise_respected": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "The same, against a respected faction. Default: -25"
+    },
+    "surprise_other": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "The same, against others; pariahs cost nothing. Default: -15"
+    },
+    "undeclared_battle": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each battle against a faction not at war with. Default: -5"
+    },
+    "undeclared_capture": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Each province taken from such a faction. Default: -5"
+    },
+    "peace_of_honour": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "Both sides, for ending a war long enough. Default: 5"
+    },
+    "defenders_honour": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "On top, for the side that didn't declare it. Default: 5"
+    },
+    "execution": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "A public execution. Default: -10"
+    },
+    "failed_execution": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "A failed execution, public or secret. Default: -10"
+    },
+    "pillage_per_money": {
+     "type": "integer",
+     "minimum": -200,
+     "maximum": 200,
+     "description": "For each 1 money pillaged from the faction. Default: -1"
+    },
+    "elite_strength_honorable": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Strength added to each elite of an honorable faction. Default: 1"
+    },
+    "elite_strength_respected": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Respected. Default: 1"
+    },
+    "elite_strength_dishonorable": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Dishonorable. Default: -1"
+    },
+    "elite_strength_pariah": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Pariah. Default: -1"
+    },
+    "levy_strength_honorable": {
+     "type": "number",
+     "minimum": -100,
+     "maximum": 100,
+     "description": "Strength added to each levy of an honorable faction, except the first levy in units.yaml. Default: 0.25"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "diplomacy": {
+   "type": "object",
+   "properties": {
+    "war_opportunity_turns": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100,
+     "description": "Turns an ally or pact partner has to join a war for free. Default: 1"
+    },
+    "peace_min_turns": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Turns a war must last before peace earns reputation. Default: 4"
+    },
+    "peace_min_battles": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Battles it must have seen. Default: 2"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "captivity": {
+   "type": "object",
+   "properties": {
+    "base_threshold": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "A capture or execution succeeds on a d20 roll of this or less. Default: 18"
+    },
+    "authority_swing": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Most that the difference in Authority changes it, either way. Default: 5"
+    },
+    "secret_penalty": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Taken off when the attempt is secret. Default: 4"
+    },
+    "leads_army_penalty": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Taken off when the target leads an army. Default: 3"
+    },
+    "foreign_penalty": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Taken off when the target is of another faction. Default: 3"
+    },
+    "escape_per_turn": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Escape chance gained per turn held. Default: 5"
+    },
+    "escape_authority_step": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "description": "Authority that adds 1 to `escape_per_turn`. Default: 10"
+    },
+    "escape_max": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Highest escape chance without help. Default: 80"
+    },
+    "assist_max": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Most that secret helpers add. Default: 20"
+    },
+    "assist_full_authority": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "description": "Authority at which one helper adds `assist_max`. Default: 50"
+    },
+    "exposure": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Chance a helper is exposed by an escape, less their Authority. Default: 100"
+    },
+    "rescue_base": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Added by a clanmate infiltrating the province. Default: 25"
+    },
+    "rescue_per_authority": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Added to that for each point of their Authority. Default: 2"
+    },
+    "rescue_max": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Most that a rescuer adds. Default: 75"
+    },
+    "guard_cost": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "description": "Money per turn for each step of guards. Default: 2"
+    },
+    "guard_effect": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Escape chance each step takes off. Default: 5"
+    },
+    "guard_max_cost": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Most money per turn on one prisoner. Default: 40"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "contest": {
+   "type": "object",
+   "properties": {
+    "base_threshold": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Threshold at equal Authority. Default: 10"
+    },
+    "per_authority": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Taken off for each point of Authority the winner is ahead. Default: 1"
+    },
+    "fortress_bonus": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Added when the loser is in a fortress province. Default: 4"
+    },
+    "army_bonus": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Added when the loser leads an army. Default: 3"
+    },
+    "threshold_min": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Lowest threshold. Default: 2"
+    },
+    "threshold_max": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Highest threshold. Default: 18"
+    },
+    "flee_margin": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "The loser flees on a d20 roll at least this far below the threshold. Default: 2"
+    },
+    "capture_margin": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 20,
+     "description": "Above that, captured up to this far over it; beyond, killed. Default: 2"
+    },
+    "exile_range": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "description": "Provinces from the capital a loser without an army flees to. Default: 2"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "rebellion": {
+   "type": "object",
+   "properties": {
+    "attempts_honorable": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Turns of agitation needed against an honorable faction; 0 = impossible. Default: 0"
+    },
+    "attempts_respected": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Respected. Default: 0"
+    },
+    "attempts_neutral": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Neutral. Default: 3"
+    },
+    "attempts_dishonorable": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Dishonorable. Default: 2"
+    },
+    "attempts_pariah": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Pariah. Default: 1"
+    },
+    "attempts_uncontrolled": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "In a province nobody controls. Default: 1"
+    },
+    "levies": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Levies the rebels start with. Default: 5"
+    },
+    "levies_per_manpower": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 1000,
+     "description": "Levies added for each point of the province's manpower. Default: 3"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "See docs/settings.md"
+  },
+  "reputation_tiers": {
+   "type": "object",
+   "properties": {
+    "honorable": {
+     "type": "integer",
+     "description": "Lowest score of the tier"
+    },
+    "respected": {
+     "type": "integer",
+     "description": "Lowest score of the tier"
+    },
+    "neutral": {
+     "type": "integer",
+     "description": "Lowest score of the tier"
+    },
+    "dishonorable": {
+     "type": "integer",
+     "description": "Lowest score of the tier"
+    },
+    "pariah": {
+     "type": "integer",
+     "description": "Lowest score of all"
+    }
+   },
+   "required": [
+    "honorable",
+    "respected",
+    "neutral",
+    "dishonorable",
+    "pariah"
+   ],
+   "additionalProperties": false,
+   "description": "The lowest score of each tier. Relabel the tiers in terms"
+  },
+  "terrain": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "attack": {
+      "type": "number",
+      "description": "Modifier for the attacker"
+     },
+     "defend": {
+      "type": "number",
+      "description": "Modifier for the defender"
+     },
+     "emoji": {
+      "type": "string",
+      "description": "Shown on the map"
+     }
+    },
+    "required": [
+     "attack",
+     "defend"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": ""
+  },
+  "fortress_levels": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "capacity": {
+      "type": "integer",
+      "description": "Units its garrison can hold"
+     },
+     "attack": {
+      "type": "number",
+      "description": "Replaces the terrain's in an assault"
+     },
+     "defend": {
+      "type": "number",
+      "description": "Replaces the terrain's in an assault"
+     }
+    },
+    "required": [
+     "capacity",
+     "attack",
+     "defend"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Numbered from 1"
+  },
+  "province_types": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "regen": {
+      "type": "integer",
+      "description": "Tax and manpower gained each turn"
+     },
+     "cap": {
+      "type": "integer",
+      "description": "Most tax and manpower it can store"
+     },
+     "urban": {
+      "type": "boolean",
+      "description": "Whether it gets the urban effects"
+     },
+     "free_elite_at": {
+      "type": "integer",
+      "description": "Levies raised at once for a free elite"
+     }
+    },
+    "required": [
+     "regen",
+     "cap"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Largest first, the basic type last"
+  },
+  "start_units": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "integer",
+     "description": "How many",
+     "minimum": 0
+    },
+    "description": ""
+   },
+   "description": "Units in each province type at the start"
+  },
+  "trade_partners": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "mon": {
+      "type": "integer",
+      "description": "Money per mission"
+     },
+     "knowledge": {
+      "type": "integer",
+      "description": "Knowledge per mission"
+     },
+     "rep": {
+      "type": "integer",
+      "description": "Reputation per mission"
+     },
+     "guns_allowed": {
+      "type": "boolean",
+      "description": "Whether it sells guns"
+     }
+    },
+    "required": [
+     "mon",
+     "knowledge",
+     "rep",
+     "guns_allowed"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Powers off the map"
+  }
+ },
+ "required": [
+  "combat",
+  "economy",
+  "characters",
+  "reputation_tiers",
+  "terrain",
+  "fortress_levels",
+  "province_types"
+ ],
+ "additionalProperties": false,
+ "description": ""
+}

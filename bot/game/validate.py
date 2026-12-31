@@ -4,26 +4,17 @@ from __future__ import annotations
 
 import keyword
 import re
+from functools import cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from bot.game.effects import (
-    BUILDING_EFFECTS,
-    OFFICER_EFFECTS,
-    SEASON_EFFECTS,
-    TECH_EFFECTS,
-)
 from bot.game import settings
 from bot.game.orders import LETTER
 from bot.game.orders import check as check_orders
-from bot.game.pack import NEUTRAL_CLAN, UNIT_ROLES, GamePack
+from bot.game.pack import NEUTRAL_CLAN, REPO_ROOT, UNIT_ROLES, GamePack
+from bot.game.schema import REQUIRED
+from bot.game.spelling import did_you_mean
 from bot.game.vocab import TREE_WORDS, option_name, translate, vocabulary
 
-COMBAT = """die leader_strength river_penalty crossing_penalty retreat_recovery
-siege_turns elite_support_rate elite_support_cap winter_loss_rate move_range""".split()
-ECONOMY = """trade_income trade_knowledge gun_cost research_knowledge elite_cost
-elite_cost_supreme siege_weapon_cost fortress_points_per_level building_slots""".split()
-CHARACTERS = "slots slots_supreme slots_pariah_bonus recruit_cost".split()
-REQUIRED = {"combat": COMBAT, "economy": ECONOMY, "characters": CHARACTERS}
 # Tech levels share a dict with these columns of clan_knowledge.
 RESERVED_TREES = {"clan", "knowledge", "techs_unlocked", "tech_levels"}
 MAX_TREES = 125  # Discord: 5 menus of 25 options per message
@@ -40,42 +31,46 @@ MAX_UNITS = 24
 TIERS = ("honorable", "respected", "neutral", "dishonorable", "pariah")
 
 
+@cache
+def _engine_text() -> str:
+    """Everything the bot and the guides could say: their source."""
+    folder = REPO_ROOT / "bot"
+    files = [*folder.glob("cogs/*.py"), *folder.glob("game/guides/*.md")]
+    return "\n".join(f.read_text(encoding="utf-8") for f in sorted(files)).lower()
+
+
+def _engine_says(word: str) -> bool:
+    return bool(re.search(rf"\b{re.escape(word.lower())}s?\b", _engine_text()))
+
+
 def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     """Return (errors, warnings). A pack with errors must not be used."""
-    errors: list[str] = []
+    errors: list[str] = list(pack.unknown_settings)
     warnings: list[str] = []
     err, warn = errors.append, warnings.append
 
-    def effects(where: str, given: dict, known: dict) -> None:
+    def effects(where: str, given: dict) -> None:
         for name, value in given.items():
-            if name not in known:
-                err(f"{where}: unknown effect {name!r} (see docs/effects.md)")
-            elif isinstance(value, bool) or not isinstance(value, int | float):
+            if isinstance(value, bool) or not isinstance(value, int | float):
                 err(f"{where}: effect {name} must be a number")
 
     def requires(where: str, given: dict) -> None:
         for slot, level in given.items():
             tree = pack.trees.get(slot)
             if tree is None:
-                err(f"{where}: requires unknown tech tree {slot!r}")
+                err(
+                    f"{where}: requires unknown tech tree {slot!r}{did_you_mean(slot, pack.trees)}"
+                )
             elif level not in tree.levels:
                 err(f"{where}: requires {slot} {level}, which has no such level")
         if len(given) > 1:
             err(f"{where}: only one tech requirement is supported")
 
-    def numbers(where: str, given: dict, keys: list[str]) -> None:
+    def numbers(where: str, given: dict, keys) -> None:
         for key in keys:
             value = given.get(key)
             if isinstance(value, bool) or not isinstance(value, int | float):
-                err(f"rules.yaml: {where}.{key} is missing or not a number")
-
-    def optional(section: str, required: list[str] = ()) -> None:
-        values = getattr(pack, section)
-        known = {*required, *settings.SECTIONS[section]}
-        for key in sorted(set(values) - known):
-            err(f"rules.yaml: {section}.{key} is not a setting (see docs/settings.md)")
-        for problem in settings.check(section, values):
-            err(f"rules.yaml: {problem}")
+                err(f"rules.yaml: {where}.{key} must be a number")
 
     # -- calendar and titles --
     if not pack.seasons:
@@ -83,7 +78,7 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     for s in pack.seasons:
         if s.turns < 1:
             err(f"game.yaml: season {s.name} needs at least 1 turn")
-        effects(f"game.yaml: season {s.name}", s.effects, SEASON_EFFECTS)
+        effects(f"game.yaml: season {s.name}", s.effects)
     names = [s.name for s in pack.seasons]
     if len(set(names)) != len(names):
         err("game.yaml: season names must be unique")
@@ -104,14 +99,15 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     if len(set(titles)) != len(titles):
         err("game.yaml: titles must all be different")
     for o in pack.officers:
-        effects(f"game.yaml: title {o.name}", o.effects, OFFICER_EFFECTS)
+        effects(f"game.yaml: title {o.name}", o.effects)
         requires(f"game.yaml: title {o.name}", o.requires)
 
     # -- rules --
     for section, required in REQUIRED.items():
         numbers(section, getattr(pack, section), required)
     for section in settings.SECTIONS:
-        optional(section, REQUIRED.get(section, ()))
+        for problem in settings.check(section, getattr(pack, section)):
+            err(f"rules.yaml: {problem}")
     contest, combat = pack.contest, pack.combat
     if contest["threshold_min"] > contest["threshold_max"]:
         err("rules.yaml: contest.threshold_min is above threshold_max")
@@ -163,9 +159,15 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
             )
     for kind, stock in pack.start_units.items():
         if kind not in pack.province_types:
-            err(f"rules.yaml: start_units for unknown province type {kind!r}")
+            err(
+                f"rules.yaml: start_units for unknown province type {kind!r}"
+                f"{did_you_mean(kind, pack.province_types)}"
+            )
         for slot in set(stock) - set(pack.units):
-            err(f"rules.yaml: start_units.{kind}: unknown unit {slot!r}")
+            err(
+                f"rules.yaml: start_units.{kind}: unknown unit {slot!r}"
+                f"{did_you_mean(slot, pack.units)}"
+            )
 
     # -- units and techs --
     for role, some in (("levy", pack.levies), ("elite", pack.elites)):
@@ -209,13 +211,22 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         if u.role == "siege" and (u.strength or u.terrain_strength or u.paired_with):
             err(f"{where}: siege units don't fight, so they can't have a strength")
         if u.paired_with and u.paired_with not in pack.fighters:
-            err(f"{where}: is paired with {u.paired_with!r}, not a fighting unit")
+            err(
+                f"{where}: is paired with {u.paired_with!r}, not a fighting unit"
+                f"{did_you_mean(u.paired_with, pack.fighters)}"
+            )
         for t in set(u.terrain_strength) - set(pack.terrain):
-            err(f"{where}: has a strength for unknown terrain {t!r}")
+            err(
+                f"{where}: has a strength for unknown terrain {t!r}"
+                f"{did_you_mean(t, pack.terrain)}"
+            )
     if sorted(pack.casualty_order) != sorted(pack.fighters):
         err("units.yaml: casualty_order must list every levy and elite once")
     for slot in set(pack.winter_order) - set(pack.fighters):
-        err(f"units.yaml: winter_order has {slot!r}, not a fighting unit")
+        err(
+            f"units.yaml: winter_order has {slot!r}, not a fighting unit"
+            f"{did_you_mean(slot, pack.fighters)}"
+        )
     if len(set(pack.winter_order)) != len(pack.winter_order):
         err("units.yaml: winter_order lists a unit twice")
     if pack.buildings_with("siege_works") and not pack.siege_units:
@@ -239,7 +250,7 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         if sorted(tree.levels) != list(range(1, len(tree.levels) + 1)):
             err(f"techs.yaml: {tree.slot} levels must be numbered 1, 2, 3...")
         for level, given in tree.levels.items():
-            effects(f"techs.yaml: {tree.slot} {level}", given, TECH_EFFECTS)
+            effects(f"techs.yaml: {tree.slot} {level}", given)
     if any(b <= a for a, b in zip(pack.breakpoints, pack.breakpoints[1:])):
         err("techs.yaml: breakpoints must increase")
 
@@ -247,12 +258,18 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     resources = {p.resource for p in pack.provinces.values()}
     for b in pack.buildings.values():
         where = f"buildings.yaml: {b.name}"
-        effects(where, b.effects, BUILDING_EFFECTS)
+        effects(where, b.effects)
         requires(where, b.requires)
         if b.unit and b.unit not in pack.levies:
-            err(f"{where}: unit {b.unit!r} is not a levy in units.yaml")
+            err(
+                f"{where}: unit {b.unit!r} is not a levy in units.yaml"
+                f"{did_you_mean(b.unit, pack.levies)}"
+            )
         if b.type not in ("Universal", "RGO", *pack.province_types):
-            err(f"{where}: type {b.type!r} is not Universal, RGO or a province type")
+            err(
+                f"{where}: type {b.type!r} is not Universal, RGO or a province type"
+                f"{did_you_mean(b.type, ('Universal', 'RGO', *pack.province_types))}"
+            )
         if b.type == "RGO" and b.resource not in resources:
             warn(f"{where}: no province on the map has {b.resource or 'its resource'}")
         if b.resource and b.type != "RGO":
@@ -267,7 +284,10 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
             err(f"{where}: color must look like #a1b2c3")
         home = pack.provinces.get(f.capital)
         if home is None:
-            err(f"{where}: capital {f.capital!r} is not on the map")
+            err(
+                f"{where}: capital {f.capital!r} is not on the map"
+                f"{did_you_mean(f.capital, pack.provinces)}"
+            )
         elif home.owner != f.name:
             err(f"{where}: does not own its capital {f.capital}")
         if f.name == NEUTRAL_CLAN:
@@ -279,18 +299,33 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         if not (0 <= p.x <= 1 and 0 <= p.y <= 1):
             err(f"{where}: x and y must be between 0 and 1")
         if p.terrain not in pack.terrain:
-            err(f"{where}: unknown terrain {p.terrain!r}")
+            err(
+                f"{where}: unknown terrain {p.terrain!r}"
+                f"{did_you_mean(p.terrain, pack.terrain)}"
+            )
         if p.type not in pack.province_types:
-            err(f"{where}: unknown type {p.type!r}")
+            err(
+                f"{where}: unknown type {p.type!r}"
+                f"{did_you_mean(p.type, pack.province_types)}"
+            )
         if p.region not in pack.regions:
-            err(f"{where}: region {p.region!r} is not in game.yaml")
+            err(
+                f"{where}: region {p.region!r} is not in game.yaml"
+                f"{did_you_mean(p.region, pack.regions)}"
+            )
         if p.owner and p.owner not in pack.factions:
-            err(f"{where}: unknown owner {p.owner!r}")
+            err(
+                f"{where}: unknown owner {p.owner!r}"
+                f"{did_you_mean(p.owner, pack.factions)}"
+            )
         if p.fortress and p.fortress not in pack.fortress_levels:
             err(f"{where}: no fortress level {p.fortress}")
         for b in p.buildings:
             if b not in pack.buildings:
-                err(f"{where}: unknown building {b!r}")
+                err(
+                    f"{where}: unknown building {b!r}"
+                    f"{did_you_mean(b, pack.buildings)}"
+                )
             elif pack.is_building(b, "fortress"):
                 err(f"{where}: put fortresses in the fortress column")
         if len(p.buildings) > pack.economy.get("building_slots", 5):
@@ -306,8 +341,9 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     for c in pack.connections:
         where = f"connections.csv: {c.a} - {c.b}"
         missing = [n for n in (c.a, c.b) if n not in pack.provinces]
+        for n in missing:
+            err(f"{where}: {n} not in provinces.csv{did_you_mean(n, pack.provinces)}")
         if missing:
-            err(f"{where}: {', '.join(missing)} not in provinces.csv")
             continue
         if c.a == c.b:
             err(f"{where}: connects a province to itself")
@@ -333,6 +369,11 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         err("provinces.csv: the map is empty")
 
     # -- words --
+    for word in pack.terms:
+        if not _engine_says(word):
+            warn(
+                f"game.yaml: terms.{word} does nothing: the engine never says {word!r}"
+            )
     if len(set(pack.name_words)) < 20:
         err("names.txt: needs at least 20 different words for army names")
     if not pack.rules_guide.exists():

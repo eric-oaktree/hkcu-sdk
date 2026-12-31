@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schemas/units.schema.json
 # Any units you like, each with a key of your choice and a role: levy, elite or siege.
 # See docs/game-pack.md. No gunpowder here: no unit has uses_guns, and nobody sells guns.
 units:

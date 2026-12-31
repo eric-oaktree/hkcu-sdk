@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from bot.game.spelling import did_you_mean
+
 
 @dataclass(frozen=True)
 class Setting:
@@ -37,7 +39,7 @@ def _d20(default: int, text: str) -> Setting:
 
 
 # combat, economy and characters also have settings every pack must give:
-# see REQUIRED in validate.py.
+# see REQUIRED in schema.py.
 SECTIONS: dict[str, dict[str, Setting]] = {
     "combat": {
         "levies_per_support": Setting(
@@ -273,7 +275,10 @@ def check_systems(systems: dict) -> list[str]:
     errors = []
     for name, on in systems.items():
         if name not in SYSTEMS:
-            errors.append(f"systems.{name} is not a system (see docs/settings.md)")
+            errors.append(
+                f"systems.{name} is not a system (see docs/settings.md)"
+                f"{did_you_mean(name, SYSTEMS)}"
+            )
         elif not isinstance(on, bool):
             errors.append(f"systems.{name} must be true or false")
     return errors

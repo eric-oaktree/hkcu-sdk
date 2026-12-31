@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from bot.game.spelling import did_you_mean
+
 
 @dataclass(frozen=True)
 class Setting:
@@ -195,7 +197,11 @@ def check(orders: dict) -> list[str]:
                 )
             continue
         if name not in ORDERS:
-            errors.append(f"orders.{name} is not an order (see docs/orders.md)")
+            known = ["require_presence", "letter_range", *ORDERS]
+            errors.append(
+                f"orders.{name} is not an order (see docs/orders.md)"
+                f"{did_you_mean(name, known)}"
+            )
             continue
         if given is False or given is True:
             continue
@@ -207,7 +213,10 @@ def check(orders: dict) -> list[str]:
         for key, value in given.items():
             where, setting = f"orders.{name}.{key}", ORDERS[name].get(key)
             if setting is None:
-                errors.append(f"{where} is not a setting (see docs/orders.md)")
+                errors.append(
+                    f"{where} is not a setting (see docs/orders.md)"
+                    f"{did_you_mean(key, ORDERS[name])}"
+                )
             elif setting.default is None and value == UNLIMITED:
                 continue
             elif (

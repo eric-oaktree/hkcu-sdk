@@ -62,7 +62,7 @@ def test_effects_doc_is_current():
 @pytest.mark.parametrize(
     "file, old, new, message",
     [
-        ("techs.yaml", "friendly_move_range", "fly", "unknown effect 'fly'"),
+        ("techs.yaml", "friendly_move_range", "fly", "fly is not an effect"),
         ("techs.yaml", "[2, 5,", "[2, 2,", "breakpoints must increase"),
         ("techs.yaml", "  piety:", "  Old Gods:", "must be lowercase"),
         ("techs.yaml", "  piety:", "  knowledge:", "must be lowercase"),
@@ -82,8 +82,6 @@ def test_effects_doc_is_current():
         ("units.yaml", "name: Rams,", "name: Rams, strength: 2,", "don't fight"),
         ("units.yaml", "name: Rams,", "name: Rams, siege_power: 0,", "at least 1"),
         ("units.yaml", "cavalry, samurai]", "cavalry]", "every levy and elite once"),
-        ("rules.yaml", "die: 6", "dye: 6", "combat.die is missing"),
-        ("rules.yaml", "die: 6", "dye: 6", "combat.dye is not a setting"),
         ("rules.yaml", "building_slots: 3", "building_slots: 6", "1 to 5"),
         ("buildings.yaml", "fortress: 1", "seat: 1", "exactly one building"),
         ("buildings.yaml", "type: Town, cost", "type: Moon, cost", "'Moon'"),
@@ -117,6 +115,8 @@ def test_validator_finds_unreachable_provinces(copy):
     [
         ("game.yaml", "start_year: 860", "start: 860", "start_year"),
         ("game.yaml", "name: Winter Kings", "name: [", "not valid YAML"),
+        ("rules.yaml", "die: 6", "dye: 6", "combat.die is missing"),
+        ("rules.yaml", "die: 6", "dye: 6", "combat.dye is not a setting"),
         ("map/provinces.csv", "name,x,y", "name,x,lat", "missing column(s): y"),
         ("map/provinces.csv", "Trondelag,0.30", "Trondelag,east", "must be a number"),
     ],

@@ -1,5 +1,7 @@
 # Game packs
 
+New to this? Start with the [tutorial](tutorial.md).
+
 A pack is a folder in `games/`. `GAME_PACK` picks one by name, or by path if it contains
 a `/`. The default is `norse`.
 
@@ -16,8 +18,33 @@ games/mygame/
   map/provinces.csv, map/connections.csv      see map-format.md
 ```
 
-Run `python -m bot.game validate mygame` after every edit. It checks names across files,
-unknown settings, unreachable provinces and more.
+## Commands
+
+All start with `uv run python -m bot.game`. `--help` after any of them lists its options.
+
+| Command | What it does |
+|---|---|
+| `new mygame` | Copies a template. Asks for the name, factions and systems, or takes `--name`, `--factions`, `--without` and `--minimal`. With factions, it draws an even map for them |
+| `validate mygame` | Lists every mistake, with its file and line, and suggests the word you meant. Run it after every edit |
+| `preview mygame` | Writes `previews/mygame.html`: the map, the factions at the start and the player guides. `--open` shows it in your browser |
+| `battle mygame "Raiders 10, Huscarls 2" "Bondi 12"` | The odds of a battle, over every roll of the dice. Takes `--terrain`, `--river`, `--sea` and techs |
+| `simulate mygame` | Bots play 40 games and the report shows whether the start is fair. Takes `--games`, `--years` and `--players` |
+| `info mygame` | Who starts where |
+| `guides mygame` | Writes the admin site's player guides |
+
+`simulate` resolves turns with the bot's own code, on a throwaway Postgres that it starts in
+Docker and removes. `--database URL` uses a server of yours instead: it only gets new
+databases, which are dropped again. The bots attack, build, trade and research, but don't
+make alliances, spy, assault fortresses or bluff. Trust them on starting positions, not on
+strategy.
+
+`battle` leaves out sieges and allied armies.
+
+## Help from your editor
+
+The first line of each YAML file names a schema in `schemas/`. Editors that support it complete
+settings, explain them and mark mistakes as you type. In VS Code, install the *YAML* extension
+by Red Hat; JetBrains editors understand it as they are.
 
 ## Player guides
 

@@ -1,20 +1,24 @@
-"""Game pack tool: python -m bot.game <validate|info|new|seed|discord|guides|docs> [pack]"""
+"""Game pack tool: python -m bot.game <command> [pack]"""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 import os
-import shutil
 import sys
+from pathlib import Path
 
-from bot.game import effects
+from bot.game import create, effects
+from bot.game.battle import BattleError
 from bot.game.orders import orders_markdown
-from bot.game.settings import settings_markdown
-from bot.game.pack import GAMES_DIR, REPO_ROOT, PackError, load_pack, pack_path
+from bot.game.schema import json_schemas
+from bot.game.scratch_db import ScratchError
+from bot.game.settings import SYSTEMS, settings_markdown
+from bot.game.spelling import did_you_mean
+from bot.game.pack import REPO_ROOT, PackError, load_pack, pack_path
 from bot.game.validate import validate
 
-TEMPLATE = "norse"
+PREVIEWS = REPO_ROOT / "previews"
 
 
 def _check(name: str | None):
@@ -59,6 +63,111 @@ def effects_markdown() -> str:
     return "\n".join(lines) + "\n"
 
 
+def _names(text: str) -> list[str]:
+    return [name.strip() for name in text.split(",") if name.strip()]
+
+
+def _ask() -> create.Wishes:
+    """Ask what the new game should be like. Enter takes the default."""
+
+    def ask(question: str) -> str:
+        return input(f"{question}\n> ").strip()
+
+    print("Press Enter to skip a question.\n")
+    title = ask("What is the game called?")
+    small = ask(
+        "Start from the full example with every setting (f), or a minimal game (m)? [f]"
+    )
+    factions = _names(
+        ask("Factions, separated by commas? You get a new, even map for them.")
+    )
+    print("Every system is on unless you leave it out:")
+    for name, text in SYSTEMS.items():
+        print(f"  {name}: {text.partition('. ')[0]}")
+    without = _names(ask("Systems to leave out, separated by commas?"))
+    template = "minimal" if small.lower().startswith("m") else "full"
+    return create.Wishes(template, title, factions, without)
+
+
+def _new(args) -> None:
+    target = pack_path(args.pack)
+    given = (args.name, args.factions, args.without, args.minimal)
+    if not any(given) and sys.stdin.isatty():
+        create.check(target, create.Wishes())
+        wishes = _ask()
+    else:
+        wishes = create.Wishes(
+            template="minimal" if args.minimal else "full",
+            title=args.name,
+            factions=_names(args.factions),
+            without=_names(args.without),
+        )
+    create.create(target, wishes)
+    print(f"Created {target}. Next:")
+    print(f"  python -m bot.game preview {args.pack} --open")
+    print("  docs/tutorial.md walks you through the files")
+
+
+def _preview(args) -> None:
+    from bot.game import preview
+
+    pack = load_pack(pack_path(args.pack))
+    errors, warnings = validate(pack)
+    path = Path(args.output) if args.output else PREVIEWS / f"{pack.path.name}.html"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(preview.page(pack, errors, warnings), encoding="utf-8")
+    print(f"Wrote {path}" + (f" ({len(errors)} error(s) to fix)" if errors else ""))
+    if args.open:
+        import webbrowser
+
+        webbrowser.open(path.resolve().as_uri())
+
+
+def _battle(args) -> None:
+    from bot.game import battle
+
+    pack = _check(args.pack)
+    terrain = args.terrain or next(iter(pack.terrain))
+    if terrain not in pack.terrain:
+        raise battle.BattleError(
+            f"no terrain is called {terrain!r}{did_you_mean(terrain, pack.terrain)}"
+        )
+    sides = []
+    for army, techs, leader in (
+        (args.attacker, args.attacker_techs, not args.no_attacker_leader),
+        (args.defender, args.defender_techs, not args.no_defender_leader),
+    ):
+        sides.append(
+            battle.Side(
+                battle.parse_army(army, pack),
+                "" if leader else None,
+                battle.parse_techs(techs, pack),
+            )
+        )
+    crossing = "river" if args.river else "crossing" if args.sea else ""
+    print(battle.report(pack, tuple(sides), terrain, crossing))
+
+
+def _simulate(args) -> None:
+    from bot.game import simulate
+
+    pack = _check(args.pack)
+    players = args.players or pack.characters["slots"]
+    print(f"Playing {args.games} games...", file=sys.stderr)
+    results = asyncio.run(
+        simulate.simulate(
+            pack, args.games, args.years, players, args.seed, args.database
+        )
+    )
+    print(simulate.report(pack, results, args.years, players))
+
+
+def _count(text: str) -> int:
+    if not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError("must be a whole number of 1 or more")
+    return int(text)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m bot.game", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -77,8 +186,62 @@ def main() -> None:
     setup_parser.add_argument(
         "--apply", action="store_true", help="make the changes instead of listing them"
     )
-    sub.add_parser("new", help="start a pack from the example").add_argument("pack")
-    sub.add_parser("docs", help="regenerate docs/effects.md, orders.md and settings.md")
+    new = sub.add_parser(
+        "new",
+        help="start a pack from a template; asks what you want when given no options",
+    )
+    new.add_argument("pack", help="name of its folder in games/")
+    new.add_argument("--name", default="", help="name of the game")
+    new.add_argument(
+        "--factions", default="", metavar="A,B,C", help="your factions, on a new map"
+    )
+    new.add_argument(
+        "--without",
+        default="",
+        metavar="X,Y",
+        help=f"systems to switch off: {', '.join(SYSTEMS)}",
+    )
+    new.add_argument(
+        "--minimal", action="store_true", help="only the settings a game must have"
+    )
+    preview = sub.add_parser(
+        "preview", help="write a web page with the map, factions and player guides"
+    )
+    preview.add_argument("pack", nargs="?")
+    preview.add_argument("--open", action="store_true", help="show it in your browser")
+    preview.add_argument("--output", help="where to write it, instead of previews/")
+    battle = sub.add_parser("battle", help="work out the odds of a battle")
+    battle.add_argument("pack")
+    battle.add_argument("attacker", help='such as "Raiders 10, Huscarls 2"')
+    battle.add_argument("defender")
+    battle.add_argument("--terrain", help="default: the first in rules.yaml")
+    water = battle.add_mutually_exclusive_group()
+    water.add_argument("--river", action="store_true", help="attack across a river")
+    water.add_argument("--sea", action="store_true", help="attack by sea")
+    for side in ("attacker", "defender"):
+        battle.add_argument(
+            f"--{side}-techs", default="", metavar="TECHS", help='such as "warfare 2"'
+        )
+        battle.add_argument(f"--no-{side}-leader", action="store_true")
+    simulate = sub.add_parser(
+        "simulate", help="let bots play whole games, to see if the start is fair"
+    )
+    simulate.add_argument("pack", nargs="?")
+    simulate.add_argument("--games", type=_count, default=40)
+    simulate.add_argument("--years", type=_count, default=4)
+    simulate.add_argument(
+        "--players", type=_count, help="bots per faction (default: characters.slots)"
+    )
+    simulate.add_argument("--seed", type=_count, default=1, help="of the first game")
+    simulate.add_argument(
+        "--database",
+        metavar="URL",
+        help="a Postgres server to use instead of Docker; it only gets new databases, "
+        "which are dropped again",
+    )
+    sub.add_parser(
+        "docs", help="regenerate docs/effects.md, orders.md, settings.md and schemas/"
+    )
     args = parser.parse_args()
 
     try:
@@ -86,16 +249,19 @@ def main() -> None:
             (REPO_ROOT / "docs" / "effects.md").write_text(effects_markdown())
             (REPO_ROOT / "docs" / "orders.md").write_text(orders_markdown())
             (REPO_ROOT / "docs" / "settings.md").write_text(settings_markdown())
+            create.SCHEMAS.mkdir(exist_ok=True)
+            for file, text in json_schemas().items():
+                (create.SCHEMAS / file).write_text(text)
         elif args.command == "new":
-            target = pack_path(args.pack)
-            if target.exists():
-                sys.exit(f"{target} already exists.")
-            shutil.copytree(GAMES_DIR / TEMPLATE, target)
-            print(
-                f"Created {target}. Edit it, then: python -m bot.game validate {args.pack}"
-            )
+            _new(args)
         elif args.command == "info":
             _info(_check(args.pack))
+        elif args.command == "preview":
+            _preview(args)
+        elif args.command == "battle":
+            _battle(args)
+        elif args.command == "simulate":
+            _simulate(args)
         elif args.command == "guides":
             from bot.game import guide
 
@@ -131,8 +297,11 @@ def main() -> None:
             except SeedError as e:
                 sys.exit(str(e))
             print("Seeded " + ", ".join(f"{n} {what}" for what, n in counts.items()))
-    except PackError as e:
+    except (create.CreateError, BattleError, ScratchError) as e:
         sys.exit(f"error: {e}")
+    except PackError as e:
+        lines = str(e).splitlines()
+        sys.exit("\n".join(f"error: {line}" for line in lines))
 
 
 if __name__ == "__main__":

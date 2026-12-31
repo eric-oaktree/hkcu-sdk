@@ -1,0 +1,40 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Game pack: factions.yaml",
+ "type": "object",
+ "properties": {
+  "factions": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "color": {
+      "type": "string",
+      "description": "Such as #4a7dd4",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "capital": {
+      "type": "string",
+      "description": "A province it owns"
+     },
+     "treasury": {
+      "type": "integer",
+      "description": "Money at the start"
+     }
+    },
+    "required": [
+     "color",
+     "capital"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Name: the faction"
+  }
+ },
+ "required": [
+  "factions"
+ ],
+ "additionalProperties": false,
+ "description": ""
+}

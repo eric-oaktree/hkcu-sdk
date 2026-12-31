@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schemas/techs.schema.json
 # Any number of trees. The keys (expansion...) are yours to choose.
 trees:
   expansion:

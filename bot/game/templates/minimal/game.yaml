@@ -1,0 +1,24 @@
+# The least a game needs. docs/game-pack.md lists everything you can add.
+name: My Game
+setting: a land of your own
+
+calendar:
+  timezone: America/New_York   # for deadlines and the clock in messages
+  start_year: 1
+  # Effects are named rules with a number: see docs/effects.md. Give one season
+  # "consolidate", or conquered provinces never become owned.
+  seasons:
+    - {name: Summer, turns: 3}
+    - {name: Winter, turns: 1, effects: {winter: 1, consolidate: 1}}
+
+titles:
+  leader: Lord
+  supreme: Emperor   # not needed when systems.supreme is false in rules.yaml
+
+regions:
+  Heartland: region_heartland   # a Discord category: its key in config.yaml
+
+# Your words for the engine's: money is Mon, a faction is a clan.
+terms:
+  Mon: Gold
+  clan: house

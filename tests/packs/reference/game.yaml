@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../schemas/game.schema.json
 # Rule numbers the unit tests are written against, in the engine's own words, on a
 # made-up map. Not a game: see games/norse for an example.
 name: Reference Rules

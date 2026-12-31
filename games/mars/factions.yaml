@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../schemas/factions.schema.json
+factions:
+  Helix: {color: "#30b8b0", capital: Arcadia, treasury: 8}
+  Ironvale: {color: "#d4762a", capital: Hellas, treasury: 8}
+  Sunward: {color: "#e0c040", capital: Tharsis, treasury: 8}

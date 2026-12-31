@@ -1,5 +1,5 @@
 # {{ game }}: Player Command Guide
-_An HKCU game powered by Aornos Simulations, designed by Hobbes_
+_Built with the HKCU SDK_
 
 Welcome to {{ game }}! This guide explains how to use the Discord bot that runs the game. If you've never used a Discord bot before, start with Section 1.
 
@@ -507,7 +507,7 @@ Your character does not move.
 
 On success you become Daimyo of a new clan that owns the province, with a rebel army, and are at war with the clan that controlled it. Your army must still win control. Discord roles and channels are set up automatically. The [Rules Guide](/) has the full rules.
 
-If the Authority check fails, you lose the turn but nothing else. `/social promote-self` is one way to build Authority.
+If the Authority check fails, you lose the turn but nothing else.{% if g.allows('promote_self') %} `/social promote-self` is one way to build Authority.{% endif %}
 
 {{ g.gains_line('rally_peasants') }}> **Movement:** Your character stays at their current location.
 
@@ -877,7 +877,7 @@ This game doesn't use it.
 
 {% endif %}
 {% if g.allows('rally_peasants') %}
-**Ronin need Authority before rallying.** `/social rally-peasants` requires more Authority than the controlling Daimyo has. Spend some turns on `/social promote-self` first.
+**Ronin need Authority before rallying.** `/social rally-peasants` requires more Authority than the controlling Daimyo has.{% if g.allows('promote_self') %} Spend some turns on `/social promote-self` first.{% endif %}
 
 {% endif %}
 ---

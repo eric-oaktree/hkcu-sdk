@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../schemas/rules.schema.json
 # Numbers behind the rules. Buildings, techs and units have their own files.
 
 combat:
