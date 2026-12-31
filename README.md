@@ -1,27 +1,31 @@
-# Hegemon SDK
+# HKCU SDK
 
 An engine for play-by-Discord strategy games: factions of players share a map, give
-orders in slash commands, and a turn resolves on a deadline. It was extracted from
-*Sengoku Jidai*, whose game pack is not included.
-
-_An HKCU game powered by Aornos Simulations, designed by Hobbes_
+orders in slash commands, and a turn resolves on a deadline.
 
 The engine is Python. A **game pack** is a folder of YAML and CSV that supplies the
 map, factions, units, techs, buildings, seasons, prices and wording. You can make a
 different game without writing code, as long as it uses the engine's kinds of rules.
 
-The example, and the pack the bot runs by default, is [`games/norse`](games/norse): 12
-provinces and 4 factions.
+Two examples show how far that goes: [`games/norse`](games/norse), jarls in 9th-century
+Scandinavia, which the bot runs by default, and [`games/mars`](games/mars), companies with
+railguns on Mars.
 
 ## Make a game
 
+**New here? [Make your first game in 30 minutes](docs/tutorial.md).**
+
 ```bash
 uv sync
-uv run python -m bot.game new mygame        # copies the example into games/mygame
-uv run python -m bot.game validate mygame   # lists every mistake it can find
-uv run python -m bot.game info mygame       # who starts where
-uv run python -m bot.game guides mygame     # player guides for the admin site
+uv run python -m bot.game new mygame              # asks for a name, factions and systems
+uv run python -m bot.game validate mygame         # every mistake, with its file and line
+uv run python -m bot.game preview mygame --open   # the map and player guides in your browser
+uv run python -m bot.game battle mygame "Raiders 10" "Bondi 12"   # the odds of a battle
+uv run python -m bot.game simulate mygame         # bots play whole games (needs Docker)
+uv run python -m bot.game guides mygame           # player guides for the admin site
 ```
+
+None of these need Discord or a database of your own.
 
 Then edit the files, validating as you go:
 

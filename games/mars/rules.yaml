@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=../../schemas/rules.schema.json
+# Only what differs from the defaults, besides the required settings. For a list of
+# everything see games/norse/rules.yaml or docs/settings.md.
+
+systems:
+  supreme: false     # no company ever rules all of Mars
+  captivity: false   # whoever would be captured gets away
+
+combat:
+  die: 20                 # railguns: bloody and unpredictable
+  leader_strength: 2
+  river_penalty: -5
+  crossing_penalty: -8
+  retreat_recovery: 0.25
+  siege_turns: 2
+  elite_support_rate: 1
+  elite_support_cap: 2
+  winter_loss_rate: 0.2   # losses to the storms
+  move_range: 2           # rovers
+  rout_share: 0.4
+  vision_range: 3         # satellites
+
+economy:
+  trade_income: 3
+  trade_knowledge: 1
+  gun_cost: 2
+  research_knowledge: 2
+  elite_cost: 6
+  elite_cost_supreme: 6
+  siege_weapon_cost: 9
+  fortress_points_per_level: 1
+  building_slots: 3
+  elite_upkeep: 2         # air and spare parts through the Dust Season
+
+characters:
+  slots: 4
+  slots_supreme: 4
+  slots_pariah_bonus: 1
+  recruit_cost: 3
+
+# Staff stay where they are and send orders by signal, as far as the relays reach.
+orders:
+  require_presence: letter
+  letter_range: 3
+  travel: {authority: 0, knowledge: 0, range: 4}
+  promote_self: false
+
+reputation:
+  break_alliance: -20     # contracts are contracts
+  peace: 2
+
+rebellion:
+  attempts_neutral: 2
+  levies: 4
+
+reputation_tiers: {honorable: 60, respected: 25, neutral: -20, dishonorable: -50, pariah: -100}
+
+terrain:
+  Plains: {attack: 15, defend: 12, emoji: "🟠"}
+  Crater: {attack: 10, defend: 18, emoji: "🕳️"}
+  Lava Tubes: {attack: 8, defend: 20, emoji: "🌋"}
+
+fortress_levels:
+  1: {capacity: 8, attack: 6, defend: 25}
+  2: {capacity: 16, attack: 5, defend: 40}
+  3: {capacity: 24, attack: 4, defend: 60}
+
+province_types:
+  Dome: {regen: 2, cap: 5, urban: true, free_elite_at: 5}
+  Outpost: {regen: 1, cap: 3, free_elite_at: 4}
+
+start_units:
+  Dome: {militia: 5, exosuits: 1}
+  Outpost: {militia: 3}
+
+trade_partners:
+  Earth: {mon: 3, knowledge: 0, rep: -1, guns_allowed: true}
+  Belt Union: {mon: 0, knowledge: 2, rep: 0, guns_allowed: false}

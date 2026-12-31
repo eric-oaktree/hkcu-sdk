@@ -1,0 +1,15 @@
+# Any number of trees, with keys of your choice. docs/effects.md lists the effects.
+trees:
+  war:
+    name: War
+    emoji: "⚔️"
+    levels:
+      1: {leader_strength: 2}
+      2: {winter_loss_reduction: 0.1}
+  crafts:
+    name: Crafts
+    emoji: "🔨"
+    levels:
+      1: {building_discount: 1, fortress_points: 1}
+      2: {stockpile_cap: 2}
+breakpoints: [2, 5, 9, 14]   # total knowledge for the 1st, 2nd, 3rd... advance

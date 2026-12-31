@@ -14,6 +14,7 @@ from pathlib import Path
 
 import yaml
 
+from bot.game import schema
 from bot.game.orders import (
     IN_PERSON,
     LETTER,
@@ -23,6 +24,7 @@ from bot.game.orders import (
     UNLIMITED,
 )
 from bot.game.settings import SYSTEM_COMMANDS, SYSTEM_ORDERS, fill
+from bot.game.spelling import did_you_mean
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GAMES_DIR = REPO_ROOT / "games"
@@ -34,6 +36,7 @@ UNIT_ROLES = ("levy", "elite", "siege")
 NEUTRAL_CLAN = "NPC"
 
 _TRUE = {"true", "yes", "y", "1", "x"}
+_FALSE = {"", "false", "no", "n", "0"}
 
 
 class PackError(ValueError):
@@ -191,6 +194,8 @@ class GamePack:
     factions: dict[str, Faction]
     provinces: dict[str, Province]
     connections: list[Connection]
+    # Names in the files that mean nothing to the engine. validate() reports them.
+    unknown_settings: list[str] = field(default_factory=list)
     _terrain_default: Terrain = field(init=False)
 
     def __post_init__(self) -> None:
@@ -523,28 +528,83 @@ _FALLBACK_COLORS = (
 # ---------------------------------------------------------------------------
 
 
+# Columns of the map files: required, optional.
+_PROVINCE_COLUMNS = (
+    ("name", "x", "y", "terrain", "type"),
+    ("resource", "coastal", "region", "owner", "fortress", "buildings"),
+)
+_CONNECTION_COLUMNS = (("a", "b"), ("river", "crossing", "mountain"))
+
+
+class _Settings(dict):
+    """A mapping from a YAML file that remembers its line and those of its keys."""
+
+    line: int | None = None
+    lines: dict
+
+
+class _Loader(yaml.SafeLoader):
+    """Loads mappings as _Settings, and refuses to let one key replace another."""
+
+    def settings(self, node):
+        data = _Settings()
+        yield data
+        data.line = node.start_mark.line + 1
+        data.lines = {}
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key, line = self.construct_object(key_node), key_node.start_mark.line + 1
+            if key in data.lines:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"{key!r} is listed twice", key_node.start_mark
+                )
+            data.lines[key] = line
+        data.update(self.construct_mapping(node))
+
+
+_Loader.add_constructor("tag:yaml.org,2002:map", _Loader.settings)
+
+
 def _read_yaml(path: Path) -> dict:
     if not path.exists():
         raise PackError(f"{path}: file is missing")
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
+    except yaml.MarkedYAMLError as e:
+        # The parser stops where it gets stuck, often just after the mistake.
+        mark = e.problem_mark or e.context_mark
+        line = f":{mark.line + 1}" if mark else ""
+        why = ", ".join(t for t in (e.context, e.problem) if t)
+        raise PackError(f"{path}{line}: not valid YAML: {why}") from e
     except yaml.YAMLError as e:
         raise PackError(f"{path}: not valid YAML: {e}") from e
     if not isinstance(data, dict):
-        raise PackError(f"{path}: expected a mapping at the top level")
+        raise PackError(f"{path}: expected settings, such as 'name: My Game'")
     return data
 
 
-def _read_csv(path: Path, required: tuple[str, ...]) -> list[dict[str, str]]:
+def _read_csv(
+    path: Path, required: tuple[str, ...], optional: tuple[str, ...]
+) -> list[dict[str, str]]:
     if not path.exists():
         raise PackError(f"{path}: file is missing")
     with path.open(newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
-        missing = [c for c in required if c not in (reader.fieldnames or [])]
+        columns = [c for c in reader.fieldnames or [] if c and c.strip()]
+        missing = [c for c in required if c not in columns]
         if missing:
             raise PackError(f"{path}: missing column(s): {', '.join(missing)}")
+        for column in columns:
+            if column not in required + optional:
+                left = [c for c in required + optional if c not in columns]
+                raise PackError(
+                    f"{path}: unknown column {column!r}{did_you_mean(column, left)}"
+                )
         rows = []
         for line, row in enumerate(reader, start=2):
+            if any(v.strip() for v in row.pop(None, None) or []):
+                raise PackError(f"{path}:{line}: more values than there are columns")
             clean = {k: (v or "").strip() for k, v in row.items() if k}
             if any(clean.values()):
                 clean["_line"] = str(line)
@@ -564,8 +624,13 @@ def _number(row: dict, col: str, path: Path, kind=float, default=0):
         ) from None
 
 
-def _flag(row: dict, col: str) -> bool:
-    return row.get(col, "").lower() in _TRUE
+def _flag(row: dict, col: str, path: Path) -> bool:
+    raw = row.get(col, "").lower()
+    if raw not in _TRUE | _FALSE:
+        raise PackError(
+            f"{path}:{row['_line']}: {col} must be yes or blank, got {row[col]!r}"
+        )
+    return raw in _TRUE
 
 
 def _unit_costs(unit: dict, economy: dict) -> dict[str, int]:
@@ -595,17 +660,21 @@ def load_pack(path: str | Path) -> GamePack:
 
 
 def _build(path: Path) -> GamePack:
-    g = _read_yaml(path / "game.yaml")
-    r = _read_yaml(path / "rules.yaml")
-    u = _read_yaml(path / "units.yaml")
-    t = _read_yaml(path / "techs.yaml")
-    b = _read_yaml(path / "buildings.yaml")
-    f = _read_yaml(path / "factions.yaml")
+    files = {name: _read_yaml(path / name) for name in schema.FILES}
+    broken, unknown = [], []
+    for name, data in files.items():
+        wrong, extra = schema.problems(name, data)
+        broken += wrong
+        unknown += extra
+    if broken:
+        # A misspelled name often explains a missing one, so report both.
+        raise PackError("\n".join(broken + unknown))
+    g, r, u, t, b, f = files.values()
 
     prov_csv = path / "map" / "provinces.csv"
     conn_csv = path / "map" / "connections.csv"
     provinces: dict[str, Province] = {}
-    for row in _read_csv(prov_csv, ("name", "x", "y", "terrain", "type")):
+    for row in _read_csv(prov_csv, *_PROVINCE_COLUMNS):
         name = row["name"]
         if name in provinces:
             raise PackError(f"{prov_csv}:{row['_line']}: duplicate province {name!r}")
@@ -616,7 +685,7 @@ def _build(path: Path) -> GamePack:
             terrain=row["terrain"],
             type=row["type"],
             resource=row.get("resource", ""),
-            coastal=_flag(row, "coastal"),
+            coastal=_flag(row, "coastal", prov_csv),
             region=row.get("region", ""),
             owner=row.get("owner", ""),
             fortress=_number(row, "fortress", prov_csv, int),
@@ -628,11 +697,11 @@ def _build(path: Path) -> GamePack:
         Connection(
             row["a"],
             row["b"],
-            river=_flag(row, "river"),
-            crossing=_flag(row, "crossing"),
-            mountain=_flag(row, "mountain"),
+            river=_flag(row, "river", conn_csv),
+            crossing=_flag(row, "crossing", conn_csv),
+            mountain=_flag(row, "mountain", conn_csv),
         )
-        for row in _read_csv(conn_csv, ("a", "b"))
+        for row in _read_csv(conn_csv, *_CONNECTION_COLUMNS)
     ]
 
     units = {
@@ -744,6 +813,7 @@ def _build(path: Path) -> GamePack:
         },
         provinces=provinces,
         connections=connections,
+        unknown_settings=unknown,
     )
 
 

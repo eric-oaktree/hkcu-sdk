@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../schemas/factions.schema.json
 factions:
   Red: {color: "#b84040", capital: Redcastle}
   Blue: {color: "#4a7dd4", capital: Bluehaven}

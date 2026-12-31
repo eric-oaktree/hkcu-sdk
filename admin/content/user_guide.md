@@ -1,5 +1,5 @@
 # Winter Kings: Player Command Guide
-_An HKCU game powered by Aornos Simulations, designed by Hobbes_
+_Built with the HKCU SDK_
 
 Welcome to Winter Kings! This guide explains how to use the Discord bot that runs the game. If you've never used a Discord bot before, start with Section 1.
 

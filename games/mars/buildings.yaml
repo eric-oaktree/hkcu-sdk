@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../schemas/buildings.schema.json
+default_cost: 4
+buildings:
+  Motor Pool: {unit: rovers, description: Sector raises Armed Rovers}
+  Drone Hangar: {unit: drones, description: Sector raises Drone Crews}
+  Ice Mine: {type: RGO, resource: Ice, effects: {regen: 1}, description: +1 tax and manpower regeneration}
+  Ore Refinery: {type: RGO, resource: Ore, effects: {tax_yield: 3}, description: +3 Credits when taxing}
+  Helium Plant: {type: RGO, resource: Helium-3, effects: {tax_yield: 4}, cost: 6, description: +4 Credits when taxing}
+  Warehouse: {effects: {tax_cap: 2, manpower_cap: 1}, description: +2 tax and +1 manpower stockpile cap}
+  Launch Pad: {type: Dome, effects: {trade_income: 2, trade_levies: 1}, description: +2 Credits and 1 levy from trade missions}
+  University: {type: Dome, effects: {research_knowledge: 2, laboratory: 1}, description: +2 Data when researching; allows experiments}
+  Printer Works: {type: Dome, cost: 7, requires: {science: 1}, effects: {guns_per_turn: 1, siege_works: 1}, description: +1 Gun per turn; allows Tunnel Drills}
+  Headquarters: {type: Dome, cost: 9, effects: {seat: 1}, description: Moves your capital here and pays half your sector count each turn}
+  Bunker: {cost: 6, effects: {fortress: 1}, description: Garrison and defence; also costs Fortress Points}

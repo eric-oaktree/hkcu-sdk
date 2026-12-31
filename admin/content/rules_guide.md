@@ -1,5 +1,5 @@
 # Winter Kings: Rules Guide
-_An HKCU game powered by Aornos Simulations, designed by Hobbes_
+_Built with the HKCU SDK_
 
 This guide explains the rules of Winter Kings, set in 9th-century Scandinavia. For how to give orders through Discord, see the [Player Command Guide](/bot).
 

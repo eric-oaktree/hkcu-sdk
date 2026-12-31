@@ -1,0 +1,96 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Game pack: units.yaml",
+ "type": "object",
+ "properties": {
+  "units": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "What players call it"
+     },
+     "role": {
+      "enum": [
+       "levy",
+       "elite",
+       "siege"
+      ],
+      "description": "Raised, bought, or for sieges only"
+     },
+     "strength": {
+      "type": "number",
+      "description": "Strength of each one",
+      "minimum": 0
+     },
+     "terrain_strength": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number",
+       "description": "Replaces strength on that terrain"
+      },
+      "description": ""
+     },
+     "paired_with": {
+      "type": "string",
+      "description": "+1 strength for each pair with that unit"
+     },
+     "breaks_ties": {
+      "type": "boolean",
+      "description": "Wins when equal armies meet on a border"
+     },
+     "uses_guns": {
+      "type": "boolean",
+      "description": "Made with Firearm Drill, one gun each"
+     },
+     "cost": {
+      "type": "integer",
+      "description": "Price of an elite or siege unit",
+      "minimum": 1
+     },
+     "cost_supreme": {
+      "type": "integer",
+      "description": "Price for the supreme faction",
+      "minimum": 1
+     },
+     "siege_power": {
+      "type": "integer",
+      "description": "Fortress levels it takes off",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "additionalProperties": false,
+    "description": ""
+   },
+   "description": "Key of your choice: the unit"
+  },
+  "casualty_order": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "description": ""
+   },
+   "description": "Who dies first: every levy and elite"
+  },
+  "winter_order": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "description": ""
+   },
+   "description": "Who dies first in winter"
+  }
+ },
+ "required": [
+  "units",
+  "casualty_order",
+  "winter_order"
+ ],
+ "additionalProperties": false,
+ "description": ""
+}
