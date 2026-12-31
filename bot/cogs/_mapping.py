@@ -27,17 +27,6 @@ def _theme(provinces: list[dict]) -> dict:
     }
 
 
-_ARMY_UNIT_COLS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-    "samurai",
-    "siege_weapons",
-)
-
-
 def build_army_map_data(
     provinces: list[dict],
     connections: list[dict],
@@ -79,7 +68,7 @@ def build_army_map_data(
     for a in clan_armies:
         loc = a.get("location", "")
         if loc in visible_node_ids:
-            total = sum(int(a.get(col, 0) or 0) for col in _ARMY_UNIT_COLS)
+            total = game().unit_total(a, game().units)
             own_labels.setdefault(loc, []).append(
                 {"name": a.get("army_name", ""), "total": total}
             )
@@ -88,7 +77,7 @@ def build_army_map_data(
     for a in foreign_armies:
         loc = a.get("location", "")
         if loc in visible_node_ids:
-            total = sum(int(a.get(col, 0) or 0) for col in _ARMY_UNIT_COLS)
+            total = game().unit_total(a, game().units)
             foreign_labels.setdefault(loc, []).append(
                 {"name": a.get("army_name", ""), "total": total}
             )

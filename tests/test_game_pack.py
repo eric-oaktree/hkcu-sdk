@@ -73,6 +73,15 @@ def test_effects_doc_is_current():
             "  gods:\n    name: Clan Gods",
             "'Clan Gods'",
         ),
+        ("units.yaml", "  sword_levies:", "  Sword Levies:", "must be lowercase"),
+        ("units.yaml", "  sword_levies:", "  location:", "must be lowercase"),
+        ("units.yaml", "name: Raiders", "name: Bondi", "too close to that of"),
+        ("units.yaml", "name: Raiders", "name: Samurai", "is also an engine word"),
+        ("units.yaml", "role: elite", "role: hero", "role 'hero' is not"),
+        ("units.yaml", "role: elite", "role: levy", "needs role: elite"),
+        ("units.yaml", "name: Rams,", "name: Rams, strength: 2,", "don't fight"),
+        ("units.yaml", "name: Rams,", "name: Rams, siege_power: 0,", "at least 1"),
+        ("units.yaml", "cavalry, samurai]", "cavalry]", "every levy and elite once"),
         ("rules.yaml", "die: 6", "dye: 6", "combat.die is missing"),
         ("rules.yaml", "die: 6", "dye: 6", "combat.dye is not a setting"),
         ("rules.yaml", "building_slots: 3", "building_slots: 6", "1 to 5"),
@@ -246,10 +255,10 @@ def test_too_many_trees_is_an_error(copy):
     [
         ("Your clan has 3 Mon.", "Your hold has 3 Silver."),
         ("The Daimyo of two Clans", "The Jarl of two Holds"),
-        ("recruited **2 spear_levies**", "recruited **2 bondi**"),
+        ("Raiders and Huscarls", "Raiders and Huscarls"),
         ("a month of clannish monks", "a month of clannish monks"),
         ("<#123> <@&456>", "<#123> <@&456>"),
-        ("Spear Levies and Samurai", "Bondi and Huscarls"),
+        ("Siege Weapons and Samurai", "Rams and Huscarls"),
     ],
 )
 def test_translate(norse, text, expected):

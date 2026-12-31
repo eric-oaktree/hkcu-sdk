@@ -450,13 +450,6 @@ class OrderBase(commands.Cog):
         from bot.services.queries import provinces
 
         all_provinces = await provinces.get_all_provinces(self.bot.db)
-        _LEVY_DISPLAY = {
-            "spear_levies": "Spear Levies",
-            "sword_levies": "Sword Levies",
-            "archer_levies": "Archer Levies",
-            "cavalry": "Cavalry",
-            "firearm_levies": "Firearm Levies",
-        }
         levy_types = sorted(
             {
                 p["unit_produced_type"]
@@ -465,10 +458,10 @@ class OrderBase(commands.Cog):
             }
         )
         return [
-            app_commands.Choice(name=_LEVY_DISPLAY.get(t, t), value=t)
+            app_commands.Choice(name=game().unit_name(t), value=t)
             for t in levy_types
             if current.lower() in t.lower()
-            or current.lower() in _LEVY_DISPLAY.get(t, t).lower()
+            or current.lower() in game().unit_name(t).lower()
         ][:25]
 
     async def _clan_armies_autocomplete(

@@ -3,6 +3,8 @@ import { useState } from "react";
 import CrudClient from "@/components/ui/CrudClient";
 import { type Column } from "@/components/ui/DataTable";
 import { createFortressStatus, updateFortressStatus, deleteFortressStatus } from "@/lib/actions/fortress-status";
+import UnitInputs from "@/components/ui/UnitInputs";
+import type { UnitCounts, UnitType } from "@/lib/units";
 import { useToast } from "@/components/ui/Toast";
 
 type Fortress = {
@@ -10,12 +12,7 @@ type Fortress = {
   fortress_level: number;
   siege_timer: number;
   siege_status: string;
-  spear_levies: number;
-  sword_levies: number;
-  archer_levies: number;
-  cavalry: number;
-  firearm_levies: number;
-  samurai: number;
+  units: UnitCounts;
 };
 
 const columns: Column<Fortress>[] = [
@@ -25,7 +22,7 @@ const columns: Column<Fortress>[] = [
   { key: "siege_timer", label: "Siege Timer", sortable: true },
 ];
 
-function FortressForm({ row, onDone }: { row: Fortress | null; onDone: () => void }) {
+function FortressForm({ row, unitTypes, onDone }: { row: Fortress | null; unitTypes: UnitType[]; onDone: () => void }) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
 
@@ -66,14 +63,7 @@ function FortressForm({ row, onDone }: { row: Fortress | null; onDone: () => voi
       </div>
       <div><label className={l}>Siege Status</label><input name="siege_status" defaultValue={row?.siege_status ?? ""} className={f} /></div>
       <p className="text-xs font-medium text-overlay0 uppercase tracking-wider pt-2">Garrison</p>
-      <div className="grid grid-cols-3 gap-3">
-        <div><label className={l}>Spear</label><input name="spear_levies" type="number" defaultValue={n(row?.spear_levies)} className={f} /></div>
-        <div><label className={l}>Sword</label><input name="sword_levies" type="number" defaultValue={n(row?.sword_levies)} className={f} /></div>
-        <div><label className={l}>Archer</label><input name="archer_levies" type="number" defaultValue={n(row?.archer_levies)} className={f} /></div>
-        <div><label className={l}>Cavalry</label><input name="cavalry" type="number" defaultValue={n(row?.cavalry)} className={f} /></div>
-        <div><label className={l}>Firearm</label><input name="firearm_levies" type="number" defaultValue={n(row?.firearm_levies)} className={f} /></div>
-        <div><label className={l}>Samurai</label><input name="samurai" type="number" defaultValue={n(row?.samurai)} className={f} /></div>
-      </div>
+      <UnitInputs unitTypes={unitTypes.filter((u) => u.role !== "siege")} counts={row?.units} />
       <button type="submit" disabled={loading}
         className="w-full bg-mauve text-crust text-sm font-medium py-2 rounded-lg hover:bg-mauve/90 disabled:opacity-50 transition-colors">
         {loading ? "Saving…" : row ? "Update" : "Create"}
@@ -82,14 +72,14 @@ function FortressForm({ row, onDone }: { row: Fortress | null; onDone: () => voi
   );
 }
 
-export default function FortressClient({ rows }: { rows: Record<string, unknown>[] }) {
+export default function FortressClient({ rows, unitTypes }: { rows: Record<string, unknown>[]; unitTypes: UnitType[] }) {
   return (
     <CrudClient
       title="Fortress Status"
       columns={columns as Column<Record<string, unknown>>[]}
       rows={rows}
       rowKey="province_name"
-      renderForm={(row, onDone) => <FortressForm row={row as Fortress | null} onDone={onDone} />}
+      renderForm={(row, onDone) => <FortressForm row={row as Fortress | null} unitTypes={unitTypes} onDone={onDone} />}
       onDelete={deleteFortressStatus}
     />
   );

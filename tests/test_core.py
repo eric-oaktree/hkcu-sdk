@@ -82,6 +82,8 @@ async def test_setup_hook_calls_load_game_locked_before_sync():
         side_effect=lambda: call_order.append("load_game_locked")
     )
 
+    bot._sync_unit_types = AsyncMock()
+
     mock_tree = MagicMock()
     mock_tree.error = MagicMock()
     mock_tree.copy_global_to = MagicMock()

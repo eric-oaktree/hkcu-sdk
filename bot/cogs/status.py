@@ -1966,13 +1966,6 @@ class StatusCog(OrderBase):
 
             embed = discord.Embed(title=province, color=discord.Color.dark_green())
 
-            _LEVY_DISPLAY = {
-                "spear_levies": "Spear Levies",
-                "sword_levies": "Sword Levies",
-                "archer_levies": "Archer Levies",
-                "cavalry": "Cavalry",
-                "firearm_levies": "Firearm Levies",
-            }
             # Basic info
             for col, label in (
                 ("province_terrain", "Province Terrain"),
@@ -1982,7 +1975,7 @@ class StatusCog(OrderBase):
             ):
                 val = p.get(col, "")
                 if col == "unit_produced_type":
-                    val = _LEVY_DISPLAY.get(val, val)
+                    val = game().unit_name(val)
                 if val:
                     embed.add_field(name=label, value=val, inline=True)
 

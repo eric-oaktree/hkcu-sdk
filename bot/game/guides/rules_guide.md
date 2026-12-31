@@ -137,14 +137,14 @@ With {{ g.req('buy_guns') }} you may buy guns from partners that sell them, at {
 |---|---|---|
 | Sally Out | Turn a besieged garrison into a field army in the same province. The garrison is emptied and the siege ends; the new army cannot retreat into the Fortress while hostile armies remain | Owned province with an active siege and a garrison |
 | Lead Army | Move an army up to {{ count(combat.move_range, 'province') }}{% if g.tech('friendly_move_range') %}, or further through friendly territory with {{ g.sources('friendly_move_range') }}{% endif %}; your character moves with it; +3 Authority | — |
-| Hire Samurai | Recruit up to 3 Samurai at {{ economy.elite_cost }} Mon each{% if g.built('elite_discount') %}, less with {{ g.buildings('elite_discount', -1) }}{% endif %}; −1 Authority if any are hired; Pariah clans cannot hire | Owned and controlled province |
-| Rally Samurai ✦ | Recruit up to 5 Samurai at {{ economy.elite_cost_supreme }} Mon each{% if g.built('elite_discount') %}, with the same discounts{% endif %} | Your clan has the Shogunate |
+| Hire Samurai | Recruit up to 3 Samurai at {{ g.cost(g.pack.elites) }} Mon each{% if g.built('elite_discount') %}, less with {{ g.buildings('elite_discount', -1) }}{% endif %}; −1 Authority if any are hired; Pariah clans cannot hire | Owned and controlled province |
+| Rally Samurai ✦ | Recruit up to 5 Samurai at {{ g.cost(g.pack.elites, supreme=True) }} Mon each{% if g.built('elite_discount') %}, with the same discounts{% endif %} | Your clan has the Shogunate |
 {% if g.siege_weapons %}
-| Produce Siege Weapons ✦ | Recruit one Siege Weapons unit for {{ economy.siege_weapon_cost }} Mon | {{ g.building_names('siege_works') }} in the province |
+| Produce Siege Weapons ✦ | Recruit one Siege Weapons unit for {{ g.cost(g.pack.siege_units) }} Mon | {{ g.building_names('siege_works') }} in the province |
 {% endif %}
 | Assault Management | Assault a Fortress you are besieging{% if g.siege_weapons %}, or fire siege weapons at it{% endif %}; +3 Authority | Your army is besieging a Fortress |
 {% if g.guns %}
-| Firearm Drill | Convert levies in one army to Firearm Levies, using 1 gun each. You choose how many of each type to convert, and the bot converts as many as your units and guns allow, in the order Spear Levies, Sword Levies, Archer Levies, Cavalry. A drilled army cannot move that turn | Guns in the clan stockpile |
+| Firearm Drill | Convert levies in one army to Firearm Levies, using 1 gun each. You choose how many of each type to convert, and the bot converts as many as your units and guns allow, in this order: {{ g.drill_order() }}. A drilled army cannot move that turn | Guns in the clan stockpile |
 {% endif %}
 {% if g.tech('bribe_army') %}
 | Bribe Hostile Army ✦ | Bid Mon to take over the hostile armies in a province (see below); −1 Authority whatever happens | {{ g.req('bribe_army') }} |
@@ -242,7 +242,7 @@ When you reach the threshold, the following all happen automatically at resoluti
 
 1. **New clan created** — the clan name you specified is registered.
 2. **Province ownership claimed** — the province becomes the new clan's **capital** and **owner**. Control is **not** immediately granted — the rebel army must assert it through normal battle and occupation mechanics. If the old clan still has armies present, combat occurs first; if the province is undefended, the rebel army occupies it naturally.
-3. **Starting army** — the province's Manpower Stockpile is converted into a rebel army of the **province's native levy type** at **3× the stockpile amount**, plus a base of **5 Spear Levies** (so even a drained province raises a force), located in the founding province. The stockpile is then zeroed out. The exact size is not publicly announced. The rebel army fights or occupies **the same turn** it is raised.
+3. **Starting army** — the province's Manpower Stockpile is converted into a rebel army of the **province's native levy type** at **3× the stockpile amount**, plus a base of **5 {{ g.default_levy }}** (so even a drained province raises a force), located in the founding province. The stockpile is then zeroed out. The exact size is not publicly announced. The rebel army fights or occupies **the same turn** it is raised.
 4. **Your character** is made **Daimyo** of the new clan.
 5. **War with the controlling clan** — the new clan is automatically **at war** with the clan that controlled the province, so the rebel army takes no undeclared-war or capture-without-war Reputation penalties. The controller's allies and pact partners are **not** drawn in and receive no war opportunity. No war is created if the province was uncontrolled.
 6. **Discord infrastructure** — a clan role, orders channel, and team-chat channel are created automatically. You gain access to them immediately.
@@ -430,7 +430,7 @@ Armies may always enter any province. Moving into territory controlled by your o
 
 **Hostile armies block passage:** An army may move **into** a province containing a non-allied army, but may not pass **through** one. At resolution, if any legal route to the destination avoids every province holding a non-allied army, the move completes. If every route passes through such a province, the army is **halted** in the first hostile-occupied province along the way (where battle follows normally) and your orders channel is notified. Armies are checked at their positions at the start of resolution, and armies belonging to mutual allies never block.
 
-**Armies move simultaneously:** All Lead Army orders resolve at the same time, one province per step, so non-allied armies cannot pass through each other while marching. If two non-allied armies would be in the same province on the same step, both halt there and battle follows. If they would cross the same border in opposite directions on the same step (e.g. A→B while B→A), the larger army (by total unit count) wins and enters the other's province; the smaller army is stopped short, and both fight there. If the head-on crossing happens on the first step, the smaller army is **blocked** and stays at its origin. On a tie, cavalry count is the tiebreaker, then a coin flip. Each army is assumed to take the shortest route that avoids hostile-occupied provinces (alphabetical tiebreak). Allied armies never conflict.
+**Armies move simultaneously:** All Lead Army orders resolve at the same time, one province per step, so non-allied armies cannot pass through each other while marching. If two non-allied armies would be in the same province on the same step, both halt there and battle follows. If they would cross the same border in opposite directions on the same step (e.g. A→B while B→A), the larger army (by total unit count) wins and enters the other's province; the smaller army is stopped short, and both fight there. If the head-on crossing happens on the first step, the smaller army is **blocked** and stays at its origin. On a tie, {% if g.tie_breakers() %}the army with more {{ g.tie_breakers() }} wins, then {% endif %}a coin flip{% if not g.tie_breakers() %} decides{% endif %}. Each army is assumed to take the shortest route that avoids hostile-occupied provinces (alphabetical tiebreak). Allied armies never conflict.
 
 **Siege-lock:** An army currently besieging a fortress may only move to provinces controlled by your clan or by a **mutual ally**. Defensive-pact partners' territory does **not** count for siege withdrawal.
 
@@ -473,7 +473,7 @@ Each army's Combat Strength is calculated at battle time:
 
 | Tier | Samurai | Levies |
 |---|---|---|
-| Honorable | +1 CS each | +25% of the number of levies other than Spear Levies, rounded |
+| Honorable | +1 CS each | +25% of the number of levies other than {{ g.default_levy }}, rounded |
 | Respected | +1 CS each | — |
 | Neutral | — | — |
 | Dishonorable | −1 CS each | — |
@@ -646,7 +646,7 @@ If an army moves into a province with a Fortress but **no defending units are pr
 
 #### Siege Mechanics
 
-Each turn of a siege, its timer drops by one.{% if g.siege_weapons %} Each **Siege Weapons** unit ordered to fire is used up and lowers the Fortress by one level (up to 4 per turn). The garrison is then cut to the new level's capacity and the excess units are lost{% if g.tech('unlimited_garrison') %}, unless the clan has {{ g.req('unlimited_garrison') }}{% endif %}. At level 0 the Fortress is **destroyed**: the siege ends and the exposed garrison fights the besiegers in the open, on the province's normal terrain.{% endif %}
+Each turn of a siege, its timer drops by one.{% if g.siege_weapons %} Each **Siege Weapons** unit ordered to fire is used up and lowers the Fortress by {% if g.siege_power %}the number of levels in the [Unit Types](#unit-types) table{% else %}one level{% endif %} (up to 4 units per turn{% if g.pack.siege_units | length > 1 %}, strongest first{% endif %}). The garrison is then cut to the new level's capacity and the excess units are lost{% if g.tech('unlimited_garrison') %}, unless the clan has {{ g.req('unlimited_garrison') }}{% endif %}. At level 0 the Fortress is **destroyed**: the siege ends and the exposed garrison fights the besiegers in the open, on the province's normal terrain.{% endif %}
 
 When the timer reaches 0, the garrison **surrenders**: units are disbanded and control of the province transfers to the besieger.
 
@@ -818,7 +818,7 @@ If no clan holds the Shogunate (e.g., at game start, or if the Shogun's clan has
 
 **Benefits of holding the Shogunate:**
 - The clan's character limit is {{ characters.slots_supreme }} instead of {{ characters.slots }}, before other bonuses
-- Rally Samurai recruits up to 5 Samurai at **{{ economy.elite_cost_supreme }} Mon** each (Hire Samurai: up to 3 at {{ economy.elite_cost }} Mon)
+- Rally Samurai recruits up to 5 Samurai at **{{ g.cost(g.pack.elites, supreme=True) }} Mon** each (Hire Samurai: up to 3 at {{ g.cost(g.pack.elites) }} Mon)
 - A tribute worth 10% of other clans' trade income (see Section 3)
 - +1 Reputation per turn
 

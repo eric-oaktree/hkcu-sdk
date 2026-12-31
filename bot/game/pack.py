@@ -18,18 +18,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 GAMES_DIR = REPO_ROOT / "games"
 DEFAULT_PACK = "norse"
 
-# The database stores units in fixed columns. A pack names and tunes these slots,
-# and may leave some unused, but can't add new ones yet. Tech trees have no such limit.
-LEVY_SLOTS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-)
-ELITE_SLOT = "samurai"
-SIEGE_SLOT = "siege_weapons"
-UNIT_SLOTS = (*LEVY_SLOTS, ELITE_SLOT, SIEGE_SLOT)
+# levy: raised from provinces. elite: bought, paid each winter. siege: never fights.
+UNIT_ROLES = ("levy", "elite", "siege")
 # Clan of the armies guarding unowned provinces. The engine treats it as hostile to all.
 NEUTRAL_CLAN = "NPC"
 
@@ -58,9 +48,15 @@ class Officer:
 class Unit:
     slot: str
     name: str
+    role: str  # one of UNIT_ROLES
     strength: float
     terrain_strength: dict[str, float]
     paired_with: str  # +1 strength per pair with this slot; "" = none
+    uses_guns: bool  # levies only: made with Firearm Drill, one gun each
+    breaks_ties: bool  # most of these wins when equal armies meet on a border
+    cost: int  # elite and siege units
+    cost_supreme: int  # elites rallied by the supreme faction
+    siege_power: int  # fortress levels one siege unit takes off
 
 
 @dataclass(frozen=True)
@@ -318,7 +314,7 @@ class GamePack:
         for b in self.buildings.values():
             if b.unit and b.name in present:
                 return b.unit
-        return LEVY_SLOTS[0]
+        return self.default_levy
 
     def officer(self, title: str | None, effect: str) -> int | float:
         title = (title or "").strip()
@@ -327,8 +323,70 @@ class GamePack:
                 return o.effects.get(effect, 0)
         return 0
 
+    def _units_with(self, role: str) -> tuple[str, ...]:
+        return tuple(u.slot for u in self.units.values() if u.role == role)
+
+    @property
+    def levies(self) -> tuple[str, ...]:
+        return self._units_with("levy")
+
+    @property
+    def elites(self) -> tuple[str, ...]:
+        return self._units_with("elite")
+
+    @property
+    def siege_units(self) -> tuple[str, ...]:
+        return self._units_with("siege")
+
+    @property
+    def fighters(self) -> tuple[str, ...]:
+        """Every unit that takes part in battles: levies and elites."""
+        return tuple(u.slot for u in self.units.values() if u.role != "siege")
+
+    @property
+    def gun_units(self) -> tuple[str, ...]:
+        return tuple(u.slot for u in self.units.values() if u.uses_guns)
+
+    @property
+    def default_levy(self) -> str:
+        """Raised where no building says otherwise: the first levy listed."""
+        return self.levies[0]
+
+    @property
+    def default_elite(self) -> str:
+        """Hired unless the order names another, and given free: the first listed."""
+        return self.elites[0]
+
     def unit_name(self, slot: str) -> str:
         return self.units[slot].name if slot in self.units else slot
+
+    def unit_list(self, counts: dict, slots=None) -> str:
+        """e.g. "3 Raiders, 1 Rams". Leaves out units there are none of."""
+        return ", ".join(
+            f"{int(counts[s])} {self.unit_name(s)}"
+            for s in (self.units if slots is None else slots)
+            if int(counts.get(s) or 0) > 0
+        )
+
+    @staticmethod
+    def unit_total(row: dict, slots) -> int:
+        """How many of these units an army or garrison row holds."""
+        return sum(int(row.get(s) or 0) for s in slots)
+
+    def ties_broken_by(self, row: dict) -> int:
+        return self.unit_total(
+            row, (u.slot for u in self.units.values() if u.breaks_ties)
+        )
+
+    def unit_cost(self, slots, supreme: bool = False) -> str:
+        """Price of these units for messages: "7", or "7–12" when they differ."""
+        costs = [
+            self.units[s].cost_supreme if supreme else self.units[s].cost for s in slots
+        ]
+        if not costs:
+            return "0"
+        low, high = min(costs), max(costs)
+        return str(low) if low == high else f"{low}–{high}"
 
     # -- lookups with defaults ----------------------------------------------
 
@@ -417,6 +475,17 @@ def _flag(row: dict, col: str) -> bool:
     return row.get(col, "").lower() in _TRUE
 
 
+def _unit_costs(unit: dict, economy: dict) -> dict[str, int]:
+    """A unit's own prices, or the ones rules.yaml gives for its role."""
+    if unit.get("role") == "siege":
+        default = supreme = economy["siege_weapon_cost"]
+    else:
+        default, supreme = economy["elite_cost"], economy["elite_cost_supreme"]
+    if "cost" in unit:
+        default = supreme = unit["cost"]
+    return {"cost": default, "cost_supreme": unit.get("cost_supreme", supreme)}
+
+
 def load_pack(path: str | Path) -> GamePack:
     """Load a pack folder. Raises PackError on unreadable or malformed files."""
     path = Path(path)
@@ -477,9 +546,14 @@ def _build(path: Path) -> GamePack:
         slot: Unit(
             slot=slot,
             name=d["name"],
+            role=d.get("role", "levy"),
             strength=d.get("strength", 0),
             terrain_strength=d.get("terrain_strength") or {},
             paired_with=d.get("paired_with") or "",
+            uses_guns=bool(d.get("uses_guns")),
+            breaks_ties=bool(d.get("breaks_ties")),
+            siege_power=d.get("siege_power", 1),
+            **_unit_costs(d, r["economy"]),
         )
         for slot, d in u["units"].items()
     }

@@ -407,17 +407,6 @@ async def resolve_establish_relations(
     return updates, messages
 
 
-_INFILTRATE_ARMY_UNIT_COLS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-    "samurai",
-    "siege_weapons",
-)
-
-
 async def resolve_infiltrate_province(
     cog: "ResolversCog",
     characters: list[dict],
@@ -474,13 +463,6 @@ async def resolve_infiltrate_province(
         drained_tax = max(0, current_tax - drain_count)
         drained_manpower = max(0, current_manpower - drain_count)
 
-        _LEVY_DISPLAY = {
-            "spear_levies": "Spear Levies",
-            "sword_levies": "Sword Levies",
-            "archer_levies": "Archer Levies",
-            "cavalry": "Cavalry",
-            "firearm_levies": "Firearm Levies",
-        }
         embed = discord.Embed(title=province_name, color=discord.Color.dark_gray())
         for col, label in (
             ("province_terrain", "Province Terrain"),
@@ -491,7 +473,7 @@ async def resolve_infiltrate_province(
         ):
             val = province_row.get(col, "")
             if col == "unit_produced_type":
-                val = _LEVY_DISPLAY.get(val, val)
+                val = game().unit_name(val)
             if val:
                 embed.add_field(name=label, value=str(val), inline=True)
 
@@ -536,14 +518,9 @@ async def resolve_infiltrate_province(
             a for a in state.armies if a.get("location") == province_name
         ]
         for army in province_armies:
-            unit_parts = [
-                f"{col}: {army.get(col)}"
-                for col in _INFILTRATE_ARMY_UNIT_COLS
-                if int(army.get(col) or 0) > 0
-            ]
             embed.add_field(
                 name=f"Army: {army.get('army_name', '?')} ({army.get('clan', '?')})",
-                value=", ".join(unit_parts) if unit_parts else "No units",
+                value=game().unit_list(army) or "No units",
                 inline=False,
             )
 
@@ -1483,26 +1460,13 @@ async def resolve_promote_clan(
     return updates, messages
 
 
-_SHOGUN_UNIT_COLS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-    "samurai",
-    "siege_weapons",
-)
-
-
 def _clan_province_count(faction: str, provinces: list[dict]) -> int:
     return sum(1 for p in provinces if p.get("province_owner") == faction)
 
 
 def _clan_unit_count(faction: str, armies: list[dict]) -> int:
     return sum(
-        sum(int(a.get(col) or 0) for col in _SHOGUN_UNIT_COLS)
-        for a in armies
-        if a.get("clan") == faction
+        game().unit_total(a, game().units) for a in armies if a.get("clan") == faction
     )
 
 
@@ -1831,7 +1795,7 @@ async def resolve_track_down(
     return updates, messages
 
 
-_RALLY_BASE_REBEL_SPEARS = 5
+_RALLY_BASE_REBEL_LEVIES = 5
 
 _RALLY_TIER_THRESHOLD: dict[str, int] = {
     "neutral": 3,
@@ -2235,13 +2199,12 @@ async def resolve_rally_peasants(
 
         # Convert province manpower into rebel army using the province's levy type.
         # 3× the stockpile reflects peasant mobilisation outpacing normal recruitment.
-        from bot.cogs.resolvers import _VALID_LEVY_TYPES
-
         manpower = int(province_row.get("manpower_stockpile_current") or 0)
         levy_units = manpower * 3
         unit_type = province_row.get("unit_produced_type", "")
-        levy_column = unit_type if unit_type in _VALID_LEVY_TYPES else "spear_levies"
-        # Every rebellion also raises a base of spear levies on top of the province
+        default_levy = game().default_levy
+        levy_column = unit_type if unit_type in game().levies else default_levy
+        # Every rebellion also raises a base of the default levy on top of the province
         # levy, so a clan founded in a drained province isn't eliminated (no army,
         # no control) the same turn.
         army_name = f"{clan_name} Army"
@@ -2249,15 +2212,10 @@ async def resolve_rally_peasants(
             "army_name": army_name,
             "clan": clan_name,
             "location": province_name,
-            "spear_levies": 0,
-            "sword_levies": 0,
-            "archer_levies": 0,
-            "cavalry": 0,
-            "firearm_levies": 0,
-            "samurai": 0,
+            **dict.fromkeys(game().units, 0),
         }
         army_data[levy_column] = levy_units
-        army_data["spear_levies"] += _RALLY_BASE_REBEL_SPEARS
+        army_data[default_levy] += _RALLY_BASE_REBEL_LEVIES
         await army_queries.create_army(cog.bot.db, army_data)
         # Battles run later this pass off state.armies — add the rebels so they
         # fight (or occupy) this turn rather than sitting out until next turn.
@@ -2266,7 +2224,6 @@ async def resolve_rally_peasants(
                 {
                     **army_data,
                     "leader_id": "",
-                    "siege_weapons": 0,
                     "retreated": False,
                 }
             )

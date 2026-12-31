@@ -2,18 +2,15 @@
 import getDb from "@/lib/db";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { calcArmyCS, calcLeaderCS, type ArmyUnits } from "@/lib/army-cs";
+import { calcArmyCS, calcLeaderCS } from "@/lib/army-cs";
+import { listUnitTypes } from "@/lib/actions/unit-types";
+import { parseUnits, type UnitCounts } from "@/lib/units";
 
 export type ArmyStrengthRow = {
   army_name: string;
   clan: string;
   location: string;
-  spear_levies: number;
-  sword_levies: number;
-  archer_levies: number;
-  cavalry: number;
-  firearm_levies: number;
-  samurai: number;
+  units: UnitCounts;
   leader_name: string | null;
   leader_cs: number;
   unit_cs: number;
@@ -26,13 +23,6 @@ const ArmySchema = z.object({
   location: z.string().default(""),
   leader_id: z.string().nullable().optional(),
   clan: z.string().default(""),
-  spear_levies: z.coerce.number().int().default(0),
-  sword_levies: z.coerce.number().int().default(0),
-  archer_levies: z.coerce.number().int().default(0),
-  cavalry: z.coerce.number().int().default(0),
-  firearm_levies: z.coerce.number().int().default(0),
-  samurai: z.coerce.number().int().default(0),
-  siege_weapons: z.coerce.number().int().default(0),
   retreated: z.boolean().default(false),
 });
 
@@ -54,12 +44,14 @@ export async function createArmy(data: FormData) {
     retreated: raw.retreated === "on",
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const units = parseUnits(data);
+  if (!units.success) return { error: units.error.issues[0].message };
   const sql = getDb();
   const d = parsed.data;
   try {
     await sql`
-      INSERT INTO armies (army_name, location, leader_id, clan, spear_levies, sword_levies, archer_levies, cavalry, firearm_levies, samurai, siege_weapons, retreated)
-      VALUES (${d.army_name}, ${d.location}, ${d.leader_id ?? null}, ${d.clan}, ${d.spear_levies}, ${d.sword_levies}, ${d.archer_levies}, ${d.cavalry}, ${d.firearm_levies}, ${d.samurai}, ${d.siege_weapons}, ${d.retreated})
+      INSERT INTO armies (army_name, location, leader_id, clan, units, retreated)
+      VALUES (${d.army_name}, ${d.location}, ${d.leader_id ?? null}, ${d.clan}, ${sql.json(units.data)}, ${d.retreated})
     `;
   } catch (e: unknown) {
     return { error: (e instanceof Error ? e.message : null) ?? "Insert failed" };
@@ -75,6 +67,8 @@ export async function updateArmy(pk: string, data: FormData) {
     retreated: raw.retreated === "on",
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const units = parseUnits(data);
+  if (!units.success) return { error: units.error.issues[0].message };
   const sql = getDb();
   const d = parsed.data;
   try {
@@ -83,13 +77,7 @@ export async function updateArmy(pk: string, data: FormData) {
         location = ${d.location},
         leader_id = ${d.leader_id ?? null},
         clan = ${d.clan},
-        spear_levies = ${d.spear_levies},
-        sword_levies = ${d.sword_levies},
-        archer_levies = ${d.archer_levies},
-        cavalry = ${d.cavalry},
-        firearm_levies = ${d.firearm_levies},
-        samurai = ${d.samurai},
-        siege_weapons = ${d.siege_weapons},
+        units = units || ${sql.json(units.data)},
         retreated = ${d.retreated}
       WHERE army_name = ${pk}
     `;
@@ -111,17 +99,13 @@ export async function deleteArmy(pk: string) {
 
 export async function listArmyCombatStrength(): Promise<ArmyStrengthRow[]> {
   const sql = getDb();
+  const unitTypes = await listUnitTypes();
   const rows = await sql`
     SELECT
       a.army_name,
       a.clan,
       a.location,
-      a.spear_levies,
-      a.sword_levies,
-      a.archer_levies,
-      a.cavalry,
-      a.firearm_levies,
-      a.samurai,
+      a.units,
       c.character_name  AS leader_name,
       c.title           AS leader_title,
       c.status          AS leader_status,
@@ -136,22 +120,15 @@ export async function listArmyCombatStrength(): Promise<ArmyStrengthRow[]> {
   `;
 
   return rows.map((row) => {
-    const units: ArmyUnits = {
-      spear_levies:   Number(row.spear_levies),
-      sword_levies:   Number(row.sword_levies),
-      archer_levies:  Number(row.archer_levies),
-      cavalry:        Number(row.cavalry),
-      firearm_levies: Number(row.firearm_levies),
-      samurai:        Number(row.samurai),
-    };
+    const units = (row.units ?? {}) as UnitCounts;
     const piety = Number(row.clan_piety);
     const reputationScore = Number(row.clan_reputation);
     const isActiveLeader =
       row.leader_name != null &&
       !["dead", "captured"].includes(String(row.leader_status ?? "").toLowerCase());
 
-    const unit_cs        = calcArmyCS(units, piety, false, reputationScore);
-    const unit_cs_plains = calcArmyCS(units, piety, true, reputationScore);
+    const unit_cs        = calcArmyCS(units, unitTypes, piety, "", reputationScore);
+    const unit_cs_plains = calcArmyCS(units, unitTypes, piety, "Plains", reputationScore);
     const leader_cs      = isActiveLeader
       ? calcLeaderCS(Number(row.clan_warfare), String(row.leader_title ?? ""))
       : 0;
@@ -160,7 +137,7 @@ export async function listArmyCombatStrength(): Promise<ArmyStrengthRow[]> {
       army_name:      String(row.army_name),
       clan:           String(row.clan),
       location:       String(row.location),
-      ...units,
+      units,
       leader_name:    isActiveLeader ? String(row.leader_name) : null,
       leader_cs,
       unit_cs,

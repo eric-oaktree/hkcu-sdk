@@ -572,7 +572,9 @@ async def test_firearm_drill_not_on_roster():
 
     cog._resolve_target = AsyncMock(return_value=None)
 
-    await cog.firearm_drill.callback(cog, interaction, army="Oda Army 1", spear_count=3)
+    await cog.firearm_drill.callback(
+        cog, interaction, army="Oda Army 1", spear_levies=3
+    )
 
     interaction.followup.send.assert_awaited_once()
     msg = interaction.followup.send.call_args.args[0]
@@ -603,14 +605,14 @@ async def test_firearm_drill_success():
         ),
     ):
         await cog.firearm_drill.callback(
-            cog, interaction, army="Oda Army 1", spear_count=3, archer_count=2
+            cog, interaction, army="Oda Army 1", spear_levies=3, archer_levies=2
         )
 
     cog._set_character_mission.assert_awaited_once_with(
         "123456789",
         "firearm_drill",
         "Kyoto",
-        order_meta="Oda Army 1;3;0;2;0",
+        order_meta="Oda Army 1;firearm_levies;spear_levies=3,archer_levies=2",
         submitted_by="123456789",
         character=INVOKER_CHARACTER,
     )
@@ -644,7 +646,7 @@ async def test_firearm_drill_set_for_sets_mission_for_target():
         ),
     ):
         await cog.firearm_drill.callback(
-            cog, interaction, army="Oda Army 1", spear_count=5, set_for="999"
+            cog, interaction, army="Oda Army 1", spear_levies=5, set_for="999"
         )
 
     # Mission should be set for target (discord_id "999"), not invoker
@@ -652,7 +654,7 @@ async def test_firearm_drill_set_for_sets_mission_for_target():
         "999",
         "firearm_drill",
         "Kyoto",
-        order_meta="Oda Army 1;5;0;0;0",
+        order_meta="Oda Army 1;firearm_levies;spear_levies=5",
         submitted_by="123456789",
         character=TARGET_CHARACTER,
     )

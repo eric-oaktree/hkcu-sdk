@@ -1,11 +1,14 @@
 from __future__ import annotations
 from bot.services.db import DatabaseService
+from bot.services.queries._units import flatten, insert_sql, update_sql
+
+_COLUMNS = {"army_name", "location", "leader_id", "clan", "retreated"}
 
 
 async def get_all_armies(db: DatabaseService) -> list[dict]:
     async with db.acquire() as conn:
         rows = await conn.fetch("SELECT * FROM armies")
-    return [dict(r) for r in rows]
+    return [flatten(r) for r in rows]
 
 
 async def get_clan_army_at_province(
@@ -17,21 +20,15 @@ async def get_clan_army_at_province(
             clan,
             province_name,
         )
-    return dict(row) if row else None
+    return flatten(row) if row else None
 
 
 async def update_army(db: DatabaseService, army_name: str, **fields) -> None:
     if not fields:
         return
-    cols = list(fields.keys())
-    vals = list(fields.values())
-    set_clause = ", ".join(f"{c} = ${i + 2}" for i, c in enumerate(cols))
+    sql, vals = update_sql("armies", "army_name", fields, _COLUMNS)
     async with db.acquire() as conn:
-        await conn.execute(
-            f"UPDATE armies SET {set_clause} WHERE army_name = $1",
-            army_name,
-            *vals,
-        )
+        await conn.execute(sql, army_name, *vals)
 
 
 async def update_armies_bulk(
@@ -42,27 +39,14 @@ async def update_armies_bulk(
             for army_name, fields in updates:
                 if not fields:
                     continue
-                cols = list(fields.keys())
-                vals = list(fields.values())
-                set_clause = ", ".join(f"{c} = ${i + 2}" for i, c in enumerate(cols))
-                await conn.execute(
-                    f"UPDATE armies SET {set_clause} WHERE army_name = $1",
-                    army_name,
-                    *vals,
-                )
+                sql, vals = update_sql("armies", "army_name", fields, _COLUMNS)
+                await conn.execute(sql, army_name, *vals)
 
 
 async def create_army(db: DatabaseService, army_data: dict) -> None:
-    cols = list(army_data.keys())
-    vals = list(army_data.values())
-    placeholders = ", ".join(f"${i + 1}" for i in range(len(cols)))
-    col_list = ", ".join(cols)
+    sql, vals = insert_sql("armies", army_data, _COLUMNS)
     async with db.acquire() as conn:
-        await conn.execute(
-            f"INSERT INTO armies ({col_list}) VALUES ({placeholders})"
-            " ON CONFLICT (army_name) DO NOTHING",
-            *vals,
-        )
+        await conn.execute(f"{sql} ON CONFLICT (army_name) DO NOTHING", *vals)
 
 
 async def delete_army(db: DatabaseService, army_name: str) -> None:

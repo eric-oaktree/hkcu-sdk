@@ -479,9 +479,9 @@ async def test_infiltrate_embed_includes_army_units():
     assert any("Oda Army" in n for n in field_names)
     # Verify non-zero units are in the field value
     army_field = next(f for f in embed.fields if "Oda Army" in f.name)
-    assert "spear_levies: 100" in army_field.value
-    assert "archer_levies: 50" in army_field.value
-    assert "samurai: 10" in army_field.value
+    assert "100 Spear Levies" in army_field.value
+    assert "50 Archer Levies" in army_field.value
+    assert "10 Samurai" in army_field.value
 
 
 # ---------------------------------------------------------------------------
