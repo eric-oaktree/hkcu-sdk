@@ -2,13 +2,13 @@
 
 import re
 import shutil
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
 from discord import app_commands
 
-from bot.game import PackError, game, load_pack, use_pack, vocab
+from bot.game import PackError, game, guide, load_pack, use_pack, vocab
 from bot.game.__main__ import effects_markdown
 from bot.game.pack import GAMES_DIR, REPO_ROOT, pack_path
 from bot.game.validate import validate
@@ -64,6 +64,24 @@ def test_effects_doc_is_current():
     [
         ("techs.yaml", "friendly_move_range", "fly", "unknown effect 'fly'"),
         ("techs.yaml", "[2, 5,", "[2, 2,", "breakpoints must increase"),
+        ("techs.yaml", "  piety:", "  Old Gods:", "must be lowercase"),
+        ("techs.yaml", "  piety:", "  knowledge:", "must be lowercase"),
+        ("techs.yaml", "name: Old Gods", "name: Runes", "names must all be different"),
+        (
+            "techs.yaml",
+            "  piety:\n    name: Old Gods",
+            "  gods:\n    name: Clan Gods",
+            "'Clan Gods'",
+        ),
+        ("units.yaml", "  sword_levies:", "  Sword Levies:", "must be lowercase"),
+        ("units.yaml", "  sword_levies:", "  location:", "must be lowercase"),
+        ("units.yaml", "name: Raiders", "name: Bondi", "too close to that of"),
+        ("units.yaml", "name: Raiders", "name: Samurai", "is also an engine word"),
+        ("units.yaml", "role: elite", "role: hero", "role 'hero' is not"),
+        ("units.yaml", "role: elite", "role: levy", "needs role: elite"),
+        ("units.yaml", "name: Rams,", "name: Rams, strength: 2,", "don't fight"),
+        ("units.yaml", "name: Rams,", "name: Rams, siege_power: 0,", "at least 1"),
+        ("units.yaml", "cavalry, samurai]", "cavalry]", "every levy and elite once"),
         ("rules.yaml", "die: 6", "dye: 6", "combat.die is missing"),
         ("rules.yaml", "die: 6", "dye: 6", "combat.dye is not a setting"),
         ("rules.yaml", "building_slots: 3", "building_slots: 6", "1 to 5"),
@@ -163,6 +181,72 @@ def test_unused_tree_and_missing_effects(norse):
     assert tech_choosers() == ["Jarl", "Lawspeaker"]
 
 
+def add_trees(copy, count: int):
+    """The example pack plus `count` trees of its own making."""
+    extra = "".join(
+        f"  lore_{i}:\n    name: Lore {i}\n    levels:\n      1: {{buy_guns: 1}}\n"
+        for i in range(count)
+    )
+    return load_pack(copy("techs.yaml", "breakpoints:", extra + "breakpoints:"))
+
+
+def test_pack_can_add_trees(copy):
+    pack = add_trees(copy, 3)
+    assert validate(pack) == ([], [])
+    assert len(pack.trees) == 7
+    assert pack.tech({"lore_2": 1}, "buy_guns") == 1
+    assert pack.requirement("buy_guns") == "Lore 0 1"
+    assert "Lore 2" in guide.render("rules_guide.md", pack)
+
+
+def test_requirement_gap_with_similar_tree_names(copy):
+    pack = add_trees(copy, 11)
+    pack.trees["lore_1"].levels.clear()
+    for i in (0, *range(2, 10)):
+        pack.trees[f"lore_{i}"].levels.clear()
+    # "Lore 1" is a prefix of "Lore 10".
+    gap = pack.requirement_gap({"lore_1": 5, "lore_10": 0}, "buy_guns")
+    assert gap == "Lore 10 1 (your clan has Lore 10 0)"
+
+
+@pytest.mark.parametrize("extra", [3, 21, 22, 121])
+async def test_tech_prompt_offers_every_tree(copy, extra):
+    from bot.cogs.tech_selection import TechSelectionCog, TechSelectionView
+
+    pack = add_trees(copy, extra)
+    assert validate(pack)[0] == []
+    with use_pack(pack):
+        view = TechSelectionView(MagicMock(), "Vestfold")
+        embed = TechSelectionCog(MagicMock())._build_prompt_embed("Vestfold", 1, {})
+    offered = []
+    for item in view.children:
+        if isinstance(item, discord.ui.Select):
+            offered += [o.label for o in item.options]
+        else:
+            offered.append(item.label)
+    assert offered == [t.name for t in pack.trees.values()]
+    shown = str(embed.to_dict())
+    assert all(name in shown for name in offered)
+    assert len(embed.fields) <= 25 and len(embed.description) <= 4096
+
+
+async def test_tech_menu_picks_the_chosen_tree(copy):
+    from bot.cogs.tech_selection import TechSelectionView
+
+    with use_pack(add_trees(copy, 30)):
+        cog = MagicMock(_handle_tech_button=AsyncMock())
+        view = TechSelectionView(cog, "Vestfold")
+        menu, click = view.children[1], MagicMock()
+        menu._values = ["lore_25"]
+        await menu.callback(click)
+    cog._handle_tech_button.assert_awaited_once_with(click, "Vestfold", "lore_25", view)
+
+
+def test_too_many_trees_is_an_error(copy):
+    errors, _ = validate(add_trees(copy, 122))
+    assert any("more than 125 trees" in e for e in errors)
+
+
 # --- vocabulary ---
 
 
@@ -171,10 +255,10 @@ def test_unused_tree_and_missing_effects(norse):
     [
         ("Your clan has 3 Mon.", "Your hold has 3 Silver."),
         ("The Daimyo of two Clans", "The Jarl of two Holds"),
-        ("recruited **2 spear_levies**", "recruited **2 bondi**"),
+        ("Raiders and Huscarls", "Raiders and Huscarls"),
         ("a month of clannish monks", "a month of clannish monks"),
         ("<#123> <@&456>", "<#123> <@&456>"),
-        ("Spear Levies and Samurai", "Bondi and Huscarls"),
+        ("Siege Weapons and Samurai", "Rams and Huscarls"),
     ],
 )
 def test_translate(norse, text, expected):

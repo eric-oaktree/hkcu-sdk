@@ -7,8 +7,8 @@ a `/`. The default is `norse`.
 games/mygame/
   game.yaml          name, calendar, titles, regions, wording
   rules.yaml         combat, prices, terrain, province types, trade partners
-  units.yaml         the seven unit slots
-  techs.yaml         up to five tech trees
+  units.yaml         levies, elites and siege units
+  techs.yaml         any number of tech trees
   buildings.yaml
   factions.yaml
   names.txt          words for army names, one per line, at least 20
@@ -113,24 +113,61 @@ a bigger die makes battles bloodier as well as more random.
 
 ## units.yaml
 
-There are seven slots with fixed roles. Rename them and set their strength:
+Add as many units as you like, up to 24 in all. Each has a key of your choice (lowercase
+letters, digits and underscores), a `name` players see, and a `role`:
 
-| Slot | Role |
+```yaml
+units:
+  militia: {name: Militia, role: levy, strength: 1}
+  riders: {name: Riders, role: levy, strength: 1, terrain_strength: {Plains: 2}, breaks_ties: true}
+  guard: {name: House Guard, role: elite, strength: 2}
+  champions: {name: Champions, role: elite, strength: 4, cost: 12, cost_supreme: 9}
+  rams: {name: Rams, role: siege}
+  towers: {name: Siege Towers, role: siege, cost: 20, siege_power: 2}
+casualty_order: [militia, riders, guard, champions]
+winter_order: [militia, riders]
+```
+
+| Role | What it does |
 |---|---|
-| `spear_levies` | Raised where no building says otherwise. Required |
-| `sword_levies`, `archer_levies`, `cavalry` | Raised where a building has that `unit` |
-| `firearm_levies` | Made by spending guns on other levies |
-| `samurai` | The elite: bought, and paid 1 money each winter turn or lost. Required |
-| `siege_weapons` | Lower fortress levels. They don't fight |
+| `levy` | Raised from provinces: the first one listed where no building says otherwise, the others where a building has that `unit`. At least one |
+| `elite` | Bought, and paid 1 money each winter turn or lost. Each fights better with levies around it. The first one listed is hired by default and is the one buildings and techs give for free. At least one |
+| `siege` | Lowers fortress levels and is used up. Doesn't fight. Optional |
 
-`terrain_strength` overrides `strength` on a terrain. `paired_with` gives +1 strength for
-each pair with another slot. Leave out slots you don't want, but `casualty_order` must
-still list all six fighting slots. Slots missing from `winter_order` survive winter.
+With several elites, siege units or gun units, the order asks which one.
+
+| Setting | For | Meaning |
+|---|---|---|
+| `strength` | levy, elite | Strength of each one |
+| `terrain_strength` | levy, elite | Replaces `strength` on a terrain |
+| `paired_with` | levy, elite | +1 strength for each pair with that unit |
+| `breaks_ties` | levy, elite | When equal armies meet on a border, the one with more of these wins |
+| `uses_guns` | levy | Made with Firearm Drill from other levies, 1 gun each |
+| `cost`, `cost_supreme` | elite, siege | Price, and an elite's price when the supreme faction rallies it. Without them, `economy.elite_cost`, `elite_cost_supreme` and `siege_weapon_cost` in `rules.yaml`. With only `cost`, both prices are that |
+| `siege_power` | siege | Fortress levels each one takes off (default 1) |
+
+`casualty_order` must list every levy and elite. Units missing from `winter_order` survive
+winter. Messages about elites in general use the unit's name when there is one, and "Elites"
+when there are several; change that with `Samurai` under `terms`.
+
+Don't rename or remove a key during a game: armies are stored under it.
 
 ## techs.yaml
 
-The slots are `expansion`, `development`, `warfare`, `piety` and `learning`; their names and
-effects are yours. Number levels from 1, with `{}` for a level that only unlocks something.
+Add as many trees as you like. Each has a key of your choice (lowercase letters, digits and
+underscores), a `name` players see, an `emoji` and `levels`:
+
+```yaml
+trees:
+  sea_lore:
+    name: Sea Lore
+    emoji: "🌊"
+    levels:
+      1: {friendly_move_range: 1}
+```
+
+Up to 25 trees show as buttons when a faction picks a tech, and more (125 at most) as menus.
+Don't rename or remove a key during a game: levels are stored under it. Number levels from 1, with `{}` for a level that only unlocks something.
 Buildings and titles state their own requirement, such as `requires: {learning: 1}`.
 `breakpoints` are the knowledge totals for the 1st, 2nd, 3rd... advance in any tree.
 
@@ -141,7 +178,7 @@ Buildings and titles state their own requirement, such as `requires: {learning: 
 | `type` | `Universal` (default), a province type, or `RGO`: only where `resource` is found |
 | `cost` | Defaults to `default_cost` |
 | `requires` | One tech level |
-| `unit` | Levy slot the province raises. One such building fits in a province |
+| `unit` | Levy the province raises. One such building fits in a province |
 | `effects`, `description` | What it does, and what players are told |
 
 Exactly one building needs the `fortress` effect. Fortresses don't use a building slot.

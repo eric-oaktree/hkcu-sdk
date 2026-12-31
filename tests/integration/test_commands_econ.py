@@ -279,7 +279,7 @@ async def test_lead_trade_mission_coastal_province(
     await _clear_mission(db, discord_id)
     try:
         await cog.lead_trade_mission.callback(
-            cog, interaction, province=province, guns=0
+            cog, interaction, province=province, trade_target="China", guns=0
         )
 
         interaction.followup.send.assert_called_once()
@@ -306,7 +306,8 @@ async def test_lead_trade_mission_guns_without_warfare4_rejected(
     # Check current warfare level
     async with db.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT warfare FROM clan_knowledge WHERE clan=$1", faction
+            "SELECT (tech_levels->>'warfare')::int AS warfare FROM clan_knowledge WHERE clan=$1",
+            faction,
         )
     warfare = int((row or {}).get("warfare") or 0) if row else 0
     if warfare >= 4:
@@ -324,7 +325,7 @@ async def test_lead_trade_mission_guns_without_warfare4_rejected(
     await _clear_mission(db, discord_id)
     try:
         await cog.lead_trade_mission.callback(
-            cog, interaction, province=province, guns=1
+            cog, interaction, province=province, trade_target="Dutch", guns=1
         )
 
         msg = interaction.followup.send.call_args.args[0]
@@ -420,7 +421,8 @@ async def test_administrate_province_without_development2_rejected(
     # Check development level
     async with db.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT development FROM clan_knowledge WHERE clan=$1", faction
+            "SELECT (tech_levels->>'development')::int AS development FROM clan_knowledge WHERE clan=$1",
+            faction,
         )
     development = int((row or {}).get("development") or 0) if row else 0
     if development >= 2:
@@ -458,11 +460,13 @@ async def test_administrate_province_with_development2_succeeds(
     # Force Development to 2 for this test
     async with db.acquire() as conn:
         orig = await conn.fetchrow(
-            "SELECT development FROM clan_knowledge WHERE clan=$1", faction
+            "SELECT (tech_levels->>'development')::int AS development FROM clan_knowledge WHERE clan=$1",
+            faction,
         )
         orig_dev = orig["development"] if orig else 0
         await conn.execute(
-            "UPDATE clan_knowledge SET development=2 WHERE clan=$1", faction
+            "UPDATE clan_knowledge SET tech_levels = tech_levels || '{\"development\": 2}' WHERE clan=$1",
+            faction,
         )
 
     await _clear_mission(db, discord_id)
@@ -479,7 +483,7 @@ async def test_administrate_province_with_development2_succeeds(
         await _restore_mission(db, char)
         async with db.acquire() as conn:
             await conn.execute(
-                "UPDATE clan_knowledge SET development=$1 WHERE clan=$2",
+                "UPDATE clan_knowledge SET tech_levels = tech_levels || jsonb_build_object('development', $1::int) WHERE clan=$2",
                 orig_dev,
                 faction,
             )
@@ -566,7 +570,8 @@ async def test_recruit_character_without_learning4_rejected(
 
     async with db.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT learning FROM clan_knowledge WHERE clan=$1", faction
+            "SELECT (tech_levels->>'learning')::int AS learning FROM clan_knowledge WHERE clan=$1",
+            faction,
         )
     learning = int((row or {}).get("learning") or 0) if row else 0
     if learning >= 4:
@@ -596,11 +601,13 @@ async def test_recruit_character_with_learning4_succeeds(
     # Force Learning to 4
     async with db.acquire() as conn:
         orig = await conn.fetchrow(
-            "SELECT learning FROM clan_knowledge WHERE clan=$1", faction
+            "SELECT (tech_levels->>'learning')::int AS learning FROM clan_knowledge WHERE clan=$1",
+            faction,
         )
         orig_learning = orig["learning"] if orig else 0
         await conn.execute(
-            "UPDATE clan_knowledge SET learning=4 WHERE clan=$1", faction
+            "UPDATE clan_knowledge SET tech_levels = tech_levels || '{\"learning\": 4}' WHERE clan=$1",
+            faction,
         )
 
     await _clear_mission(db, discord_id)
@@ -619,7 +626,7 @@ async def test_recruit_character_with_learning4_succeeds(
         await _restore_mission(db, char)
         async with db.acquire() as conn:
             await conn.execute(
-                "UPDATE clan_knowledge SET learning=$1 WHERE clan=$2",
+                "UPDATE clan_knowledge SET tech_levels = tech_levels || jsonb_build_object('learning', $1::int) WHERE clan=$2",
                 orig_learning,
                 faction,
             )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import keyword
 import re
 
 from bot.game.effects import (
@@ -10,21 +11,27 @@ from bot.game.effects import (
     SEASON_EFFECTS,
     TECH_EFFECTS,
 )
-from bot.game.pack import (
-    ELITE_SLOT,
-    LEVY_SLOTS,
-    NEUTRAL_CLAN,
-    TECH_SLOTS,
-    UNIT_SLOTS,
-    GamePack,
-)
-from bot.game.vocab import translate, vocabulary
+from bot.game.pack import NEUTRAL_CLAN, UNIT_ROLES, GamePack
+from bot.game.vocab import TREE_WORDS, option_name, translate, vocabulary
 
 COMBAT = """die leader_strength river_penalty crossing_penalty retreat_recovery
 siege_turns elite_support_rate elite_support_cap winter_loss_rate move_range""".split()
 ECONOMY = """trade_income trade_knowledge gun_cost research_knowledge elite_cost
 elite_cost_supreme siege_weapon_cost fortress_points_per_level building_slots""".split()
 CHARACTERS = "slots slots_supreme slots_pariah_bonus recruit_cost".split()
+# Tech levels share a dict with these columns of clan_knowledge.
+RESERVED_TREES = {"clan", "knowledge", "techs_unlocked", "tech_levels"}
+MAX_TREES = 125  # Discord: 5 menus of 25 options per message
+# Unit counts share a dict with the columns of armies and fortress_status, and a
+# slash command with these options.
+RESERVED_UNITS = {
+    *("army_name", "location", "leader_id", "clan", "retreated", "units"),
+    *("province_name", "fortress_level", "siege_timer", "siege_status"),
+    *("self", "interaction", "army", "into", "set_for"),
+}
+# Discord allows 25 options per command. /army split takes an army and every unit.
+# /army firearm-drill takes up to three more, but never the elites or gun units.
+MAX_UNITS = 24
 TIERS = ("honorable", "respected", "neutral", "dishonorable", "pariah")
 
 
@@ -96,30 +103,75 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     for kind, stock in pack.start_units.items():
         if kind not in pack.province_types:
             err(f"rules.yaml: start_units for unknown province type {kind!r}")
-        for slot in set(stock) - set(UNIT_SLOTS):
-            err(f"rules.yaml: start_units.{kind}: unknown unit slot {slot!r}")
+        for slot in set(stock) - set(pack.units):
+            err(f"rules.yaml: start_units.{kind}: unknown unit {slot!r}")
 
     # -- units and techs --
-    for slot in set(pack.units) - set(UNIT_SLOTS):
-        err(f"units.yaml: unknown unit slot {slot!r}")
-    for slot in (LEVY_SLOTS[0], ELITE_SLOT):
-        if slot not in pack.units:
-            err(f"units.yaml: {slot} is required")
+    for role, some in (("levy", pack.levies), ("elite", pack.elites)):
+        if not some:
+            err(f"units.yaml: at least one unit needs role: {role}")
+    if len(pack.units) > MAX_UNITS:
+        err(f"units.yaml: Discord can't offer more than {MAX_UNITS} units")
+    options: dict[str, str] = {}
     for u in pack.units.values():
-        if u.paired_with and u.paired_with not in pack.units:
-            err(f"units.yaml: {u.slot} is paired with unknown unit {u.paired_with!r}")
+        where = f"units.yaml: {u.slot}"
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", str(u.slot)) or (
+            u.slot in RESERVED_UNITS or keyword.iskeyword(u.slot)
+        ):
+            err(
+                f"units.yaml: unit key {u.slot!r} must be lowercase letters, digits "
+                f"and underscores, and not {', '.join(sorted(RESERVED_UNITS))}"
+            )
+        option = option_name(u.name)
+        if not option or option in RESERVED_UNITS:
+            err(f"{where}: the name {u.name!r} can't be used as a command option")
+        elif option in options:
+            err(f"{where}: its name is too close to that of {options[option]}")
+        options[option] = u.slot
+        if u.role not in UNIT_ROLES:
+            err(f"{where}: role {u.role!r} is not {', '.join(UNIT_ROLES)}")
+        for key, least in (
+            ("strength", 0),
+            ("cost", 1),
+            ("cost_supreme", 1),
+            ("siege_power", 1),
+        ):
+            value = getattr(u, key)
+            kind = int | float if key == "strength" else int
+            if isinstance(value, bool) or not isinstance(value, kind) or value < least:
+                err(f"{where}: {key} must be a number of at least {least}")
+        for t, value in u.terrain_strength.items():
+            if isinstance(value, bool) or not isinstance(value, int | float):
+                err(f"{where}: its strength on {t} must be a number")
+        if u.uses_guns and u.role != "levy":
+            err(f"{where}: only levies can have uses_guns")
+        if u.role == "siege" and (u.strength or u.terrain_strength or u.paired_with):
+            err(f"{where}: siege units don't fight, so they can't have a strength")
+        if u.paired_with and u.paired_with not in pack.fighters:
+            err(f"{where}: is paired with {u.paired_with!r}, not a fighting unit")
         for t in set(u.terrain_strength) - set(pack.terrain):
-            err(f"units.yaml: {u.slot} has a strength for unknown terrain {t!r}")
-    fighting = {*LEVY_SLOTS, ELITE_SLOT}
-    if set(pack.casualty_order) != fighting or len(pack.casualty_order) != 6:
-        err(
-            "units.yaml: casualty_order must list all six fighting slots once, "
-            "used or not"
-        )
-    for slot in set(pack.winter_order) - fighting:
-        err(f"units.yaml: winter_order has unknown slot {slot!r}")
-    for slot in set(pack.trees) - set(TECH_SLOTS):
-        err(f"techs.yaml: unknown tree slot {slot!r}")
+            err(f"{where}: has a strength for unknown terrain {t!r}")
+    if sorted(pack.casualty_order) != sorted(pack.fighters):
+        err("units.yaml: casualty_order must list every levy and elite once")
+    for slot in set(pack.winter_order) - set(pack.fighters):
+        err(f"units.yaml: winter_order has {slot!r}, not a fighting unit")
+    if len(set(pack.winter_order)) != len(pack.winter_order):
+        err("units.yaml: winter_order lists a unit twice")
+    if pack.buildings_with("siege_works") and not pack.siege_units:
+        warn("a building has 'siege_works', but no unit has role: siege")
+    if pack.siege_units and not pack.buildings_with("siege_works"):
+        warn("siege units can't be made: no building has 'siege_works'")
+    for slot in pack.trees:
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", str(slot)) or slot in RESERVED_TREES:
+            err(
+                f"techs.yaml: tree key {slot!r} must be lowercase letters, digits and "
+                f"underscores, and not {', '.join(sorted(RESERVED_TREES))}"
+            )
+    tree_names = [t.name for t in pack.trees.values()]
+    if len(set(tree_names)) != len(tree_names):
+        err("techs.yaml: tree names must all be different")
+    if len(pack.trees) > MAX_TREES:
+        err(f"techs.yaml: Discord can't offer more than {MAX_TREES} trees")
     if not pack.trees:
         err("techs.yaml: at least one tree is needed")
     for tree in pack.trees.values():
@@ -136,7 +188,7 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
         where = f"buildings.yaml: {b.name}"
         effects(where, b.effects, BUILDING_EFFECTS)
         requires(where, b.requires)
-        if b.unit and (b.unit not in LEVY_SLOTS or b.unit not in pack.units):
+        if b.unit and b.unit not in pack.levies:
             err(f"{where}: unit {b.unit!r} is not a levy in units.yaml")
         if b.type not in ("Universal", "RGO", *pack.province_types):
             err(f"{where}: type {b.type!r} is not Universal, RGO or a province type")
@@ -229,4 +281,15 @@ def validate(pack: GamePack) -> tuple[list[str], list[str]]:
     for old, new in vocabulary(pack).items():
         if translate(new, pack) != new:
             err(f"wording: {old!r} becomes {new!r}, which would be changed again")
+    for tree in pack.trees.values():
+        if tree.slot not in TREE_WORDS and translate(tree.name, pack) != tree.name:
+            err(
+                f"wording: tech tree name {tree.name!r} contains a word the pack changes"
+            )
+    for unit in pack.units.values():
+        if translate(unit.name, pack) != unit.name:
+            err(
+                f"wording: unit name {unit.name!r} is also an engine word that this "
+                "pack changes; pick another name"
+            )
     return errors, warnings

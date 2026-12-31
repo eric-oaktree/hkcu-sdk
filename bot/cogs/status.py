@@ -430,7 +430,7 @@ class StatusCog(OrderBase):
                 )
                 return
 
-            from bot.cogs.tech_selection import _calc_techs_unlocked
+            from bot.cogs.tech_selection import _calc_techs_unlocked, add_tree_levels
             from bot.services.queries import clans
 
             raw_knowledge = int(k_row.get("knowledge") or 0)
@@ -455,10 +455,7 @@ class StatusCog(OrderBase):
             embed.add_field(
                 name="fortress_points", value=str(fortress_points), inline=True
             )
-            for col in game().trees:
-                value = k_row.get(col)
-                if value not in (None, ""):
-                    embed.add_field(name=col, value=str(value), inline=True)
+            add_tree_levels(embed, k_row)
 
             await interaction.followup.send(embed=embed, ephemeral=True)
         except Exception as e:
@@ -1969,13 +1966,6 @@ class StatusCog(OrderBase):
 
             embed = discord.Embed(title=province, color=discord.Color.dark_green())
 
-            _LEVY_DISPLAY = {
-                "spear_levies": "Spear Levies",
-                "sword_levies": "Sword Levies",
-                "archer_levies": "Archer Levies",
-                "cavalry": "Cavalry",
-                "firearm_levies": "Firearm Levies",
-            }
             # Basic info
             for col, label in (
                 ("province_terrain", "Province Terrain"),
@@ -1985,7 +1975,7 @@ class StatusCog(OrderBase):
             ):
                 val = p.get(col, "")
                 if col == "unit_produced_type":
-                    val = _LEVY_DISPLAY.get(val, val)
+                    val = game().unit_name(val)
                 if val:
                     embed.add_field(name=label, value=val, inline=True)
 

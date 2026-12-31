@@ -159,8 +159,12 @@ class AssessmentRequest:
 def _glossary() -> str:
     """Tells the model which database words go by another name in this game."""
     words = vocabulary(game())
-    if not words:
-        return ""
+    for slot, tree in game().trees.items():
+        if slot.title() not in words and slot != tree.name.lower():
+            words[slot] = tree.name
+    # Keys of the units columns, with what kind of unit each is.
+    for slot, unit in game().units.items():
+        words[slot] = f"{unit.name} ({unit.role})"
     lines = "\n".join(f"- {old} = {new}" for old, new in words.items())
     return f"=== THIS GAME'S WORDS (database term = in-game term) ===\n{lines}\n\n"
 

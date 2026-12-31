@@ -194,7 +194,6 @@ async def resolve_lead_trade_mission(
     """Resolve /econ lead-trade-mission."""
     from bot.cogs.resolvers import (
         _movement_update,
-        _VALID_LEVY_TYPES,
         _update_rep_notify,
     )
     from bot.cogs.state import _largest_clan_army_in_province
@@ -328,7 +327,7 @@ async def resolve_lead_trade_mission(
         # Wharf: recruit 1 levy of the province's unit type as a trade bonus.
         if has_wharf and not state.winter:
             unit_type = province_row.get("unit_produced_type", "")
-            wharf_levy_column = unit_type if unit_type in _VALID_LEVY_TYPES else None
+            wharf_levy_column = unit_type if unit_type in game().levies else None
             if wharf_levy_column:
                 # An army named on the order wins; otherwise follow the clan levy mode.
                 wharf_target = target_army_name or None
@@ -357,7 +356,7 @@ async def resolve_lead_trade_mission(
                     else f"army: **{wharf_army}**"
                 )
                 msg_wharf = (
-                    f" (Wharf: 1 {unit_type} recruited in {province_name},"
+                    f" (Wharf: 1 {game().unit_name(unit_type)} recruited in {province_name},"
                     f" {wharf_dest}.)"
                 )
             else:
@@ -630,7 +629,6 @@ async def resolve_administrate_province(
     from bot.cogs.resolvers import (
         _movement_update,
         _season_for_turn,
-        _VALID_LEVY_TYPES,
         _update_rep_notify,
     )
     from bot.services.queries import provinces as prov_queries
@@ -694,7 +692,7 @@ async def resolve_administrate_province(
 
         # --- Levy recruitment ---
         unit_type = province_row.get("unit_produced_type", "")
-        levy_column = unit_type if unit_type in _VALID_LEVY_TYPES else None
+        levy_column = unit_type if unit_type in game().levies else None
         if not levy_column:
             logger.warning(
                 "resolve_administrate_province: unknown unit_produced_type %r in province %r",
@@ -711,7 +709,7 @@ async def resolve_administrate_province(
         units_recruited = manpower + levy_bonus + spring_bonus
 
         k_row = next((k for k in state.knowledge if k.get("clan") == faction), None)
-        samurai_threshold = (
+        elite_threshold = (
             game().province_type(province_row.get("province_type")).free_elite_at
             if game().tech(k_row, "free_elite_on_recruit")
             else None
@@ -725,11 +723,11 @@ async def resolve_administrate_province(
             _reputation_tier(int((clan_row_ap or {}).get("reputation_score") or 0))
             == "pariah"
         )
-        bonus_samurai = (
+        bonus_elites = (
             1
             if (
-                samurai_threshold is not None
-                and units_recruited >= samurai_threshold
+                elite_threshold is not None
+                and units_recruited >= elite_threshold
                 and not is_pariah
             )
             else 0
@@ -743,7 +741,7 @@ async def resolve_administrate_province(
                 state=state,
                 levy_column=levy_column,
                 units_recruited=units_recruited,
-                bonus_samurai=bonus_samurai,
+                bonus_elites=bonus_elites,
                 target_army_name=target_army_name,
             )
 
@@ -772,7 +770,7 @@ async def resolve_administrate_province(
         else:
             msg = (
                 f"**{name}** administered **{province_name}**, collecting **{tax_amount} Mon** "
-                f"and recruiting **{units_recruited} {unit_type}**."
+                f"and recruiting **{units_recruited} {game().unit_name(unit_type)}**."
             )
         if season_bonus:
             msg += f" ({season} harvest bonus: +{season_bonus} Mon.)"
@@ -780,8 +778,11 @@ async def resolve_administrate_province(
             msg += f" ({character['title']}: +{title_knowledge} Knowledge.)"
         if not state.winter and spring_bonus:
             msg += f" ({season} bonus: +{spring_bonus} levy.)"
-        if not state.winter and bonus_samurai:
-            msg += " A Samurai joined their ranks, drawn by the clan's piety."
+        if not state.winter and bonus_elites:
+            msg += (
+                f" One unit of {game().unit_name(game().default_elite)} joined their "
+                "ranks, drawn by the clan's piety."
+            )
 
         clan_rep_delta[faction] = clan_rep_delta.get(faction, 0) + 1
         clan_rep_reasons.setdefault(faction, []).append(
@@ -938,7 +939,7 @@ async def resolve_recruit_levies(
     state: "GameState",
 ) -> tuple[list[tuple[str, dict]], list[str]]:
     """Resolve /econ recruit-levies."""
-    from bot.cogs.resolvers import _movement_update, _VALID_LEVY_TYPES, _season_for_turn
+    from bot.cogs.resolvers import _movement_update, _season_for_turn
     from bot.services.queries import provinces as prov_queries
 
     updates: list[tuple[str, dict]] = []
@@ -992,7 +993,7 @@ async def resolve_recruit_levies(
             continue
 
         unit_type = province_row.get("unit_produced_type", "")
-        levy_column = unit_type if unit_type in _VALID_LEVY_TYPES else None
+        levy_column = unit_type if unit_type in game().levies else None
         if not levy_column:
             logger.warning(
                 "resolve_recruit_levies: unknown unit_produced_type %r in province %r",
@@ -1013,7 +1014,7 @@ async def resolve_recruit_levies(
         cog._mp_consumed_provinces.add(province_name)
 
         k_row = next((k for k in state.knowledge if k.get("clan") == faction), None)
-        samurai_threshold = (
+        elite_threshold = (
             game().province_type(province_row.get("province_type")).free_elite_at
             if game().tech(k_row, "free_elite_on_recruit")
             else None
@@ -1026,11 +1027,11 @@ async def resolve_recruit_levies(
         )
         rep_score_rl = int((clan_row_rl or {}).get("reputation_score") or 0)
         is_pariah = _reputation_tier(rep_score_rl) == "pariah"
-        bonus_samurai = (
+        bonus_elites = (
             1
             if (
-                samurai_threshold is not None
-                and units_recruited >= samurai_threshold
+                elite_threshold is not None
+                and units_recruited >= elite_threshold
                 and not is_pariah
             )
             else 0
@@ -1043,18 +1044,21 @@ async def resolve_recruit_levies(
             state=state,
             levy_column=levy_column,
             units_recruited=units_recruited,
-            bonus_samurai=bonus_samurai,
+            bonus_elites=bonus_elites,
             target_army_name=target_army_name,
         )
 
         msg = (
-            f"**{name}** recruited **{units_recruited} {unit_type}** "
+            f"**{name}** recruited **{units_recruited} {game().unit_name(unit_type)}** "
             f"in **{province_name}**."
         )
         if spring_bonus:
             msg += f" ({season} bonus: +{spring_bonus} levy.)"
-        if bonus_samurai:
-            msg += " A Samurai joined their ranks, drawn by the clan's piety."
+        if bonus_elites:
+            msg += (
+                f" One unit of {game().unit_name(game().default_elite)} joined their "
+                "ranks, drawn by the clan's piety."
+            )
 
         current_auth = int(character.get("authority") or 0)
         updates.append((discord_id, {"authority": current_auth + 1}))
@@ -1647,24 +1651,14 @@ async def resolve_oversee_construction(
                     fortress_level=1,
                     siege_timer=0,
                     siege_status="",
-                    spear_levies=0,
-                    sword_levies=0,
-                    archer_levies=0,
-                    cavalry=0,
-                    firearm_levies=0,
-                    samurai=0,
+                    **dict.fromkeys(game().fighters, 0),
                 )
                 new_fs_state = {
                     "province_name": province_name,
                     "fortress_level": 1,
                     "siege_status": "",
                     "siege_timer": 0,
-                    "spear_levies": 0,
-                    "sword_levies": 0,
-                    "archer_levies": 0,
-                    "cavalry": 0,
-                    "firearm_levies": 0,
-                    "samurai": 0,
+                    **dict.fromkeys(game().fighters, 0),
                 }
                 destroyed_row = next(
                     (

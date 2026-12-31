@@ -470,8 +470,8 @@ If a prompt is missed (for example, because the bot restarted), an admin can run
 | Raiders | Levies in a province with Longhouse | 1 | 2 on Fjord |
 | Bowmen | Levies in a province with Archery Butts | 1 | +1 for each pair with Bondi |
 | Riders | Levies in a province with Horse Pens | 1 | 2 on Farmland |
-| Huscarls | Hire Huscarls or Rally Huscarls | 3 | — |
-| Rams | Produce Rams, at Workyard | — | Doesn't fight; lowers Ringfort levels |
+| Huscarls | Hire Huscarls (5 Silver) or Rally Huscarls (4 Silver) | 3 | — |
+| Rams | Produce Rams (8 Silver), at Workyard | — | Doesn't fight; lowers a Ringfort by 1 level |
 
 Rams are not lost in battle.
 
@@ -491,7 +491,7 @@ Armies may always enter any province. Moving into territory controlled by your o
 
 **Hostile armies block passage:** An army may move **into** a province containing a non-allied army, but may not pass **through** one. At resolution, if any legal route to the destination avoids every province holding a non-allied army, the move completes. If every route passes through such a province, the army is **halted** in the first hostile-occupied province along the way (where battle follows normally) and your orders channel is notified. Armies are checked at their positions at the start of resolution, and armies belonging to mutual allies never block.
 
-**Armies move simultaneously:** All Lead Army orders resolve at the same time, one province per step, so non-allied armies cannot pass through each other while marching. If two non-allied armies would be in the same province on the same step, both halt there and battle follows. If they would cross the same border in opposite directions on the same step (e.g. A→B while B→A), the larger army (by total unit count) wins and enters the other's province; the smaller army is stopped short, and both fight there. If the head-on crossing happens on the first step, the smaller army is **blocked** and stays at its origin. On a tie, riders count is the tiebreaker, then a coin flip. Each army is assumed to take the shortest route that avoids hostile-occupied provinces (alphabetical tiebreak). Allied armies never conflict.
+**Armies move simultaneously:** All Lead Army orders resolve at the same time, one province per step, so non-allied armies cannot pass through each other while marching. If two non-allied armies would be in the same province on the same step, both halt there and battle follows. If they would cross the same border in opposite directions on the same step (e.g. A→B while B→A), the larger army (by total unit count) wins and enters the other's province; the smaller army is stopped short, and both fight there. If the head-on crossing happens on the first step, the smaller army is **blocked** and stays at its origin. On a tie, the army with more Riders wins, then a coin flip. Each army is assumed to take the shortest route that avoids hostile-occupied provinces (alphabetical tiebreak). Allied armies never conflict.
 
 **Siege-lock:** An army currently besieging a ringfort may only move to provinces controlled by your hold or by a **mutual ally**. Defensive-pact partners' territory does **not** count for siege withdrawal.
 
@@ -699,7 +699,7 @@ If an army moves into a province with a Ringfort but **no defending units are pr
 
 #### Siege Mechanics
 
-Each turn of a siege, its timer drops by one. Each **Rams** unit ordered to fire is used up and lowers the Ringfort by one level (up to 4 per turn). The garrison is then cut to the new level's capacity and the excess units are lost. At level 0 the Ringfort is **destroyed**: the siege ends and the exposed garrison fights the besiegers in the open, on the province's normal terrain.
+Each turn of a siege, its timer drops by one. Each **Rams** unit ordered to fire is used up and lowers the Ringfort by one level (up to 4 units per turn). The garrison is then cut to the new level's capacity and the excess units are lost. At level 0 the Ringfort is **destroyed**: the siege ends and the exposed garrison fights the besiegers in the open, on the province's normal terrain.
 
 When the timer reaches 0, the garrison **surrenders**: units are disbanded and control of the province transfers to the besieger.
 

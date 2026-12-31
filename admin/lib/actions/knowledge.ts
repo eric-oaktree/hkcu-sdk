@@ -7,14 +7,20 @@ const KnowledgeSchema = z.object({
   clan: z.string().min(1),
   knowledge: z.coerce.number().int().default(0),
   techs_unlocked: z.coerce.number().int().default(0),
-  expansion: z.coerce.number().int().default(0),
-  development: z.coerce.number().int().default(0),
-  warfare: z.coerce.number().int().default(0),
-  piety: z.coerce.number().int().default(0),
-  learning: z.coerce.number().int().default(0),
 });
 
 const UpdateKnowledgeSchema = KnowledgeSchema.omit({ clan: true });
+
+// Tech levels come from the form as "tech:<tree key>" fields, one per tree of the pack.
+const TechLevelsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.coerce.number().int());
+
+function techLevels(data: FormData) {
+  return TechLevelsSchema.safeParse(
+    Object.fromEntries(
+      [...data.entries()].filter(([k]) => k.startsWith("tech:")).map(([k, v]) => [k.slice(5), v])
+    )
+  );
+}
 
 export async function listKnowledge() {
   const sql = getDb();
@@ -25,11 +31,13 @@ export async function listKnowledge() {
 export async function createKnowledge(data: FormData) {
   const parsed = KnowledgeSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const levels = techLevels(data);
+  if (!levels.success) return { error: levels.error.issues[0].message };
   const sql = getDb();
   const d = parsed.data;
   try {
-    await sql`INSERT INTO clan_knowledge (clan, knowledge, techs_unlocked, expansion, development, warfare, piety, learning)
-      VALUES (${d.clan}, ${d.knowledge}, ${d.techs_unlocked}, ${d.expansion}, ${d.development}, ${d.warfare}, ${d.piety}, ${d.learning})`;
+    await sql`INSERT INTO clan_knowledge (clan, knowledge, techs_unlocked, tech_levels)
+      VALUES (${d.clan}, ${d.knowledge}, ${d.techs_unlocked}, ${sql.json(levels.data)})`;
   } catch (e: unknown) {
     return { error: (e instanceof Error ? e.message : null) ?? "Insert failed" };
   }
@@ -39,10 +47,12 @@ export async function createKnowledge(data: FormData) {
 export async function updateKnowledge(pk: string, data: FormData) {
   const parsed = UpdateKnowledgeSchema.safeParse(Object.fromEntries(data));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const levels = techLevels(data);
+  if (!levels.success) return { error: levels.error.issues[0].message };
   const sql = getDb();
   const d = parsed.data;
   try {
-    await sql`UPDATE clan_knowledge SET knowledge=${d.knowledge}, techs_unlocked=${d.techs_unlocked}, expansion=${d.expansion}, development=${d.development}, warfare=${d.warfare}, piety=${d.piety}, learning=${d.learning} WHERE clan=${pk}`;
+    await sql`UPDATE clan_knowledge SET knowledge=${d.knowledge}, techs_unlocked=${d.techs_unlocked}, tech_levels=tech_levels || ${sql.json(levels.data)} WHERE clan=${pk}`;
   } catch (e: unknown) {
     return { error: (e instanceof Error ? e.message : null) ?? "Update failed" };
   }

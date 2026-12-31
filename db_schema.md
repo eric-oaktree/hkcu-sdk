@@ -191,12 +191,7 @@ Fortress garrison and siege state for provinces that have a fortress. Only provi
 | `fortress_level` | INT | Current fortress upgrade level |
 | `siege_timer` | INT | Turns elapsed under active siege |
 | `siege_status` | TEXT | Current siege state (e.g. `""`, `"besieged"`) |
-| `spear_levies` | INT | Spear levy garrison units |
-| `sword_levies` | INT | Sword levy garrison units |
-| `archer_levies` | INT | Archer levy garrison units |
-| `cavalry` | INT | Cavalry garrison units |
-| `firearm_levies` | INT | Firearm levy garrison units |
-| `samurai` | INT | Samurai garrison units |
+| `units` | JSONB | Garrison units: `{unit key: count}`, e.g. `(units->>'cavalry')::int`. Keys are in `unit_types`; a missing key is 0 |
 
 ---
 
@@ -210,14 +205,24 @@ Field armies belonging to clans. Each army has a name, location, and unit compos
 | `location` | TEXT | Province where the army is currently stationed |
 | `leader_id` | TEXT \| NULL | `discord_id` of the character leading this army; `NULL` for leaderless armies |
 | `clan` | TEXT | Owning clan |
-| `spear_levies` | INT | Number of spear levy units |
-| `sword_levies` | INT | Number of sword levy units |
-| `archer_levies` | INT | Number of archer levy units |
-| `cavalry` | INT | Number of cavalry units |
-| `firearm_levies` | INT | Number of firearm levy units |
-| `samurai` | INT | Number of samurai units |
-| `siege_weapons` | INT | Number of siege weapon units (used in fortress assaults) |
+| `units` | JSONB | Units in the army: `{unit key: count}`, e.g. `(units->>'samurai')::int`. Keys are in `unit_types`; a missing key is 0 |
 | `retreated` | BOOLEAN | Set to `TRUE` after the army retreats in battle; cleared at the start of the next resolution cycle |
+
+---
+
+## `unit_types`
+
+The game pack's units. The bot refreshes it from `units.yaml` on every start; edits here are lost.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `unit_key` | TEXT | Primary key; the key used in the `units` columns |
+| `name` | TEXT | Name players see |
+| `role` | TEXT | `levy`, `elite` or `siege` |
+| `position` | INT | Order in `units.yaml` |
+| `strength` | DOUBLE PRECISION | Combat strength of each unit |
+| `terrain_strength` | JSONB | Strength on particular terrains, replacing `strength` |
+| `paired_with` | TEXT | Unit key it gains +1 strength per pair with; empty for none |
 
 ---
 
@@ -230,11 +235,7 @@ Tech tree and knowledge accumulation for each clan. One row per clan.
 | `clan` | TEXT PK FK → clans | Owning clan |
 | `knowledge` | INT | Unspent knowledge points available for tech allocation |
 | `techs_unlocked` | INT | Total number of tech upgrades this clan has purchased |
-| `expansion` | INT | Points invested in the Expansion tech tree |
-| `development` | INT | Points invested in the Development tech tree |
-| `warfare` | INT | Points invested in the Warfare tech tree |
-| `piety` | INT | Points invested in the Piety tech tree |
-| `learning` | INT | Points invested in the Learning tech tree |
+| `tech_levels` | JSONB | Level reached in each tech tree, keyed by the tree's key in the pack's `techs.yaml`, e.g. `{"warfare": 2}`. A missing key is level 0. In SQL: `(tech_levels->>'warfare')::int` |
 
 ---
 

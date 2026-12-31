@@ -7,6 +7,7 @@
 Everything specific to one game lives in `games/<name>/` and is read through `bot.game.game()`. Docs: `docs/game-pack.md`, `docs/map-format.md`, `docs/limits.md`.
 
 - **Never hardcode a tech level, title, building, season, faction, terrain or price in a rule.** Ask for an effect: `game().tech(knowledge_row, "no_pillage")`, `.building(names, "tax_yield")`, `.officer(title, "leader_strength")`, `.season_effect(turn, "winter")`. To add one, see `docs/limits.md`.
+- Units are the pack's too: use `game().levies`, `.elites`, `.siege_units`, `.fighters`, `.gun_units` and `.unit_name(key)`, never a unit key. Army and garrison rows come from `queries` with one key per unit; the database keeps them in a `units` JSONB column.
 - Write messages in the engine's words (clan, Mon, Daimyo, Samurai...). `bot/game/vocab.py` swaps in the pack's words on the way out. Send anything a player wrote inside `with raw():`.
 - `games/norse` is the example, the default and the template for `python -m bot.game new`.
 - Tests run on `tests/packs/reference`, which holds the rule numbers they assert; use `use_pack("norse")` to prove a rule follows the pack.
@@ -64,7 +65,7 @@ bot/
     [other cogs...]
 tests/
   conftest.py              # make_mock_db() helper
-  integration/             # require live DATABASE_URL
+  integration/             # real Postgres, thrown away afterwards (needs Docker)
   test_cog_*.py / test_queries_*.py / test_resolvers_*.py
 ```
 
@@ -78,7 +79,7 @@ uv run pre-commit install                        # black check on commit
 cp .github/hooks/pre-push .git/hooks/pre-push   # block accidental pushes to main
 uv run pytest                                    # all tests (asyncio_mode = "auto")
 uv run pytest tests/test_cog_army_orders.py -k "test_lead_army"
-uv run pytest tests/integration/                # requires DATABASE_URL
+uv run pytest tests/integration                 # starts its own throwaway Postgres (Docker)
 uv run python main.py                           # run locally
 ```
 
@@ -155,7 +156,7 @@ Channel keys: `{clan}_orders`, `{clan}_team_chat`, `world_decs`, `graveyard`.
 ## Testing
 
 - `make_mock_db(fetchrow=None, fetch=None, execute=None)` from `conftest.py` → `(mock_db, mock_conn)`. Use instead of hand-rolling AsyncMock pools.
-- Mock all external deps in unit tests. Integration tests hit a real DB.
+- Mock all external deps in unit tests. Integration tests hit a real DB: each gets its own copy of the small game in `tests/integration/conftest.py`, so they need no cleanup, and a skipped one fails.
 - Each `bot/` module should have a `tests/test_<module>.py`.
 
 ## Environment Variables

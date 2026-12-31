@@ -298,8 +298,8 @@ Command one of your clan's armies to move up to {{ count(combat.move_range, 'pro
 
 ---
 
-#### `/army hire-samurai [province] [count] [attach (optional)]`
-Recruit 1–3 Samurai at a province your clan owns, for {{ economy.elite_cost }} Mon each before discounts. If the treasury can't afford the full count, the bot recruits as many as it can.
+#### `/army hire-samurai [province] [count]{% if g.pack.elites | length > 1 %} [unit (optional)]{% endif %} [attach (optional)]`
+Recruit 1–3 Samurai at a province your clan owns, for {{ g.cost(g.pack.elites) }} Mon each before discounts. If the treasury can't afford the full count, the bot recruits as many as it can.{% if g.pack.elites | length > 1 %} Pick which kind with **unit**; prices are in the Rules Guide's [Unit Types](/#unit-types) table.{% endif %}
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one. If that army is gone at resolution, a new army is created.
 
@@ -307,8 +307,8 @@ Use the optional **attach** field to add the new units to an existing army in th
 
 ---
 
-#### `/army rally-samurai [province] [count] [attach (optional)]`
-**Shogunate only.** Recruit 1–5 Samurai at a province your clan owns, for {{ economy.elite_cost_supreme }} Mon each before discounts.
+#### `/army rally-samurai [province] [count]{% if g.pack.elites | length > 1 %} [unit (optional)]{% endif %} [attach (optional)]`
+**Shogunate only.** Recruit 1–5 Samurai at a province your clan owns, for {{ g.cost(g.pack.elites, supreme=True) }} Mon each before discounts.
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one.
 
@@ -317,8 +317,8 @@ Use the optional **attach** field to add the new units to an existing army in th
 ---
 
 {% if g.siege_weapons %}
-#### `/army produce-siege-weapons [province] [attach (optional)]`
-**Requires {{ g.building_names('siege_works') }}** in the province. Recruit one Siege Weapons unit for {{ economy.siege_weapon_cost }} Mon. Only suitable provinces appear in autocomplete.
+#### `/army produce-siege-weapons [province]{% if g.pack.siege_units | length > 1 %} [unit (optional)]{% endif %} [attach (optional)]`
+**Requires {{ g.building_names('siege_works') }}** in the province. Recruit one Siege Weapons unit for {{ g.cost(g.pack.siege_units) }} Mon. Only suitable provinces appear in autocomplete.
 
 Use the optional **attach** field to add the new units to an existing army in that province instead of creating a new one.
 
@@ -328,7 +328,7 @@ Use the optional **attach** field to add the new units to an existing army in th
 
 {% endif %}
 {% if g.guns %}
-#### `/army firearm-drill [army] [spear_count] [sword_count] [archer_count] [cavalry_count]`
+#### `/army firearm-drill [army] {{ g.drill_options() }}{% if g.pack.gun_units | length > 1 %} [into (optional)]{% endif %}`
 Convert levies in one of your armies into Firearm Levies, using 1 gun each from your clan's stockpile. Enter how many of each type to convert (all default to 0; at least one is needed). Check your stockpile first with `/army count-guns`. If you have too few levies or guns, the bot converts as many as it can.
 
 > **Movement:** Your character moves to the army's current location.
@@ -343,7 +343,7 @@ Give orders to an army that is besieging a Fortress. Autocomplete shows only arm
 - **`assault: True`** — your army storms the Fortress this turn. Only your clan and its mutual allies take part. If neither side is routed, the siege timer still drops by 1. If the garrison is destroyed, the province is captured. If your side is routed, it retreats, and the siege lifts if no besiegers remain.
 - **`assault: False`** — your army holds the siege, and the timer ticks down normally.
 {% if g.siege_weapons %}
-- **`siege_weapons` (0–4, default 0)** — how many siege weapons to fire this turn. Each is used up and lowers the Fortress by one level. At level 0 the Fortress is destroyed and the garrison must fight in the open. You can fire and assault in the same turn; they fire first.
+- **`siege_weapons` (0–4, default 0)** — how many siege weapons to fire this turn. Each is used up and lowers the Fortress by {% if g.siege_power %}one or more levels{% else %}one level{% endif %}. At level 0 the Fortress is destroyed and the garrison must fight in the open. You can fire and assault in the same turn; they fire first.
 {% endif %}
 
 If hostile field armies are also in the province, a field battle follows. The garrison takes no part in it.
@@ -783,7 +783,7 @@ Your tier affects how well your Samurai fight, what you may recruit and how easi
 **Fortresses save units and buy time.** When you lose a field battle in a province with a Fortress, surviving units fall back into the garrison first. You keep control of the province while the garrison holds.
 
 {% if g.siege_weapons %}
-**Siege weapons shorten sieges.** Each one fired lowers the Fortress by one level. At level 0 it is destroyed and the garrison must fight in the open.
+**Siege weapons shorten sieges.** Each one fired lowers the Fortress by {% if g.siege_power %}one or more levels{% else %}one level{% endif %}. At level 0 it is destroyed and the garrison must fight in the open.
 {% endif %}
 
 **Assault Management is an order.** `/army assault-management` uses your character's order for the turn.
@@ -912,10 +912,10 @@ Use `/clan holdings` to see which provinces you own.
 | `/army sally-out` | Order a besieged garrison to form a field army (garrison empties; no-retreat flag set) |
 | `/army lead-army` | Move an army |
 | `/army assault-management` | Assault a besieged Fortress{% if g.siege_weapons %} or fire siege weapons at it{% endif %} |
-| `/army hire-samurai` | Recruit 1–3 Samurai ({{ economy.elite_cost }} Mon each) |
-| `/army rally-samurai` | Shogunate only: recruit 1–5 Samurai ({{ economy.elite_cost_supreme }} Mon each) |
+| `/army hire-samurai` | Recruit 1–3 Samurai ({{ g.cost(g.pack.elites) }} Mon each) |
+| `/army rally-samurai` | Shogunate only: recruit 1–5 Samurai ({{ g.cost(g.pack.elites, supreme=True) }} Mon each) |
 {% if g.siege_weapons %}
-| `/army produce-siege-weapons` | Requires {{ g.building_names('siege_works') }}: produce one Siege Weapons unit ({{ economy.siege_weapon_cost }} Mon) |
+| `/army produce-siege-weapons` | Requires {{ g.building_names('siege_works') }}: produce one Siege Weapons unit ({{ g.cost(g.pack.siege_units) }} Mon) |
 {% endif %}
 {% if g.guns %}
 | `/army firearm-drill` | Convert levies to Firearm Levies using guns |

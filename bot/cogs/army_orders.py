@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import io
 import logging
 
@@ -9,6 +10,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from bot.game import game
+from bot.game.vocab import option_name
 from bot.checks import require_unlocked
 from bot.cogs._order_base import OrderBase, reachable_provinces
 from bot.cogs._mapping import render_army_map_png
@@ -45,6 +47,60 @@ def _paginate_embeds(
             embed.add_field(name=name, value=value, inline=inline)
         result.append(embed)
     return result
+
+
+def _unit_counts(units: tuple[str, ...], describe: str):
+    """Give a command one count option per unit, passed to it as ``**counts``.
+
+    ``describe`` is each option's description, with ``{unit}`` for the unit's name.
+    """
+
+    def decorate(func):
+        signature = inspect.signature(func)
+        fixed = [
+            p for p in signature.parameters.values() if p.kind is not p.VAR_KEYWORD
+        ]
+        counts = [
+            inspect.Parameter(
+                unit,
+                inspect.Parameter.KEYWORD_ONLY,
+                default=0,
+                annotation=app_commands.Range[int, 0],
+            )
+            for unit in units
+        ]
+        func.__signature__ = signature.replace(parameters=[*fixed, *counts])
+        names = {unit: game().unit_name(unit) for unit in units}
+        func = app_commands.describe(
+            **{u: describe.format(unit=name)[:100] for u, name in names.items()}
+        )(func)
+        return app_commands.rename(**{u: option_name(n) for u, n in names.items()})(
+            func
+        )
+
+    return decorate
+
+
+def _unit_choice(option: str, units: tuple[str, ...]):
+    """Let players pick one of these units. With only one there is no option."""
+
+    def decorate(command: app_commands.Command) -> app_commands.Command:
+        if len(units) < 2:
+            command._params.pop(option)
+        else:
+            command._params[option].choices = [
+                app_commands.Choice(name=game().unit_name(u)[:100], value=u)
+                for u in units
+            ]
+        return command
+
+    return decorate
+
+
+def _hire_meta(count: int, attach: str | None, unit: str) -> str:
+    """order_meta for a hire order, read by _resolvers_army._split_hire_order."""
+    named = "" if unit == game().default_elite else unit
+    return f"{count};{attach or ''};{named}".rstrip(";")
 
 
 class ArmyOrdersCog(OrderBase):
@@ -240,14 +296,16 @@ class ArmyOrdersCog(OrderBase):
         except Exception as e:
             await interaction.followup.send(f"Error: {e}", ephemeral=True)
 
+    @_unit_choice("unit", game().elites)
     @army_group.command(
         name="hire-samurai",
-        description=f"Recruit up to 3 Samurai for {game().economy['elite_cost']} Mon each.",
+        description=f"Recruit up to 3 Samurai for {game().unit_cost(game().elites)} Mon each.",
     )
     @require_unlocked()
     @app_commands.describe(
         set_for="Daimyo only: set this mission for a clan member who has not submitted one.",
         attach="Optional: attach new units to an existing army in this province.",
+        unit=f"Which unit. Default: {game().unit_name(game().default_elite)}."[:100],
     )
     @app_commands.autocomplete(
         province=OrderBase._owned_controlled_provinces_autocomplete,
@@ -261,6 +319,7 @@ class ArmyOrdersCog(OrderBase):
         count: app_commands.Range[int, 1, 3],
         set_for: str | None = None,
         attach: str | None = None,
+        unit: str | None = None,
     ) -> None:
         await interaction.response.defer(ephemeral=True)
         try:
@@ -303,15 +362,16 @@ class ArmyOrdersCog(OrderBase):
                     ephemeral=True,
                 )
                 return
+            unit = unit or game().default_elite
             await self._set_character_mission(
                 character.get("discord_id"),
                 "hire_samurai",
                 province,
-                order_meta=f"{count};{attach}" if attach else str(count),
+                order_meta=_hire_meta(count, attach, unit),
                 submitted_by=str(interaction.user.id),
                 character=character,
             )
-            msg = f"Action set: **Hire Samurai** ×{count} at **{province}**"
+            msg = f"Action set: **Hire {game().unit_name(unit)}** ×{count} at **{province}**"
             if attach:
                 msg += f", attached to **{attach}**."
             else:
@@ -320,15 +380,17 @@ class ArmyOrdersCog(OrderBase):
         except Exception as e:
             await interaction.followup.send(f"Error: {e}", ephemeral=True)
 
+    @_unit_choice("unit", game().siege_units)
     @army_group.command(
         name="produce-siege-weapons",
-        description="Requires a Siege Works building. Recruit a Siege Weapon for "
-        f"{game().economy['siege_weapon_cost']} Mon.",
+        description="Requires a Siege Works building. Recruit one Siege Weapons unit for "
+        f"{game().unit_cost(game().siege_units)} Mon.",
     )
     @require_unlocked()
     @app_commands.describe(
         set_for="Daimyo only: set this mission for a clan member who has not submitted one.",
         attach="Optional: attach new units to an existing army in this province.",
+        unit="Which unit. Default: the first one listed.",
     )
     @app_commands.autocomplete(
         province=OrderBase._siege_works_provinces_autocomplete,
@@ -341,9 +403,16 @@ class ArmyOrdersCog(OrderBase):
         province: str,
         set_for: str | None = None,
         attach: str | None = None,
+        unit: str | None = None,
     ) -> None:
         await interaction.response.defer(ephemeral=True)
         try:
+            if not game().siege_units:
+                await interaction.followup.send(
+                    "This game has no siege weapons.", ephemeral=True
+                )
+                return
+            unit = unit or game().siege_units[0]
             character = await self._resolve_target(interaction, set_for)
             if not character:
                 await interaction.followup.send(
@@ -387,11 +456,15 @@ class ArmyOrdersCog(OrderBase):
                 character.get("discord_id"),
                 "produce_siege_weapons",
                 province,
-                order_meta=attach or "",
+                order_meta=(
+                    attach or ""
+                    if unit == game().siege_units[0]
+                    else f"{attach or ''};{unit}"
+                ),
                 submitted_by=str(interaction.user.id),
                 character=character,
             )
-            msg = f"Action set: **Produce Siege Weapons** at **{province}**"
+            msg = f"Action set: **Produce {game().unit_name(unit)}** at **{province}**"
             if attach:
                 msg += f", attached to **{attach}**."
             else:
@@ -400,35 +473,41 @@ class ArmyOrdersCog(OrderBase):
         except Exception as e:
             await interaction.followup.send(f"Error: {e}", ephemeral=True)
 
+    @_unit_choice("into", game().gun_units)
     @army_group.command(
         name="firearm-drill",
         description="Converts levies in the assigned army to firearm levies, consuming guns from your Clan's stockpile.",
     )
     @require_unlocked()
     @app_commands.describe(
-        spear_count="Number of Spear Levies to convert.",
-        sword_count="Number of Sword Levies to convert.",
-        archer_count="Number of Archer Levies to convert.",
-        cavalry_count="Number of Cavalry to convert.",
+        into="What to turn them into. Default: the first one listed.",
         set_for="Daimyo only: set this mission for a clan member who has not submitted one.",
     )
     @app_commands.autocomplete(
         army=OrderBase._clan_armies_autocomplete,
         set_for=OrderBase._clan_members_without_mission_autocomplete,
     )
+    @_unit_counts(
+        tuple(u for u in game().levies if u not in game().gun_units),
+        "Number of {unit} to convert.",
+    )
     async def firearm_drill(
         self,
         interaction: discord.Interaction,
         army: str,
-        spear_count: app_commands.Range[int, 0] = 0,
-        sword_count: app_commands.Range[int, 0] = 0,
-        archer_count: app_commands.Range[int, 0] = 0,
-        cavalry_count: app_commands.Range[int, 0] = 0,
+        into: str | None = None,
         set_for: str | None = None,
+        **counts: int,
     ) -> None:
         await interaction.response.defer(ephemeral=True)
         try:
-            if spear_count + sword_count + archer_count + cavalry_count == 0:
+            if not game().gun_units:
+                await interaction.followup.send(
+                    "This game has no units that use guns.", ephemeral=True
+                )
+                return
+            into = into or game().gun_units[0]
+            if not any(counts.values()):
                 await interaction.followup.send(
                     "You must specify at least one levy type to convert.",
                     ephemeral=True,
@@ -473,9 +552,8 @@ class ArmyOrdersCog(OrderBase):
                 return
 
             army_location = army_row.get("location", "")
-            order_meta = (
-                f"{army};{spear_count};{sword_count};{archer_count};{cavalry_count}"
-            )
+            wanted = ",".join(f"{levy}={n}" for levy, n in counts.items() if n)
+            order_meta = f"{army};{into};{wanted}"
             await self._set_character_mission(
                 character.get("discord_id"),
                 "firearm_drill",
@@ -485,18 +563,9 @@ class ArmyOrdersCog(OrderBase):
                 character=character,
             )
 
-            parts = []
-            if spear_count:
-                parts.append(f"{spear_count} Spear Levies")
-            if sword_count:
-                parts.append(f"{sword_count} Sword Levies")
-            if archer_count:
-                parts.append(f"{archer_count} Archer Levies")
-            if cavalry_count:
-                parts.append(f"{cavalry_count} Cavalry")
-            converting_str = ", ".join(parts)
+            converting_str = game().unit_list(counts)
             await interaction.followup.send(
-                f"Action set: **Firearm Drill** — converting {converting_str} in army **{army}** to Firearm Levies.",
+                f"Action set: **Firearm Drill** — converting {converting_str} in army **{army}** to {game().unit_name(into)}.",
                 ephemeral=True,
             )
         except Exception as e:
@@ -548,15 +617,17 @@ class ArmyOrdersCog(OrderBase):
         except Exception as e:
             await interaction.followup.send(f"Error: {e}", ephemeral=True)
 
+    @_unit_choice("unit", game().elites)
     @army_group.command(
         name="rally-samurai",
         description="Must be the Shogun. Recruit up to 5 Samurai for "
-        f"{game().economy['elite_cost_supreme']} Mon each.",
+        f"{game().unit_cost(game().elites, supreme=True)} Mon each.",
     )
     @require_unlocked()
     @app_commands.describe(
         set_for="Daimyo only: set this mission for a clan member who has not submitted one.",
         attach="Optional: attach new units to an existing army in this province.",
+        unit=f"Which unit. Default: {game().unit_name(game().default_elite)}."[:100],
     )
     @app_commands.autocomplete(
         province=OrderBase._owned_controlled_provinces_autocomplete,
@@ -570,6 +641,7 @@ class ArmyOrdersCog(OrderBase):
         count: app_commands.Range[int, 1, 5],
         set_for: str | None = None,
         attach: str | None = None,
+        unit: str | None = None,
     ) -> None:
         await interaction.response.defer(ephemeral=True)
         try:
@@ -620,15 +692,16 @@ class ArmyOrdersCog(OrderBase):
                     ephemeral=True,
                 )
                 return
+            unit = unit or game().default_elite
             await self._set_character_mission(
                 character.get("discord_id"),
                 "rally_samurai",
                 province,
-                order_meta=f"{count};{attach}" if attach else str(count),
+                order_meta=_hire_meta(count, attach, unit),
                 submitted_by=str(interaction.user.id),
                 character=character,
             )
-            msg = f"Action set: **Rally Samurai** ×{count} at **{province}**"
+            msg = f"Action set: **Rally {game().unit_name(unit)}** ×{count} at **{province}**"
             if attach:
                 msg += f", attached to **{attach}**."
             else:
@@ -691,26 +764,6 @@ class ArmyOrdersCog(OrderBase):
             )
         except Exception as e:
             await interaction.followup.send(f"Error: {e}", ephemeral=True)
-
-    _ARMY_UNIT_COLS = (
-        "spear_levies",
-        "sword_levies",
-        "archer_levies",
-        "cavalry",
-        "firearm_levies",
-        "samurai",
-        "siege_weapons",
-    )
-
-    _ARMY_UNIT_LABELS = {
-        "spear_levies": "Spear Levies",
-        "sword_levies": "Sword Levies",
-        "archer_levies": "Archer Levies",
-        "cavalry": "Cavalry",
-        "firearm_levies": "Firearm Levies",
-        "samurai": "Samurai",
-        "siege_weapons": "Siege Weapons",
-    }
 
     @army_group.command(
         name="known-armies",
@@ -825,11 +878,7 @@ class ArmyOrdersCog(OrderBase):
                     leader = leader_name_map.get(str(leader_raw), leader_raw)
                     location = a.get("location", "")
                     header_parts = [s for s in [location, leader] if s]
-                    units = ", ".join(
-                        f"{a[col]} {self._ARMY_UNIT_LABELS[col]}"
-                        for col in self._ARMY_UNIT_COLS
-                        if a.get(col) not in (None, "", "0", 0)
-                    )
+                    units = game().unit_list(a)
                     value = " — ".join(header_parts)
                     if units:
                         value += "\n" + units
@@ -865,12 +914,7 @@ class ArmyOrdersCog(OrderBase):
                     prov_name = f["province_name"]
                     level = f.get("fortress_level", 0)
                     timer = f.get("siege_timer", 0)
-                    garrison_units = ", ".join(
-                        f"{f[col]} {self._ARMY_UNIT_LABELS[col]}"
-                        for col in self._ARMY_UNIT_COLS
-                        if col != "siege_weapons"
-                        and f.get(col) not in (None, "", "0", 0)
-                    )
+                    garrison_units = game().unit_list(f, game().fighters)
                     besieger_str = (
                         ", ".join(sorted(besieging_clans))
                         if besieging_clans
@@ -889,7 +933,7 @@ class ArmyOrdersCog(OrderBase):
                 clan_totals_same: dict[str, int] = {}
                 for a in foreign_same_province:
                     clan = a.get("clan", "Unknown")
-                    total = sum(int(a.get(col, 0) or 0) for col in self._ARMY_UNIT_COLS)
+                    total = game().unit_total(a, game().units)
                     clan_totals_same[clan] = clan_totals_same.get(clan, 0) + total
                 value = "\n".join(
                     f"{clan}: {total} units"
@@ -905,7 +949,7 @@ class ArmyOrdersCog(OrderBase):
                 for a in foreign_in_range:
                     loc = a.get("location", "") or "Unknown"
                     clan = a.get("clan", "Unknown")
-                    total = sum(int(a.get(col, 0) or 0) for col in self._ARMY_UNIT_COLS)
+                    total = game().unit_total(a, game().units)
                     prov_clan_totals.setdefault(loc, {})
                     prov_clan_totals[loc][clan] = (
                         prov_clan_totals[loc].get(clan, 0) + total
@@ -957,26 +1001,14 @@ class ArmyOrdersCog(OrderBase):
     @require_unlocked()
     @app_commands.describe(
         army="The army to split units from.",
-        spear_levies="Spear Levies to transfer to the new army.",
-        sword_levies="Sword Levies to transfer to the new army.",
-        archer_levies="Archer Levies to transfer to the new army.",
-        cavalry="Cavalry to transfer to the new army.",
-        firearm_levies="Firearm Levies to transfer to the new army.",
-        samurai="Samurai to transfer to the new army.",
-        siege_weapons="Siege Weapons to transfer to the new army.",
     )
     @app_commands.autocomplete(army=OrderBase._clan_armies_autocomplete)
+    @_unit_counts(tuple(game().units), "{unit} to transfer to the new army.")
     async def split_army(
         self,
         interaction: discord.Interaction,
         army: str,
-        spear_levies: app_commands.Range[int, 0] = 0,
-        sword_levies: app_commands.Range[int, 0] = 0,
-        archer_levies: app_commands.Range[int, 0] = 0,
-        cavalry: app_commands.Range[int, 0] = 0,
-        firearm_levies: app_commands.Range[int, 0] = 0,
-        samurai: app_commands.Range[int, 0] = 0,
-        siege_weapons: app_commands.Range[int, 0] = 0,
+        **transfer: int,
     ) -> None:
         await interaction.response.defer(ephemeral=True)
         try:
@@ -992,16 +1024,7 @@ class ArmyOrdersCog(OrderBase):
                     ephemeral=True,
                 )
                 return
-            unit_checksum = (
-                spear_levies
-                + sword_levies
-                + archer_levies
-                + cavalry
-                + firearm_levies
-                + samurai
-                + siege_weapons
-            )
-            if unit_checksum < 1:
+            if not any(transfer.values()):
                 await interaction.followup.send(
                     "You can't create nothing", ephemeral=True
                 )
@@ -1027,27 +1050,10 @@ class ArmyOrdersCog(OrderBase):
                 )
                 return
 
-            transfer = {
-                "spear_levies": spear_levies,
-                "sword_levies": sword_levies,
-                "archer_levies": archer_levies,
-                "cavalry": cavalry,
-                "firearm_levies": firearm_levies,
-                "samurai": samurai,
-                "siege_weapons": siege_weapons,
-            }
-
-            if sum(transfer.values()) < 1:
-                await interaction.followup.send(
-                    "You must transfer at least 1 unit to create a new army.",
-                    ephemeral=True,
-                )
-                return
-
             for col, amount in transfer.items():
                 current_count = int(army_row.get(col) or 0)
                 if amount > current_count:
-                    label = self._ARMY_UNIT_LABELS[col]
+                    label = game().unit_name(col)
                     await interaction.followup.send(
                         f"Cannot transfer {amount} **{label}** — army only has {current_count}.",
                         ephemeral=True,
@@ -1064,23 +1070,15 @@ class ArmyOrdersCog(OrderBase):
                 "army_name": new_army_name,
                 "location": location,
                 "clan": faction,
-                **{col: 0 for col in self._ARMY_UNIT_COLS},
-                **{col: amt for col, amt in transfer.items() if amt > 0},
+                **dict.fromkeys(game().units, 0),
+                **transfer,
             }
 
             await army_queries.update_army(self.bot.db, army, **updated_source)
             await army_queries.create_army(self.bot.db, new_army_data)
 
-            def _unit_summary(counts: dict) -> str:
-                parts = [
-                    f"{v} {self._ARMY_UNIT_LABELS[k]}"
-                    for k, v in counts.items()
-                    if v and v > 0
-                ]
-                return ", ".join(parts) if parts else "no units"
-
-            transferred_str = _unit_summary(transfer)
-            remaining_str = _unit_summary(updated_source)
+            transferred_str = game().unit_list(transfer) or "no units"
+            remaining_str = game().unit_list(updated_source) or "no units"
 
             msg = (
                 f"**Army Split** — {interaction.user.display_name}\n"
@@ -1174,13 +1172,13 @@ class ArmyOrdersCog(OrderBase):
                 )
                 return
 
-            total_a = sum(int(army_a.get(col, 0) or 0) for col in self._ARMY_UNIT_COLS)
-            total_b = sum(int(army_b.get(col, 0) or 0) for col in self._ARMY_UNIT_COLS)
+            total_a = game().unit_total(army_a, game().units)
+            total_b = game().unit_total(army_b, game().units)
             keep, absorb = (army_a, army_b) if total_a >= total_b else (army_b, army_a)
 
             merged = {
                 col: int(keep.get(col, 0) or 0) + int(absorb.get(col, 0) or 0)
-                for col in self._ARMY_UNIT_COLS
+                for col in game().units
             }
             keep_name = keep.get("army_name", "")
             absorb_name = absorb.get("army_name", "")
@@ -1189,15 +1187,7 @@ class ArmyOrdersCog(OrderBase):
             await army_queries.update_army(self.bot.db, keep_name, **merged)
             await army_queries.delete_army(self.bot.db, absorb_name)
 
-            def _unit_summary(counts: dict) -> str:
-                parts = [
-                    f"{v} {self._ARMY_UNIT_LABELS[k]}"
-                    for k, v in counts.items()
-                    if v and v > 0
-                ]
-                return ", ".join(parts) if parts else "no units"
-
-            combined_str = _unit_summary(merged)
+            combined_str = game().unit_list(merged) or "no units"
 
             msg = (
                 f"**Army Merge** — {interaction.user.display_name}\n"
@@ -1394,17 +1384,7 @@ class ArmyOrdersCog(OrderBase):
                 )
                 return
 
-            _GARRISON_UNIT_COLS = (
-                "spear_levies",
-                "sword_levies",
-                "archer_levies",
-                "cavalry",
-                "firearm_levies",
-                "samurai",
-            )
-            garrison_total = sum(
-                int(fortress_row.get(col) or 0) for col in _GARRISON_UNIT_COLS
-            )
+            garrison_total = game().unit_total(fortress_row, game().fighters)
             if garrison_total == 0:
                 await interaction.followup.send(
                     f"The garrison at **{province}** has no units to sally with.",
@@ -1511,7 +1491,7 @@ class ArmyOrdersCog(OrderBase):
                 )
                 return
 
-            actual_weapons = int(army_row.get("siege_weapons") or 0)
+            actual_weapons = game().unit_total(army_row, game().siege_units)
             if siege_weapons > actual_weapons:
                 await interaction.followup.send(
                     f"Army **{army}** only has **{actual_weapons}** siege weapon(s); cannot fire {siege_weapons}.",

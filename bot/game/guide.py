@@ -14,7 +14,7 @@ import re
 from jinja2 import Environment, StrictUndefined
 
 from bot.game import vocab
-from bot.game.pack import ELITE_SLOT, LEVY_SLOTS, REPO_ROOT, SIEGE_SLOT, GamePack
+from bot.game.pack import REPO_ROOT, GamePack
 
 TEMPLATES = REPO_ROOT / "bot" / "game" / "guides"
 OUTPUT = REPO_ROOT / "admin" / "content"
@@ -249,15 +249,19 @@ class _Facts:
                 if b.unit == slot
             ]
             source = f"Levies in a province with {_join(makers, 'or')}"
-            if slot == LEVY_SLOTS[0]:
+            if slot == self.pack.default_levy:
                 source = "Levies where no building says otherwise"
-            elif slot == ELITE_SLOT:
-                source = "Hire Samurai or Rally Samurai"
-            elif slot == SIEGE_SLOT:
+            elif unit.role == "elite":
                 source = (
-                    f"Produce Siege Weapons, at {self.building_names('siege_works')}"
+                    f"Hire Samurai ({unit.cost} Mon) or "
+                    f"Rally Samurai ({unit.cost_supreme} Mon)"
                 )
-            elif slot == "firearm_levies":
+            elif unit.role == "siege":
+                source = (
+                    f"Produce Siege Weapons ({unit.cost} Mon), at "
+                    f"{self.building_names('siege_works')}"
+                )
+            elif unit.uses_guns:
                 source = "Firearm Drill, from other levies"
             elif not makers:
                 source = "—"
@@ -269,12 +273,49 @@ class _Facts:
                 partner = self.name(self.unit(unit.paired_with))
                 notes.append(f"+1 for each pair with {partner}")
             strength = f"{unit.strength:g}"
-            if slot == SIEGE_SLOT:
-                strength, notes = "—", ["Doesn't fight; lowers Fortress levels"]
+            if unit.role == "siege":
+                levels = _count(unit.siege_power, "level")
+                strength = "—"
+                notes = [f"Doesn't fight; lowers a Fortress by {levels}"]
             rows.append(
                 [self.name(unit.name), source, strength, ". ".join(notes) or "—"]
             )
         return _table(["Unit", "Source", "CS each", "Notes"], rows)
+
+    @property
+    def default_levy(self) -> str:
+        return self.name(self.unit(self.pack.default_levy))
+
+    def drill_order(self) -> str:
+        """Levies that can be given guns, in the order they get them."""
+        return _join(
+            self._order(s for s in self.pack.levies if s not in self.pack.gun_units)
+        )
+
+    def drill_options(self) -> str:
+        """Count options of Firearm Drill, e.g. "[raiders] [riders]"."""
+        return " ".join(
+            f"[{vocab.option_name(self.unit(s))}]"
+            for s in self.pack.levies
+            if s not in self.pack.gun_units
+        )
+
+    def tie_breakers(self) -> str:
+        """Units that win a head-on meeting of equal armies. Empty when none do."""
+        return _join(
+            self._order(u.slot for u in self.pack.units.values() if u.breaks_ties)
+        )
+
+    def cost(self, slots, supreme: bool = False) -> str:
+        return self.pack.unit_cost(slots, supreme)
+
+    def free_elite(self) -> str:
+        return self.name(self.unit(self.pack.default_elite))
+
+    @property
+    def siege_power(self) -> bool:
+        """Does any siege unit take off more than one level?"""
+        return any(u.siege_power > 1 for u in self.pack.units.values())
 
     def casualty_order(self) -> str:
         return _join(self._order(self.pack.casualty_order), "then")
@@ -288,7 +329,7 @@ class _Facts:
     def winter_proof(self) -> str:
         """Levies that attrition never touches, if the pack has any."""
         return _join(
-            self._order(s for s in LEVY_SLOTS if s not in self.pack.winter_order)
+            self._order(s for s in self.pack.levies if s not in self.pack.winter_order)
         )
 
     # -- everything else ----------------------------------------------------
@@ -362,7 +403,7 @@ class _Facts:
             for t in self.pack.province_types.values()
         ]
         if elite:
-            header.append("Levy that earns a free Samurai unit")
+            header.append(f"Levy that earns a free {self.free_elite()} unit")
         return _table(header, rows)
 
     def garrison_table(self) -> str:
@@ -406,13 +447,11 @@ class _Facts:
     def guns(self) -> bool:
         """Can anyone in this game get and use guns?"""
         sold = self.pack.gun_traders() and self.tech("buy_guns")
-        return "firearm_levies" in self.pack.units and bool(
-            sold or self.built("guns_per_turn")
-        )
+        return bool(self.pack.gun_units) and bool(sold or self.built("guns_per_turn"))
 
     @property
     def siege_weapons(self) -> bool:
-        return SIEGE_SLOT in self.pack.units and self.built("siege_works")
+        return bool(self.pack.siege_units) and self.built("siege_works")
 
     @property
     def fortress_cost(self) -> int:

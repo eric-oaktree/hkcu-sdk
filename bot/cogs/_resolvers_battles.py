@@ -7,7 +7,7 @@ from collections import deque
 from typing import TYPE_CHECKING
 
 import discord
-from bot.game import ELITE_SLOT, LEVY_SLOTS, game
+from bot.game import game
 from bot.services.queries import characters as char_queries
 from bot.services.queries import armies as army_queries
 from bot.services.queries import provinces as prov_queries
@@ -27,16 +27,6 @@ if TYPE_CHECKING:
     from bot.cogs.resolvers import GameState, ResolversCog
 
 logger = logging.getLogger(__name__)
-
-# Constants
-_UNIT_COLS = (
-    "spear_levies",
-    "sword_levies",
-    "archer_levies",
-    "cavalry",
-    "firearm_levies",
-    "samurai",
-)
 
 # Stands in for "no limit" where a garrison capacity is needed.
 _UNLIMITED = 10000
@@ -171,9 +161,36 @@ def _group_battle_sides(
     return sides
 
 
+def _siege_total(army: dict) -> int:
+    return game().unit_total(army, game().siege_units)
+
+
+def _siege_gained(captor: dict, loser: dict) -> dict[str, int]:
+    """The captor's new siege unit counts after taking all of the loser's."""
+    return {
+        unit: int(captor.get(unit) or 0) + int(loser[unit])
+        for unit in game().siege_units
+        if int(loser.get(unit) or 0) > 0
+    }
+
+
+def _guns_in(army: dict) -> int:
+    """Guns carried by an army: one per levy that uses them."""
+    return game().unit_total(army, game().gun_units)
+
+
+def _guns_lost(before: dict, update: dict) -> int:
+    """Guns dropped when an army with these counts takes these casualties."""
+    return sum(
+        before.get(unit, 0) - update[unit]
+        for unit in game().gun_units
+        if unit in update
+    )
+
+
 def _army_unit_total(army: dict) -> int:
     """Total non-siege combat units."""
-    return sum(int(army.get(col) or 0) for col in _UNIT_COLS)
+    return game().unit_total(army, game().fighters)
 
 
 def _has_clanless_defenders(armies: list[dict]) -> bool:
@@ -395,15 +412,13 @@ def _calculate_army_cs(
 ) -> int:
     """Calculate total combat strength for one army."""
     pack = game()
-    counts = {slot: int(army.get(slot) or 0) for slot in _UNIT_COLS}
-    elites = counts[ELITE_SLOT]
+    counts = {slot: int(army.get(slot) or 0) for slot in pack.fighters}
+    elites = sum(counts[slot] for slot in pack.elites)
     basic_units = sum(counts.values()) - elites
 
     units_cs: float = 0
     for slot, count in counts.items():
-        unit = pack.units.get(slot)
-        if not unit or not count:
-            continue
+        unit = pack.units[slot]
         units_cs += count * unit.terrain_strength.get(terrain, unit.strength)
         if unit.paired_with:
             units_cs += min(count, counts.get(unit.paired_with, 0))
@@ -424,7 +439,7 @@ def _calculate_army_cs(
         rep_mod = -elites
     if rep_tier == "honorable":
         # Every levy except the default type fights a quarter better.
-        rep_mod += round((basic_units - counts[LEVY_SLOTS[0]]) * 0.25)
+        rep_mod += round((basic_units - counts[pack.default_levy]) * 0.25)
 
     units_cs = round(units_cs + support + rep_mod)
 
@@ -568,7 +583,8 @@ def _calculate_damage(cs: int, roll: int, terrain_mod: int, river_mod: int = 0) 
 
 def _apply_casualties(army: dict, damage: int) -> dict[str, int]:
     """Apply damage proportionally. Returns {col: new_count} for changed columns only."""
-    counts = {col: int(army.get(col) or 0) for col in _UNIT_COLS}
+    order = game().casualty_order
+    counts = {col: int(army.get(col) or 0) for col in order}
     total = sum(counts.values())
     if total == 0 or damage <= 0:
         return {}
@@ -576,7 +592,7 @@ def _apply_casualties(army: dict, damage: int) -> dict[str, int]:
 
     new_counts = dict(counts)
     total_removed = 0
-    for col in _UNIT_COLS:
+    for col in order:
         if counts[col] == 0:
             continue
         lost = math.floor(damage * counts[col] / total)
@@ -584,7 +600,7 @@ def _apply_casualties(army: dict, damage: int) -> dict[str, int]:
         total_removed += lost
 
     remainder = damage - total_removed
-    for col in _UNIT_COLS:
+    for col in order:
         if remainder <= 0:
             break
         if new_counts[col] > 0:
@@ -592,9 +608,7 @@ def _apply_casualties(army: dict, damage: int) -> dict[str, int]:
             new_counts[col] -= take
             remainder -= take
 
-    return {
-        col: new_counts[col] for col in _UNIT_COLS if new_counts[col] != counts[col]
-    }
+    return {col: new_counts[col] for col in order if new_counts[col] != counts[col]}
 
 
 def _distribute_side_damage(
@@ -645,7 +659,7 @@ def _distribute_side_damage(
         cas_updates = _apply_casualties(army, army_damage)
         actual = sum(
             int(army.get(col) or 0) - cas_updates.get(col, int(army.get(col) or 0))
-            for col in _UNIT_COLS
+            for col in game().fighters
         )
         army_casualties[name] = actual
         if cas_updates:
@@ -1115,7 +1129,7 @@ async def _capture_undefended_siege_trains(
 
     for army in state.armies:
         army_name = army.get("army_name", "")
-        weapons = int(army.get("siege_weapons") or 0)
+        weapons = _siege_total(army)
         province = (army.get("location") or "").strip()
         clan = army.get("clan", "")
         if weapons <= 0 or not province or _army_unit_total(army) > 0:
@@ -1159,26 +1173,27 @@ async def _capture_undefended_siege_trains(
                 province,
             )
 
-        new_total = int(captor_army.get("siege_weapons") or 0) + weapons
-        captor_army["siege_weapons"] = new_total
-        await army_queries.update_army(cog.bot.db, captor_name, siege_weapons=new_total)
-        army["siege_weapons"] = 0
+        train = game().unit_list(army, game().siege_units)
+        gained = _siege_gained(captor_army, army)
+        captor_army.update(gained)
+        await army_queries.update_army(cog.bot.db, captor_name, **gained)
+        army.update(dict.fromkeys(game().siege_units, 0))
         await army_queries.delete_army(cog.bot.db, army_name)
 
         await cog._post_to_channel(
             cog._get_named_channel(f"{clan.lower()}_orders"),
-            f"**{army_name}** — an undefended siege train of **{weapons}** siege "
-            f"weapon(s) — was captured by **{captor_clan}** at **{province}**.",
+            f"**{army_name}** — an undefended siege train of "
+            f"**{train}** — was captured by **{captor_clan}** at **{province}**.",
         )
         await cog._post_to_channel(
             cog._get_named_channel(f"{captor_clan.lower()}_orders"),
-            f"**{captor_name}** captured **{weapons}** siege weapon(s) from "
+            f"**{captor_name}** captured **{train}** from "
             f"**{clan}**'s undefended army **{army_name}** at **{province}**.",
         )
         await cog._post_to_channel(
             umpire,
-            f"**{province}**: siege-only army **{army_name}** ({clan}, {weapons} "
-            f"siege weapon(s)) captured by **{captor_name}** ({captor_clan}).",
+            f"**{province}**: siege-only army **{army_name}** ({clan}, {train}) "
+            f"captured by **{captor_name}** ({captor_clan}).",
         )
 
 
@@ -1239,13 +1254,13 @@ async def resolve_battles(cog: "ResolversCog", state: "GameState") -> None:
             None,
         )
         _capacity = _garrison_capacity(_level, _def_know)
-        _total = sum(int(_frow.get(col) or 0) for col in _UNIT_COLS)
+        _total = _army_unit_total(_frow)
         _excess = _total - _capacity
         if _excess <= 0:
             continue
         # Compute per-column trimmed values and how much was removed (least-valuable first).
         _trim_to: dict[str, int] = {}
-        _spilled: dict[str, int] = {col: 0 for col in _UNIT_COLS}
+        _spilled: dict[str, int] = dict.fromkeys(game().fighters, 0)
         _rem = _excess
         for _col in game().casualty_order:
             if _rem <= 0:
@@ -1617,7 +1632,7 @@ async def _apply_siege_surrender(
     clear: dict = {
         "siege_status": "",
         "siege_timer": 0,
-        **{col: 0 for col in _UNIT_COLS},
+        **dict.fromkeys(game().fighters, 0),
     }
     await prov_queries.update_fortress(cog.bot.db, province, **clear)
 
@@ -1682,7 +1697,7 @@ async def _apply_siege_surrender(
         (f for f in state.fortress_status if f.get("province_name") == province), None
     )
     if fortress_row_mem is not None:
-        for col in _UNIT_COLS:
+        for col in game().fighters:
             fortress_row_mem[col] = 0
         fortress_row_mem["siege_status"] = ""
         fortress_row_mem["siege_timer"] = 0
@@ -1721,7 +1736,7 @@ async def _handle_assault(
 
     # Build garrison virtual army dict (in-memory only, never passed to army_queries)
     garrison_dict: dict = {"clan": current_controller}
-    for col in _UNIT_COLS:
+    for col in game().fighters:
         garrison_dict[col] = int(fortress_row.get(col) or 0)
 
     # CS calculation
@@ -1766,7 +1781,7 @@ async def _handle_assault(
     garrison_actual_cas = sum(
         int(garrison_dict.get(col) or 0)
         - garrison_cas_updates.get(col, int(garrison_dict.get(col) or 0))
-        for col in _UNIT_COLS
+        for col in game().fighters
     )
     garrison_dict.update(garrison_cas_updates)
     garrison_new_total = _army_unit_total(garrison_dict)
@@ -1787,7 +1802,7 @@ async def _handle_assault(
         cas_updates = _apply_casualties(army, army_damage)
         actual_cas = sum(
             int(army.get(col) or 0) - cas_updates.get(col, int(army.get(col) or 0))
-            for col in _UNIT_COLS
+            for col in game().fighters
         )
         army_name_a = army.get("army_name", "")
         army_casualties[army_name_a] = actual_cas
@@ -1818,7 +1833,9 @@ async def _handle_assault(
             cog, province, province_row, state, besieger_armies, umpire_channel
         )
     else:
-        garrison_update = {col: int(garrison_dict.get(col) or 0) for col in _UNIT_COLS}
+        garrison_update = {
+            col: int(garrison_dict.get(col) or 0) for col in game().fighters
+        }
         # Inconclusive assault (neither side routed): timer decrements
         if not attacker_routed:
             timer = int(fortress_row.get("siege_timer") or 0)
@@ -1848,7 +1865,7 @@ async def _handle_assault(
             clan = army.get("clan", "")
             if clan == "NPC":
                 npc_armies_to_delete.append(army_name_a)
-                army.update({col: 0 for col in _UNIT_COLS})
+                army.update(dict.fromkeys(game().fighters, 0))
                 continue
             retreat_location = _bfs_retreat(
                 province,
@@ -1880,7 +1897,7 @@ async def _handle_assault(
                     True  # destroyed armies treated as having fled for leader capture purposes
                 )
                 armies_to_delete.append(army_name_a)
-                army.update({col: 0 for col in _UNIT_COLS})
+                army.update(dict.fromkeys(game().fighters, 0))
         if retreat_updates:
             await army_queries.update_armies_bulk(cog.bot.db, retreat_updates)
         for npc_name in npc_armies_to_delete:
@@ -1915,9 +1932,7 @@ async def _handle_assault(
                 defender_ch = cog._get_named_channel(
                     f"{current_controller.lower()}_orders"
                 )
-                garrison_rem = sum(
-                    int(fortress_row.get(col) or 0) for col in _UNIT_COLS
-                )
+                garrison_rem = _army_unit_total(fortress_row)
                 await cog._post_to_channel(
                     defender_ch,
                     f"The assault on **{province}** was repelled and all enemy forces have fled. "
@@ -2052,74 +2067,73 @@ async def _expend_siege_weapons(
     umpire_channel,
     defender_know: dict | None = None,
 ) -> bool:
-    """Fire up to `count` siege weapons from besieger armies, reducing fortress level each time.
+    """Fire up to `count` siege weapons from besieger armies, reducing the fortress level by
+    each one's siege_power.
 
     Returns True if the fortress was destroyed (level reached 0).
     """
-    weapons_fired = 0
-    for army in besieger_armies:
-        if weapons_fired >= count:
-            break
-        available = int(army.get("siege_weapons") or 0)
-        if available == 0:
-            continue
-        army_name = army.get("army_name", "")
+    # Strongest first, so a limited number of shots does the most.
+    shots = sorted(
+        (
+            (army, unit)
+            for army in besieger_armies
+            for unit in game().siege_units
+            for _ in range(int(army.get(unit) or 0))
+        ),
+        key=lambda shot: -game().units[shot[1]].siege_power,
+    )[:count]
+    fired: dict[str, dict[str, int]] = {}  # army -> its new siege unit counts
 
-        # Fire as many weapons as needed/available from this army (fix: previously capped at 1).
-        while weapons_fired < count and available > 0:
-            available -= 1
-            weapons_fired += 1
+    async def save_fired() -> None:
+        for name, counts in fired.items():
+            await army_queries.update_army(cog.bot.db, name, **counts)
 
-            level = int(fortress_row.get("fortress_level") or 1)
-            new_level = level - 1
-            fortress_row["fortress_level"] = new_level
+    for army, unit in shots:
+        army[unit] = int(army[unit]) - 1
+        fired.setdefault(army.get("army_name", ""), {})[unit] = army[unit]
 
-            if new_level <= 0:
-                # Fortress destroyed: clear siege_status (no "Destroyed" sentinel)
-                army["siege_weapons"] = available
-                await army_queries.update_army(
-                    cog.bot.db, army_name, siege_weapons=available
-                )
-                await prov_queries.update_fortress(
-                    cog.bot.db, province, siege_status="", fortress_level=0
-                )
-                fortress_row["siege_status"] = ""
-                fortress_row["fortress_level"] = 0
-                await cog._post_to_channel(
-                    umpire_channel,
-                    f"Fortress in **{province}** destroyed by Siege Weapon.",
-                )
-                for _clan in siege_clans:
-                    _clan_ch = cog._get_named_channel(f"{_clan.lower()}_orders")
-                    await cog._post_to_channel(
-                        _clan_ch,
-                        f"Fortress in **{province}** destroyed by Siege Weapon.",
-                    )
-                return True
+        level = int(fortress_row.get("fortress_level") or 1)
+        new_level = max(0, level - game().units[unit].siege_power)
+        fortress_row["fortress_level"] = new_level
 
-            new_capacity = _garrison_capacity(new_level, defender_know)
-            current_garrison_total = sum(
-                int(fortress_row.get(col) or 0) for col in _UNIT_COLS
+        if new_level <= 0:
+            # Fortress destroyed: clear siege_status (no "Destroyed" sentinel)
+            await save_fired()
+            await prov_queries.update_fortress(
+                cog.bot.db, province, siege_status="", fortress_level=0
             )
-            excess = max(0, current_garrison_total - new_capacity)
-            overflow_updates: dict[str, int] = {}
-            temp = {col: int(fortress_row.get(col) or 0) for col in _UNIT_COLS}
-            for col in game().casualty_order:
-                if excess <= 0:
-                    break
-                remove = min(excess, temp[col])
-                temp[col] -= remove
-                overflow_updates[col] = temp[col]
-                excess -= remove
-            update_dict: dict = {"fortress_level": new_level}
-            update_dict.update(overflow_updates)
-            await prov_queries.update_fortress(cog.bot.db, province, **update_dict)
-            fortress_row.update(overflow_updates)
+            fortress_row["siege_status"] = ""
+            fortress_row["fortress_level"] = 0
+            await cog._post_to_channel(
+                umpire_channel,
+                f"Fortress in **{province}** destroyed by {game().unit_name(unit)}.",
+            )
+            for _clan in siege_clans:
+                _clan_ch = cog._get_named_channel(f"{_clan.lower()}_orders")
+                await cog._post_to_channel(
+                    _clan_ch,
+                    f"Fortress in **{province}** destroyed by {game().unit_name(unit)}.",
+                )
+            return True
 
-        # Sync in-memory weapon count after firing all shots from this army.
-        army["siege_weapons"] = available
-        await army_queries.update_army(cog.bot.db, army_name, siege_weapons=available)
+        new_capacity = _garrison_capacity(new_level, defender_know)
+        current_garrison_total = _army_unit_total(fortress_row)
+        excess = max(0, current_garrison_total - new_capacity)
+        overflow_updates: dict[str, int] = {}
+        temp = {col: int(fortress_row.get(col) or 0) for col in game().fighters}
+        for col in game().casualty_order:
+            if excess <= 0:
+                break
+            remove = min(excess, temp[col])
+            temp[col] -= remove
+            overflow_updates[col] = temp[col]
+            excess -= remove
+        update_dict: dict = {"fortress_level": new_level}
+        update_dict.update(overflow_updates)
+        await prov_queries.update_fortress(cog.bot.db, province, **update_dict)
+        fortress_row.update(overflow_updates)
 
+    await save_fired()
     return False
 
 
@@ -2141,9 +2155,9 @@ async def _settle_virtual_garrison(
     Survivors that held the province stay as the garrison; survivors that
     retreated become a leaderless field army at their retreat province.
     """
-    survivors = {col: int(garrison_army.get(col) or 0) for col in _UNIT_COLS}
+    survivors = {col: int(garrison_army.get(col) or 0) for col in game().fighters}
     held = (garrison_army.get("location") or "").strip() == province
-    fortress_update = survivors if held else {col: 0 for col in _UNIT_COLS}
+    fortress_update = survivors if held else dict.fromkeys(game().fighters, 0)
     await prov_queries.update_fortress(cog.bot.db, province, **fortress_update)
     fortress_row.update(fortress_update)
 
@@ -2153,7 +2167,6 @@ async def _settle_virtual_garrison(
             "clan": controller,
             "location": (garrison_army.get("location") or "").strip(),
             "leader_id": "",
-            "siege_weapons": 0,
             "retreated": bool(garrison_army.get("retreated")),
             **survivors,
         }
@@ -2216,10 +2229,10 @@ async def _bombard_fortress(
             None,
         )
         cap_c3 = _garrison_capacity(1, def_know_c3)
-        garrison_total_c3 = sum(int(fortress_row.get(col) or 0) for col in _UNIT_COLS)
+        garrison_total_c3 = _army_unit_total(fortress_row)
         if garrison_total_c3 > cap_c3:
             excess_c3 = garrison_total_c3 - cap_c3
-            temp_c3 = {col: int(fortress_row.get(col) or 0) for col in _UNIT_COLS}
+            temp_c3 = {col: int(fortress_row.get(col) or 0) for col in game().fighters}
             cap_update_c3: dict = {}
             for col in game().casualty_order:
                 if excess_c3 <= 0:
@@ -2232,9 +2245,7 @@ async def _bombard_fortress(
             fortress_row.update(cap_update_c3)
         # Notify the controlling clan their fortress fell and a battle is imminent
         _ctrl_ch_c3 = cog._get_named_channel(f"{current_controller.lower()}_orders")
-        garrison_total_c3_after = sum(
-            int(fortress_row.get(col) or 0) for col in _UNIT_COLS
-        )
+        garrison_total_c3_after = _army_unit_total(fortress_row)
         await cog._post_to_channel(
             _ctrl_ch_c3,
             f"The fortress in **{province}** has been **destroyed** by siege weapons. "
@@ -2243,7 +2254,7 @@ async def _bombard_fortress(
         )
         # Build virtual garrison army for the open-field battle
         garrison_virtual_c3: dict = {
-            col: int(fortress_row.get(col) or 0) for col in _UNIT_COLS
+            col: int(fortress_row.get(col) or 0) for col in game().fighters
         }
         garrison_virtual_c3.update(
             {
@@ -2252,7 +2263,6 @@ async def _bombard_fortress(
                 "location": province,
                 "retreated": False,
                 "leader_id": "",
-                "siege_weapons": 0,
             }
         )
         all_field_c3 = list(besieger_armies) + [garrison_virtual_c3]
@@ -2335,7 +2345,7 @@ async def _handle_active_siege(
         return
 
     new_timer = timer - 1
-    garrison_total = sum(int(fortress_row.get(col) or 0) for col in _UNIT_COLS)
+    garrison_total = _army_unit_total(fortress_row)
     if new_timer > 0:
         await prov_queries.update_fortress(cog.bot.db, province, siege_timer=new_timer)
         await cog._post_to_channel(
@@ -2386,12 +2396,12 @@ async def _resolve_open_battle(
     for army in list(province_armies):
         army_name = army.get("army_name", "")
         if army_name in previously_retreated and _army_unit_total(army) > 0:
-            captured_firearms = int(army.get("firearm_levies") or 0)
+            captured_firearms = _guns_in(army)
             if captured_firearms:
                 firearm_spoils[army.get("clan", "")] = (
                     firearm_spoils.get(army.get("clan", ""), 0) + captured_firearms
                 )
-            zero_dict = {col: 0 for col in _UNIT_COLS}
+            zero_dict = dict.fromkeys(game().fighters, 0)
             disband_updates.append((army_name, {**zero_dict, "retreated": False}))
             army.update(zero_dict)
             army["retreated"] = False
@@ -2612,7 +2622,7 @@ async def _resolve_open_battle(
         capacity_g = _garrison_capacity(
             int(fortress_row.get("fortress_level") or 1), def_know_g
         )
-        garrison_current_g = sum(int(fortress_row.get(col) or 0) for col in _UNIT_COLS)
+        garrison_current_g = _army_unit_total(fortress_row)
         available_g = capacity_g - garrison_current_g
         if available_g <= 0:
             continue
@@ -2722,27 +2732,17 @@ async def _resolve_open_battle(
 
     # --- Step 7: Apply casualties proportionally per side ---
 
-    # Snapshot pre-casualty firearm counts for non-winner armies (used for gun spoils in step 8)
+    # Snapshot pre-casualty gun units: non-winners' losses become spoils in step 8,
+    # winners' go back to their own stockpile.
     non_winner_army_names: set[str] = {
         a["army_name"]
         for side_idx, armies_list in enumerate(side_armies)
         if side_idx != battle_winner_idx
         for a in armies_list
     }
-    pre_casualty_firearm: dict[str, int] = {
-        name: int(
-            next((a for a in province_armies if a["army_name"] == name), {}).get(
-                "firearm_levies"
-            )
-            or 0
-        )
-        for name in non_winner_army_names
-    }
-
-    # Snapshot pre-casualty firearm counts for winner armies (used for own-casualty reclaim)
-    winner_pre_firearm: dict[str, int] = {
-        a["army_name"]: int(a.get("firearm_levies") or 0)
-        for a in side_armies[battle_winner_idx]
+    pre_casualty_guns: dict[str, dict[str, int]] = {
+        a["army_name"]: {u: int(a.get(u) or 0) for u in game().gun_units}
+        for a in province_armies
     }
 
     army_casualties: dict[str, int] = {}
@@ -2766,12 +2766,9 @@ async def _resolve_open_battle(
     for army_name_up, upd in army_updates:
         if army_name_up not in non_winner_army_names:
             continue
-        if "firearm_levies" in upd:
-            casualties = (
-                pre_casualty_firearm.get(army_name_up, 0) - upd["firearm_levies"]
-            )
-            if casualties > 0:
-                firearm_casualties_step7[army_name_up] = casualties
+        casualties = _guns_lost(pre_casualty_guns.get(army_name_up, {}), upd)
+        if casualties > 0:
+            firearm_casualties_step7[army_name_up] = casualties
 
     # Compute per-army firearm casualties for winner armies (guns returned to own stockpile)
     winner_army_names: set[str] = {
@@ -2781,10 +2778,9 @@ async def _resolve_open_battle(
     for army_name_up, upd in army_updates:
         if army_name_up not in winner_army_names:
             continue
-        if "firearm_levies" in upd:
-            reclaimed = winner_pre_firearm.get(army_name_up, 0) - upd["firearm_levies"]
-            if reclaimed > 0:
-                winner_firearm_reclaim_by_army[army_name_up] = reclaimed
+        reclaimed = _guns_lost(pre_casualty_guns.get(army_name_up, {}), upd)
+        if reclaimed > 0:
+            winner_firearm_reclaim_by_army[army_name_up] = reclaimed
     winner_firearm_reclaim_by_clan: dict[str, int] = {}
     for army_name_r, count_r in winner_firearm_reclaim_by_army.items():
         army_clan_r = next(
@@ -2862,9 +2858,9 @@ async def _resolve_open_battle(
             if clan == "NPC":
                 total_firearm_spoils += firearm_casualties_step7.get(
                     army_name, 0
-                ) + int(army.get("firearm_levies") or 0)
+                ) + _guns_in(army)
                 npc_armies_to_delete.append(army_name)
-                army.update({col: 0 for col in _UNIT_COLS})
+                army.update(dict.fromkeys(game().fighters, 0))
                 continue
 
             # Forced retreat — no retreat possible in winter
@@ -2943,9 +2939,9 @@ async def _resolve_open_battle(
                 )
                 total_firearm_spoils += firearm_casualties_step7.get(
                     army_name, 0
-                ) + int(army.get("firearm_levies") or 0)
+                ) + _guns_in(army)
                 armies_to_delete.append(army_name)
-                army.update({col: 0 for col in _UNIT_COLS})
+                army.update(dict.fromkeys(game().fighters, 0))
 
     if retreat_updates:
         await army_queries.update_armies_bulk(cog.bot.db, retreat_updates)
@@ -3066,9 +3062,7 @@ async def _resolve_open_battle(
     # --- B3: Full garrison + attacker wins field battle → siege at timer-1 ---
     if fortress_row and int(fortress_row.get("fortress_level") or 0) > 0:
         if fortress_row.get("siege_status") == "":
-            garrison_total_b3 = sum(
-                int(fortress_row.get(col) or 0) for col in _UNIT_COLS
-            )
+            garrison_total_b3 = _army_unit_total(fortress_row)
             if garrison_total_b3 > 0:
                 sides_holding_b3 = [i for i, r in enumerate(sides_retreated) if not r]
                 if len(sides_holding_b3) == 1:
@@ -3239,7 +3233,7 @@ async def _resolve_open_battle(
         if not sides_retreated[side_idx]:
             continue  # this side is not routed
         for army in side_armies[side_idx]:
-            siege_count = int(army.get("siege_weapons") or 0)
+            siege_count = _siege_total(army)
             if siege_count == 0:
                 continue
             # Find a winning army to receive them
@@ -3256,11 +3250,8 @@ async def _resolve_open_battle(
                 win_name = winning_army.get("army_name", "")
                 win_clan = winning_army.get("clan", "")
                 if win_name:
-                    new_count = (
-                        int(winning_army.get("siege_weapons") or 0) + siege_count
-                    )
                     await army_queries.update_army(
-                        cog.bot.db, win_name, siege_weapons=new_count
+                        cog.bot.db, win_name, **_siege_gained(winning_army, army)
                     )
                     if win_clan:
                         winner_sw_ch = cog._get_named_channel(
@@ -3268,18 +3259,20 @@ async def _resolve_open_battle(
                         )
                         await cog._post_to_channel(
                             winner_sw_ch,
-                            f"**{win_name}** captured **{siege_count}** Siege Weapon(s) from the enemy retreat at **{province}**.",
+                            f"**{win_name}** captured **{game().unit_list(army, game().siege_units)}** from the enemy retreat at **{province}**.",
                         )
             # Clear from loser
             lose_name = army.get("army_name", "")
             lose_clan = army.get("clan", "")
             if lose_name:
-                await army_queries.update_army(cog.bot.db, lose_name, siege_weapons=0)
+                await army_queries.update_army(
+                    cog.bot.db, lose_name, **dict.fromkeys(game().siege_units, 0)
+                )
             if lose_name and lose_clan and lose_clan != "NPC":
                 loser_sw_ch = cog._get_named_channel(f"{lose_clan.lower()}_orders")
                 await cog._post_to_channel(
                     loser_sw_ch,
-                    f"**{lose_name}** lost **{siege_count}** Siege Weapon(s) during the retreat from **{province}**.",
+                    f"**{lose_name}** lost **{game().unit_list(army, game().siege_units)}** during the retreat from **{province}**.",
                 )
 
     # --- Step 11: Leader death checks ---
@@ -3567,7 +3560,7 @@ async def release_unbesieged_garrisons(
         if fortress_row.get("siege_status") == "Besieged":
             continue
 
-        garrison_total = sum(int(fortress_row.get(col) or 0) for col in _UNIT_COLS)
+        garrison_total = _army_unit_total(fortress_row)
         if garrison_total == 0:
             continue
 
@@ -3603,13 +3596,12 @@ async def release_unbesieged_garrisons(
             "clan": controller,
             "location": province_name,
             "leader_id": "",
-            "siege_weapons": 0,
-            **{col: int(fortress_row.get(col) or 0) for col in _UNIT_COLS},
+            **{col: int(fortress_row.get(col) or 0) for col in game().fighters},
         }
         await army_queries.create_army(cog.bot.db, army_data)
         state.armies.append(army_data)
 
-        fortress_clear = {col: 0 for col in _UNIT_COLS}
+        fortress_clear = dict.fromkeys(game().fighters, 0)
         await prov_queries.update_fortress(cog.bot.db, province_name, **fortress_clear)
         fortress_row.update(fortress_clear)
 

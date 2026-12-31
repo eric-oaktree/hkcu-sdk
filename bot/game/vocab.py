@@ -1,7 +1,7 @@
 """Rewrite what the bot says into the active pack's words.
 
 Engine messages are written with one fixed vocabulary (clan, Mon, Daimyo,
-Samurai, Spear Levies...). A pack that uses other words gets them swapped in as
+Samurai, Fortress...). A pack that uses other words gets them swapped in as
 text leaves the bot: messages, embeds, buttons, modals, and the names and
 descriptions of slash commands. Text that players wrote is sent inside
 ``with raw():`` and is never touched.
@@ -21,16 +21,8 @@ from discord import app_commands
 
 from bot.game.pack import GamePack, game
 
-# Labels the engine uses for the fixed slots.
-UNIT_WORDS = {
-    "spear_levies": "Spear Levies",
-    "sword_levies": "Sword Levies",
-    "archer_levies": "Archer Levies",
-    "cavalry": "Cavalry",
-    "firearm_levies": "Firearm Levies",
-    "samurai": "Samurai",
-    "siege_weapons": "Siege Weapons",
-}
+# Tech trees the engine's messages may name. Any other tree goes by its pack name.
+TREE_WORDS = ("expansion", "development", "warfare", "piety", "learning")
 # Buildings the engine's messages name, by the effect that makes them special.
 BUILDING_WORDS = {
     "Fortress": "fortress",
@@ -65,14 +57,18 @@ def vocabulary(pack: GamePack) -> dict[str, str]:
     }
     for word, effect in BUILDING_WORDS.items():
         words[word] = next(iter(pack.buildings_with(effect)), word)
-    for slot, label in UNIT_WORDS.items():
-        if slot in pack.units:
-            name = pack.unit_name(slot)
-            words[label] = name
-            if name != label:
-                words[slot] = name
-    for slot, tree in pack.trees.items():
-        words[slot.title()] = tree.name
+    # The engine's words for a kind of unit. A pack with one such unit gets its name;
+    # with several, a general word that `terms` can change.
+    for word, slots, several in (
+        ("Samurai", pack.elites, "Elites"),
+        ("Siege Weapons", pack.siege_units, "Siege Weapons"),
+        ("Firearm Levies", pack.gun_units, "Firearm Levies"),
+    ):
+        if slots:
+            words[word] = pack.unit_name(slots[0]) if len(slots) == 1 else several
+    for slot in TREE_WORDS:
+        if slot in pack.trees:
+            words[slot.title()] = pack.trees[slot].name
     words |= pack.terms
     return {k: v for k, v in words.items() if k != v}
 
@@ -96,9 +92,14 @@ def _compiled(items: tuple[tuple[str, str], ...]):
 
 def translate(text: str, pack: GamePack | None = None) -> str:
     """Swap engine words for the pack's, keeping case and a plural -s."""
-    words = vocabulary(pack or game())
+    pack = pack or game()
+    words = vocabulary(pack)
     if not text or not words:
         return text
+    # Unit names are already the pack's: leave "Elite Samurai" whole.
+    names = {u.name.lower(): u.name for u in pack.units.values()}
+    names = {k: v for k, v in names.items() if k not in map(str.lower, words)}
+    words = names | words
     pattern, lookup = _compiled(tuple(words.items()))
 
     def swap(m: re.Match) -> str:
@@ -129,6 +130,11 @@ def slug(name: str, separator: str, pack: GamePack | None = None) -> str:
         if new == spaced:
             return name
     return re.sub(r"[^\w]+", separator, new.lower()).strip(separator)[:32]
+
+
+def option_name(name: str) -> str:
+    """A pack name as a slash command option: "Spear Levies" → "spear_levies"."""
+    return re.sub(r"[^\w]+", "_", name.lower()).strip("_")[:32]
 
 
 # ---------------------------------------------------------------------------

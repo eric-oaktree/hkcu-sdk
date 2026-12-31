@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import random
 from types import SimpleNamespace
 
 import asyncpg
 
-from bot.game.pack import NEUTRAL_CLAN, UNIT_SLOTS, GamePack, use_pack
+from bot.game.pack import NEUTRAL_CLAN, GamePack, use_pack
 
 
 class SeedError(RuntimeError):
@@ -48,6 +49,33 @@ async def seed(database_url: str, pack: GamePack) -> dict[str, int]:
     }
 
 
+async def sync_unit_types(conn: asyncpg.Connection, pack: GamePack) -> None:
+    """Copy the pack's units to unit_types, where the admin site reads them."""
+    await conn.execute(
+        "DELETE FROM unit_types WHERE unit_key <> ALL($1::text[])", list(pack.units)
+    )
+    await conn.executemany(
+        "INSERT INTO unit_types (unit_key, name, role, position, strength, "
+        "terrain_strength, paired_with) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) "
+        "ON CONFLICT (unit_key) DO UPDATE SET name = EXCLUDED.name, "
+        "role = EXCLUDED.role, position = EXCLUDED.position, "
+        "strength = EXCLUDED.strength, terrain_strength = EXCLUDED.terrain_strength, "
+        "paired_with = EXCLUDED.paired_with",
+        [
+            (
+                u.slot,
+                u.name,
+                u.role,
+                position,
+                u.strength,
+                json.dumps(u.terrain_strength),
+                u.paired_with,
+            )
+            for position, u in enumerate(pack.units.values())
+        ],
+    )
+
+
 async def _insert(conn: asyncpg.Connection, pack: GamePack) -> int:
     await conn.execute(
         "INSERT INTO game_state (id, current_turn, current_year) VALUES (TRUE, 1, $1) "
@@ -64,6 +92,7 @@ async def _insert(conn: asyncpg.Connection, pack: GamePack) -> int:
         "base_defend_power, emoji) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
         [(t.name, t.attack, t.defend, t.emoji) for t in pack.terrain.values()],
     )
+    await sync_unit_types(conn, pack)
     await conn.executemany(
         "INSERT INTO building_types (building_key, name, effect, building_type, "
         "resource_locked, cost, tech_locked, coastal_locked) "
@@ -78,8 +107,10 @@ async def _insert(conn: asyncpg.Connection, pack: GamePack) -> int:
         "VALUES ($1, $2, $3, $4)",
         [(f.name, f.capital, f.treasury, f.color) for f in pack.factions.values()],
     )
+    levels = json.dumps(dict.fromkeys(pack.trees, 0))
     await conn.executemany(
-        "INSERT INTO clan_knowledge (clan) VALUES ($1)", [(f,) for f in pack.factions]
+        "INSERT INTO clan_knowledge (clan, tech_levels) VALUES ($1, $2::jsonb)",
+        [(f, levels) for f in pack.factions],
     )
     await conn.executemany(
         "INSERT INTO provinces (province_name, province_owner, controlled_by, "
@@ -126,10 +157,10 @@ async def _insert_armies(conn: asyncpg.Connection, pack: GamePack) -> int:
             name = "-".join(random.sample(sorted(set(pack.name_words)), 3))
         used.add(name)
         clan = p.owner or NEUTRAL_CLAN
-        rows.append((name, p.name, clan, *(units.get(s, 0) for s in UNIT_SLOTS)))
+        rows.append((name, p.name, clan, json.dumps(units)))
     await conn.executemany(
-        f"INSERT INTO armies (army_name, location, clan, {', '.join(UNIT_SLOTS)}) "
-        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "INSERT INTO armies (army_name, location, clan, units) "
+        "VALUES ($1, $2, $3, $4::jsonb)",
         rows,
     )
     return len(rows)

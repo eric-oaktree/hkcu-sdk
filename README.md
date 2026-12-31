@@ -79,12 +79,13 @@ To set a server up by hand instead, create:
 ## Develop
 
 ```bash
-uv run pytest --ignore=tests/integration
-DATABASE_URL=... uv run pytest tests/integration/test_game_pack_e2e.py
+uv run pytest                      # unit tests
+uv run pytest tests/integration    # against a real Postgres
 ```
 
-The second command plays a year of the example pack in a scratch database it creates
-and drops. The other integration tests expect a database holding a game in progress.
+The integration tests start a throwaway Postgres container and remove it when they finish,
+so they need Docker but no setup, and never touch your game's database. Without Docker, set
+`TEST_DATABASE_URL` to a server where they may create and drop databases of their own.
 
 Unit tests assert exact rule numbers, so they run on their own pack, `tests/packs/reference`.
 

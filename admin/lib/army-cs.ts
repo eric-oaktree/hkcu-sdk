@@ -1,11 +1,4 @@
-export type ArmyUnits = {
-  spear_levies: number;
-  sword_levies: number;
-  archer_levies: number;
-  cavalry: number;
-  firearm_levies: number;
-  samurai: number;
-};
+import type { UnitCounts, UnitType } from "@/lib/units";
 
 export type ReputationTier = "honorable" | "respected" | "neutral" | "dishonorable" | "pariah";
 
@@ -17,50 +10,50 @@ export function reputationTier(score: number): ReputationTier {
   return "pariah";
 }
 
-export function calcArmyCS(army: ArmyUnits, piety: number, plains: boolean, reputationScore = 0): number {
-  const { spear_levies: spear, sword_levies: sword, archer_levies: archer, cavalry, firearm_levies: firearm, samurai } = army;
-  const archer_bonus = Math.min(archer, sword);
-  const basic_units = spear + sword + archer + cavalry + firearm;
+export function calcArmyCS(
+  units: UnitCounts,
+  unitTypes: UnitType[],
+  piety: number,
+  terrain: string,
+  reputationScore = 0
+): number {
+  const count = (key: string) => Number(units[key] ?? 0);
+  const total = (types: UnitType[]) => types.reduce((sum, u) => sum + count(u.unit_key), 0);
+  const levies = unitTypes.filter((u) => u.role === "levy");
+  const fighters = unitTypes.filter((u) => u.role !== "siege");
+  const elites = total(unitTypes.filter((u) => u.role === "elite"));
+  const basic_units = total(levies);
+
+  let units_cs = 0;
+  for (const u of fighters) {
+    units_cs += count(u.unit_key) * (u.terrain_strength[terrain] ?? u.strength);
+    if (u.paired_with) units_cs += Math.min(count(u.unit_key), count(u.paired_with));
+  }
 
   let bonus_rate: number;
-  let sam_cap: number;
+  let elite_cap: number;
   if (piety >= 6) {
     bonus_rate = 2;
-    sam_cap = 6;
+    elite_cap = 6;
   } else if (piety >= 5) {
     bonus_rate = 1;
-    sam_cap = 5;
+    elite_cap = 5;
   } else {
     bonus_rate = 1;
-    sam_cap = 3;
+    elite_cap = 3;
   }
-  const sam_bonus = Math.min(Math.floor(basic_units / 3) * bonus_rate, samurai * sam_cap);
+  const elite_bonus = Math.min(Math.floor(basic_units / 3) * bonus_rate, elites * elite_cap);
 
   const tier = reputationTier(reputationScore);
-  let rep_samurai_mod = 0;
-  let rep_levy_mod = 0;
+  let rep_mod = 0;
+  if (tier === "honorable" || tier === "respected") rep_mod = elites;
+  else if (tier === "dishonorable" || tier === "pariah") rep_mod = -elites;
   if (tier === "honorable") {
-    rep_samurai_mod = samurai;
-    rep_levy_mod = Math.round((sword + archer + firearm + cavalry) * 0.25);
-  } else if (tier === "respected") {
-    rep_samurai_mod = samurai;
-  } else if (tier === "dishonorable" || tier === "pariah") {
-    rep_samurai_mod = -samurai;
+    // Every levy except the default (first) one fights a quarter better.
+    rep_mod += Math.round(total(levies.slice(1)) * 0.25);
   }
 
-  const cavalry_cs = plains ? cavalry * 2 : cavalry;
-  return (
-    spear +
-    sword +
-    archer_bonus +
-    archer +
-    cavalry_cs +
-    firearm * 2 +
-    samurai * 2 +
-    sam_bonus +
-    rep_samurai_mod +
-    rep_levy_mod
-  );
+  return Math.round(units_cs + elite_bonus + rep_mod);
 }
 
 export function calcLeaderCS(warfare: number, title: string | null): number {
